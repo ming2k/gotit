@@ -1,0 +1,474 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import '../../../../data/models/chat_message.dart';
+import '../../../../data/models/question.dart';
+import '../../../../data/repositories/chat_repository.dart';
+import '../../../../domain/services/ai_service.dart';
+import '../../../common/markdown_view.dart';
+
+class AiChatDrawer extends StatefulWidget {
+  final Question question;
+  final ChatRepository chatRepository;
+  final AiService aiService;
+
+  const AiChatDrawer({
+    super.key,
+    required this.question,
+    required this.chatRepository,
+    required this.aiService,
+  });
+
+  @override
+  State<AiChatDrawer> createState() => _AiChatDrawerState();
+}
+
+class _AiChatDrawerState extends State<AiChatDrawer> {
+  final TextEditingController _textController = TextEditingController();
+  final ScrollController _scrollController = ScrollController();
+
+  List<ChatSession> _sessions = [];
+  ChatSession? _currentSession;
+  List<ChatMessage> _messages = [];
+  bool _isLoading = false;
+  String _streamingDelta = '';
+  StreamSubscription<String>? _streamSub;
+  bool _isDetachedFromBottom = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollController.addListener(_onScroll);
+    _loadSessions();
+  }
+
+  @override
+  void dispose() {
+    _streamSub?.cancel();
+    _scrollController.removeListener(_onScroll);
+    _scrollController.dispose();
+    _textController.dispose();
+    super.dispose();
+  }
+
+  void _onScroll() {
+    if (!_scrollController.hasClients) return;
+    final maxScroll = _scrollController.position.maxScrollExtent;
+    final currentScroll = _scrollController.offset;
+    final atBottom = (maxScroll - currentScroll).abs() < 40;
+
+    if (atBottom && _isDetachedFromBottom) {
+      setState(() => _isDetachedFromBottom = false);
+    } else if (!atBottom && !_isDetachedFromBottom) {
+      setState(() => _isDetachedFromBottom = true);
+    }
+  }
+
+  Future<void> _loadSessions() async {
+    final sessions = await widget.chatRepository.getChatSessions(widget.question.id);
+    if (!mounted) return;
+
+    if (sessions.isEmpty) {
+      final initialSession = await widget.chatRepository.createSession(
+        widget.question.id,
+        'Question Explanation',
+      );
+      if (!mounted) return;
+      setState(() {
+        _sessions = [initialSession];
+        _currentSession = initialSession;
+      });
+      _loadHistory(initialSession.id);
+    } else {
+      setState(() {
+        _sessions = sessions;
+        _currentSession = sessions.first;
+      });
+      _loadHistory(sessions.first.id);
+    }
+  }
+
+  Future<void> _loadHistory(int sessionId) async {
+    final history = await widget.chatRepository.getChatHistory(sessionId);
+    if (!mounted) return;
+    setState(() {
+      _messages = history;
+      _streamingDelta = '';
+    });
+    _scrollToBottom();
+  }
+
+  void _scrollToBottom() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_scrollController.hasClients && !_isDetachedFromBottom) {
+        _scrollController.animateTo(
+          _scrollController.position.maxScrollExtent,
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOut,
+        );
+      }
+    });
+  }
+
+  Future<void> _createSession() async {
+    final newSession = await widget.chatRepository.createSession(
+      widget.question.id,
+      'Chat ${_sessions.length + 1}',
+    );
+    if (!mounted) return;
+    setState(() {
+      _sessions.insert(0, newSession);
+      _currentSession = newSession;
+      _messages = [];
+      _streamingDelta = '';
+    });
+  }
+
+  Future<void> _deleteSession(int sessionId) async {
+    await widget.chatRepository.deleteSession(sessionId);
+    if (!mounted) return;
+    final remaining = _sessions.where((s) => s.id != sessionId).toList();
+    if (remaining.isEmpty) {
+      await _loadSessions();
+    } else {
+      setState(() {
+        _sessions = remaining;
+        _currentSession = remaining.first;
+      });
+      _loadHistory(remaining.first.id);
+    }
+  }
+
+  Future<void> _sendMessage([String? textToSend]) async {
+    final text = textToSend ?? _textController.text.trim();
+    if (text.isEmpty || _isLoading || _currentSession == null) return;
+
+    _textController.clear();
+    final userMsg = await widget.chatRepository.saveMessage(
+      ChatMessage(
+        sessionId: _currentSession!.id,
+        text: text,
+        isUser: true,
+        timestamp: DateTime.now().millisecondsSinceEpoch,
+      ),
+    );
+
+    setState(() {
+      _messages.add(userMsg);
+      _isLoading = true;
+      _streamingDelta = '';
+      _isDetachedFromBottom = false;
+    });
+    _scrollToBottom();
+
+    final buffer = StringBuffer();
+    try {
+      final stream = widget.aiService.streamChat(
+        question: widget.question,
+        history: _messages,
+      );
+
+      _streamSub = stream.listen(
+        (token) {
+          buffer.write(token);
+          setState(() {
+            _streamingDelta = buffer.toString();
+          });
+          _scrollToBottom();
+        },
+        onError: (err) async {
+          final errMsg = 'Error: $err';
+          final assistantMsg = await widget.chatRepository.saveMessage(
+            ChatMessage(
+              sessionId: _currentSession!.id,
+              text: errMsg,
+              isUser: false,
+              timestamp: DateTime.now().millisecondsSinceEpoch,
+              isInterrupted: true,
+            ),
+          );
+          if (!mounted) return;
+          setState(() {
+            _messages.add(assistantMsg);
+            _streamingDelta = '';
+            _isLoading = false;
+          });
+        },
+        onDone: () async {
+          final completeText = buffer.toString();
+          if (completeText.isNotEmpty) {
+            final assistantMsg = await widget.chatRepository.saveMessage(
+              ChatMessage(
+                sessionId: _currentSession!.id,
+                text: completeText,
+                isUser: false,
+                timestamp: DateTime.now().millisecondsSinceEpoch,
+              ),
+            );
+            if (!mounted) return;
+            setState(() {
+              _messages.add(assistantMsg);
+              _streamingDelta = '';
+              _isLoading = false;
+            });
+          } else {
+            if (mounted) setState(() => _isLoading = false);
+          }
+        },
+      );
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _messages.add(
+            ChatMessage(
+              sessionId: _currentSession!.id,
+              text: 'Failed to start AI stream: $e',
+              isUser: false,
+              timestamp: DateTime.now().millisecondsSinceEpoch,
+              isInterrupted: true,
+            ),
+          );
+          _isLoading = false;
+        });
+      }
+    }
+  }
+
+  void _cancelStream() {
+    _streamSub?.cancel();
+    if (_streamingDelta.isNotEmpty && _currentSession != null) {
+      widget.chatRepository.saveMessage(
+        ChatMessage(
+          sessionId: _currentSession!.id,
+          text: '$_streamingDelta (Stopped)',
+          isUser: false,
+          timestamp: DateTime.now().millisecondsSinceEpoch,
+          isInterrupted: true,
+        ),
+      ).then((msg) {
+        if (mounted) {
+          setState(() {
+            _messages.add(msg);
+            _streamingDelta = '';
+            _isLoading = false;
+          });
+        }
+      });
+    } else {
+      setState(() => _isLoading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return Container(
+      height: MediaQuery.of(context).size.height * 0.72,
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      child: Column(
+        children: [
+          // Drag handle
+          Container(
+            margin: const EdgeInsets.only(top: 8, bottom: 4),
+            width: 36,
+            height: 4,
+            decoration: BoxDecoration(
+              color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.3),
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+          // Header with Session Chips
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+            child: Row(
+              children: [
+                const Icon(Icons.auto_awesome, size: 20, color: Colors.amber),
+                const SizedBox(width: 8),
+                Text(
+                  'AI Tutor',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const Spacer(),
+                IconButton(
+                  icon: const Icon(Icons.add_rounded),
+                  tooltip: 'New Session',
+                  onPressed: _createSession,
+                ),
+                if (_currentSession != null)
+                  IconButton(
+                    icon: const Icon(Icons.delete_outline_rounded, size: 20),
+                    tooltip: 'Delete Current Session',
+                    onPressed: () => _deleteSession(_currentSession!.id),
+                  ),
+                IconButton(
+                  icon: const Icon(Icons.close_rounded),
+                  onPressed: () => Navigator.of(context).pop(),
+                ),
+              ],
+            ),
+          ),
+          if (_sessions.length > 1)
+            SizedBox(
+              height: 36,
+              child: ListView.separated(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                scrollDirection: Axis.horizontal,
+                itemCount: _sessions.length,
+                separatorBuilder: (context, index) => const SizedBox(width: 8),
+                itemBuilder: (context, index) {
+                  final s = _sessions[index];
+                  final isSelected = s.id == _currentSession?.id;
+                  return ChoiceChip(
+                    label: Text(s.title ?? 'Session ${index + 1}'),
+                    selected: isSelected,
+                    onSelected: (_) {
+                      setState(() => _currentSession = s);
+                      _loadHistory(s.id);
+                    },
+                  );
+                },
+              ),
+            ),
+          const Divider(height: 1),
+          // Chat message list
+          Expanded(
+            child: Stack(
+              children: [
+                ListView.builder(
+                  controller: _scrollController,
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  itemCount: _messages.length + (_streamingDelta.isNotEmpty ? 1 : 0),
+                  itemBuilder: (context, index) {
+                    if (index < _messages.length) {
+                      final m = _messages[index];
+                      return _buildMessageBubble(m.text, m.isUser);
+                    } else {
+                      return _buildMessageBubble(_streamingDelta, false, isStreaming: true);
+                    }
+                  },
+                ),
+                if (_isDetachedFromBottom)
+                  Positioned(
+                    right: 16,
+                    bottom: 12,
+                    child: FloatingActionButton.small(
+                      onPressed: () {
+                        setState(() => _isDetachedFromBottom = false);
+                        _scrollToBottom();
+                      },
+                      child: const Icon(Icons.keyboard_arrow_down_rounded),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const Divider(height: 1),
+          // Bottom prompt input
+          Container(
+            padding: EdgeInsets.only(
+              left: 12,
+              right: 12,
+              top: 8,
+              bottom: MediaQuery.of(context).viewInsets.bottom + 8,
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _textController,
+                    decoration: InputDecoration(
+                      hintText: 'Ask about this question...',
+                      isDense: true,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(24),
+                        borderSide: BorderSide(
+                          color: theme.colorScheme.outlineVariant,
+                        ),
+                      ),
+                    ),
+                    onSubmitted: (val) => _sendMessage(),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                if (_isLoading)
+                  IconButton.filled(
+                    style: IconButton.styleFrom(
+                      backgroundColor: theme.colorScheme.error,
+                    ),
+                    onPressed: _cancelStream,
+                    icon: const Icon(Icons.stop_rounded),
+                  )
+                else
+                  IconButton.filled(
+                    onPressed: () => _sendMessage(),
+                    icon: const Icon(Icons.arrow_upward_rounded),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMessageBubble(String text, bool isUser, {bool isStreaming = false}) {
+    final theme = Theme.of(context);
+
+    return Align(
+      alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
+      child: Container(
+        margin: const EdgeInsets.symmetric(vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        constraints: BoxConstraints(
+          maxWidth: MediaQuery.of(context).size.width * 0.82,
+        ),
+        decoration: BoxDecoration(
+          color: isUser
+              ? theme.colorScheme.primaryContainer
+              : theme.colorScheme.surfaceContainerHighest,
+          borderRadius: BorderRadius.only(
+            topLeft: const Radius.circular(16),
+            topRight: const Radius.circular(16),
+            bottomLeft: Radius.circular(isUser ? 16 : 4),
+            bottomRight: Radius.circular(isUser ? 4 : 16),
+          ),
+        ),
+        child: isUser
+            ? Text(
+                text,
+                style: TextStyle(
+                  color: theme.colorScheme.onPrimaryContainer,
+                  fontSize: 15,
+                ),
+              )
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  MarkdownView(data: text),
+                  if (isStreaming)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: SizedBox(
+                        width: 12,
+                        height: 12,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: theme.colorScheme.primary,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+      ),
+    );
+  }
+}

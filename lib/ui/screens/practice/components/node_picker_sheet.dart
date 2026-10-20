@@ -1,0 +1,112 @@
+import 'package:flutter/material.dart';
+import '../../../../data/models/node.dart';
+
+class NodePickerSheet extends StatelessWidget {
+  final List<Node> nodes;
+  final String currentPartitionId;
+  final void Function(String nodeId) onNodeSelected;
+
+  const NodePickerSheet({
+    super.key,
+    required this.nodes,
+    required this.currentPartitionId,
+    required this.onNodeSelected,
+  });
+
+  List<Node> _flatten(List<Node> list, [int depth = 0]) {
+    final result = <Node>[];
+    for (final n in list) {
+      result.add(n.copyWith(depth: depth));
+      result.addAll(_flatten(n.children, depth + 1));
+    }
+    return result;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final flatNodes = _flatten(nodes);
+
+    return DraggableScrollableSheet(
+      initialChildSize: 0.6,
+      minChildSize: 0.3,
+      maxChildSize: 0.85,
+      expand: false,
+      builder: (context, scrollController) {
+        return Column(
+          children: [
+            Container(
+              margin: const EdgeInsets.only(top: 8, bottom: 4),
+              width: 36,
+              height: 4,
+              decoration: BoxDecoration(
+                color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.3),
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'Select Chapter',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close_rounded),
+                    onPressed: () => Navigator.of(context).pop(),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 1),
+            Expanded(
+              child: ListView(
+                controller: scrollController,
+                children: [
+                  ListTile(
+                    title: const Text('All Questions'),
+                    trailing: currentPartitionId == 'all'
+                        ? Icon(Icons.check_rounded, color: theme.colorScheme.primary)
+                        : null,
+                    onTap: () {
+                      onNodeSelected('all');
+                      Navigator.of(context).pop();
+                    },
+                  ),
+                  const Divider(height: 1),
+                  for (final node in flatNodes) ...[
+                    ListTile(
+                      contentPadding: EdgeInsets.only(
+                        left: 16.0 + (node.depth * 16.0),
+                        right: 16.0,
+                      ),
+                      title: Text(
+                        node.displayTitle,
+                        style: TextStyle(
+                          fontWeight: node.depth == 0 ? FontWeight.bold : FontWeight.normal,
+                        ),
+                      ),
+                      subtitle: Text('${node.questionCount} questions'),
+                      trailing: currentPartitionId == node.id
+                          ? Icon(Icons.check_rounded, color: theme.colorScheme.primary)
+                          : null,
+                      onTap: () {
+                        onNodeSelected(node.id);
+                        Navigator.of(context).pop();
+                      },
+                    ),
+                    const Divider(height: 1),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}

@@ -1,0 +1,164 @@
+import 'package:flutter/material.dart';
+import '../../../data/models/collection.dart';
+import '../../../data/models/question.dart';
+import '../../../data/repositories/collection_repository.dart';
+import '../../common/empty_state.dart';
+import '../../common/markdown_view.dart';
+import '../practice/practice_screen.dart';
+
+class CollectionDetailScreen extends StatefulWidget {
+  final int collectionId;
+
+  const CollectionDetailScreen({super.key, required this.collectionId});
+
+  @override
+  State<CollectionDetailScreen> createState() => _CollectionDetailScreenState();
+}
+
+class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
+  final CollectionRepository _collectionRepo = CollectionRepository();
+  Collection? _collection;
+  List<Question> _questions = [];
+  bool _isLoading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadData();
+  }
+
+  Future<void> _loadData() async {
+    setState(() => _isLoading = true);
+    final col = await _collectionRepo.getCollectionById(widget.collectionId);
+    if (col == null) {
+      if (mounted) Navigator.of(context).pop();
+      return;
+    }
+
+    final questions = await _collectionRepo.getQuestionsByCollection(widget.collectionId);
+
+    if (!mounted) return;
+    setState(() {
+      _collection = col;
+      _questions = questions;
+      _isLoading = false;
+    });
+  }
+
+  Future<void> _removeQuestion(int questionId) async {
+    await _collectionRepo.deleteCollectionItem(widget.collectionId, questionId);
+    _loadData();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    if (_isLoading) {
+      return const Scaffold(
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    final col = _collection!;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(col.name),
+      ),
+      body: _questions.isEmpty
+          ? const EmptyState(
+              icon: Icons.bookmark_border_rounded,
+              title: 'Collection is empty',
+              message: 'Add questions to this collection while practicing.',
+            )
+          : Column(
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  color: theme.colorScheme.surfaceContainerLow,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        '${_questions.length} Questions',
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      FilledButton.icon(
+                        onPressed: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => PracticeScreen(
+                                bookId: col.bookId,
+                                collectionId: col.id,
+                                mode: 'Practice',
+                              ),
+                            ),
+                          ).then((_) => _loadData());
+                        },
+                        icon: const Icon(Icons.play_arrow_rounded, size: 18),
+                        label: const Text('Practice Collection'),
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: ListView.separated(
+                    padding: const EdgeInsets.all(16),
+                    itemCount: _questions.length,
+                    separatorBuilder: (context, index) => const SizedBox(height: 10),
+                    itemBuilder: (context, index) {
+                      final q = _questions[index];
+
+                      return Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  CircleAvatar(
+                                    radius: 12,
+                                    child: Text('${index + 1}', style: const TextStyle(fontSize: 11)),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    q.questionType.protocolValue,
+                                    style: TextStyle(
+                                      color: theme.colorScheme.onSurfaceVariant,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                  const Spacer(),
+                                  IconButton(
+                                    icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                                    onPressed: () => _removeQuestion(q.id),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              MarkdownView(data: q.content),
+                              if (q.answer.isNotEmpty) ...[
+                                const SizedBox(height: 8),
+                                Text(
+                                  'Answer: ${q.answer}',
+                                  style: TextStyle(
+                                    color: theme.colorScheme.primary,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+    );
+  }
+}

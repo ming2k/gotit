@@ -1,0 +1,182 @@
+import 'package:flutter/material.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/formatters.dart';
+import '../../../data/models/book.dart';
+import '../../../data/models/study_session.dart';
+import '../../../data/repositories/book_repository.dart';
+import '../../../data/repositories/study_session_repository.dart';
+import '../../common/empty_state.dart';
+import '../../common/metric_card.dart';
+import '../practice/practice_screen.dart';
+
+class RecordsScreen extends StatefulWidget {
+  final StudySessionRepository sessionRepository;
+  final BookRepository bookRepository;
+
+  const RecordsScreen({
+    super.key,
+    required this.sessionRepository,
+    required this.bookRepository,
+  });
+
+  @override
+  State<RecordsScreen> createState() => _RecordsScreenState();
+}
+
+class _RecordsScreenState extends State<RecordsScreen> {
+  List<StudySession> _sessions = [];
+  Map<int, Book> _bookMap = {};
+  bool _isLoading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadData();
+  }
+
+  Future<void> _loadData() async {
+    setState(() => _isLoading = true);
+    final sessions = await widget.sessionRepository.getAllSessions();
+    final books = await widget.bookRepository.getBooks();
+    final bookMap = {for (final b in books) b.id: b};
+
+    if (!mounted) return;
+    setState(() {
+      _sessions = sessions;
+      _bookMap = bookMap;
+      _isLoading = false;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    if (_isLoading) {
+      return const Scaffold(
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    final totalSessions = _sessions.length;
+    final completedSessions = _sessions.where((s) => s.isCompleted).length;
+    final activeSessions = _sessions.where((s) => s.isActive).length;
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Study Records')),
+      body: RefreshIndicator(
+        onRefresh: _loadData,
+        child: _sessions.isEmpty
+            ? const EmptyState(
+                icon: Icons.history_rounded,
+                title: 'No study history yet',
+                message: 'Start practicing to record your study progress.',
+              )
+            : ListView(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: MetricCard(
+                          label: 'Total Sessions',
+                          value: '$totalSessions',
+                          icon: Icons.timer_outlined,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: MetricCard(
+                          label: 'Completed',
+                          value: '$completedSessions',
+                          valueColor: AppColors.successColor,
+                          icon: Icons.check_circle_outline_rounded,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: MetricCard(
+                          label: 'Active',
+                          value: '$activeSessions',
+                          valueColor: AppColors.seedColor,
+                          icon: Icons.play_arrow_outlined,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 20),
+                  Text(
+                    'History',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  ..._sessions.map((s) {
+                    final book = _bookMap[s.bookId];
+                    final bookName = book?.displayName ?? 'Question Bank #${s.bookId}';
+
+                    return Card(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      child: ListTile(
+                        leading: Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: s.mode == 'Test'
+                                ? AppColors.warningColor.withValues(alpha: 0.15)
+                                : AppColors.seedColor.withValues(alpha: 0.15),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Icon(
+                            s.mode == 'Test'
+                                ? Icons.timer_outlined
+                                : Icons.edit_note_rounded,
+                            color: s.mode == 'Test'
+                                ? AppColors.warningColor
+                                : AppColors.seedColor,
+                            size: 20,
+                          ),
+                        ),
+                        title: Text(
+                          bookName,
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        subtitle: Text(
+                          '${s.mode} • Progress: ${s.currentIndex + 1}/${s.totalQuestions} • ${Formatters.formatRelativeDate(s.lastActiveTime)}',
+                          style: TextStyle(
+                            color: theme.colorScheme.onSurfaceVariant,
+                            fontSize: 12,
+                          ),
+                        ),
+                        trailing: s.isActive
+                            ? FilledButton.tonal(
+                                style: FilledButton.styleFrom(
+                                  visualDensity: VisualDensity.compact,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                ),
+                                onPressed: () {
+                                  Navigator.of(context).push(
+                                    MaterialPageRoute(
+                                      builder: (_) => PracticeScreen(
+                                        bookId: s.bookId,
+                                        mode: s.mode,
+                                      ),
+                                    ),
+                                  ).then((_) => _loadData());
+                                },
+                                child: const Text('Resume'),
+                              )
+                            : const Icon(Icons.check_rounded, color: Colors.grey, size: 20),
+                      ),
+                    );
+                  }),
+                ],
+              ),
+      ),
+    );
+  }
+}

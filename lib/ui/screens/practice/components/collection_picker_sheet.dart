@@ -1,0 +1,146 @@
+import 'package:flutter/material.dart';
+import '../../../../data/models/collection.dart';
+
+class CollectionPickerSheet extends StatefulWidget {
+  final List<Collection> collections;
+  final Set<int> questionCollectionIds;
+  final void Function(int collectionId) onToggleCollection;
+  final void Function(String name) onCreateCollection;
+  final void Function(int collectionId) onDeleteCollection;
+
+  const CollectionPickerSheet({
+    super.key,
+    required this.collections,
+    required this.questionCollectionIds,
+    required this.onToggleCollection,
+    required this.onCreateCollection,
+    required this.onDeleteCollection,
+  });
+
+  @override
+  State<CollectionPickerSheet> createState() => _CollectionPickerSheetState();
+}
+
+class _CollectionPickerSheetState extends State<CollectionPickerSheet> {
+  final TextEditingController _nameController = TextEditingController();
+  bool _isCreating = false;
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    super.dispose();
+  }
+
+  void _submitCreate() {
+    final name = _nameController.text.trim();
+    if (name.isNotEmpty) {
+      widget.onCreateCollection(name);
+      _nameController.clear();
+      setState(() => _isCreating = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return DraggableScrollableSheet(
+      initialChildSize: 0.55,
+      minChildSize: 0.35,
+      maxChildSize: 0.85,
+      expand: false,
+      builder: (context, scrollController) {
+        return Column(
+          children: [
+            Container(
+              margin: const EdgeInsets.only(top: 8, bottom: 4),
+              width: 36,
+              height: 4,
+              decoration: BoxDecoration(
+                color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.3),
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'Collections',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  IconButton(
+                    icon: Icon(_isCreating ? Icons.close : Icons.add_rounded),
+                    onPressed: () {
+                      setState(() => _isCreating = !_isCreating);
+                    },
+                  ),
+                ],
+              ),
+            ),
+            if (_isCreating)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _nameController,
+                        autofocus: true,
+                        decoration: const InputDecoration(
+                          hintText: 'New collection name...',
+                          isDense: true,
+                          border: OutlineInputBorder(),
+                        ),
+                        onSubmitted: (_) => _submitCreate(),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton(
+                      onPressed: _submitCreate,
+                      child: const Text('Add'),
+                    ),
+                  ],
+                ),
+              ),
+            const Divider(height: 1),
+            Expanded(
+              child: widget.collections.isEmpty
+                  ? Center(
+                      child: Text(
+                        'No collections yet. Tap + to create one.',
+                        style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+                      ),
+                    )
+                  : ListView.separated(
+                      controller: scrollController,
+                      itemCount: widget.collections.length,
+                      separatorBuilder: (context, index) => const Divider(height: 1),
+                      itemBuilder: (context, index) {
+                        final col = widget.collections[index];
+                        final isIn = widget.questionCollectionIds.contains(col.id);
+
+                        return ListTile(
+                          title: Text(col.name),
+                          leading: Icon(
+                            isIn ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
+                            color: isIn ? theme.colorScheme.primary : theme.colorScheme.onSurfaceVariant,
+                          ),
+                          trailing: IconButton(
+                            icon: const Icon(Icons.delete_outline_rounded, size: 20),
+                            onPressed: () => widget.onDeleteCollection(col.id),
+                          ),
+                          onTap: () => widget.onToggleCollection(col.id),
+                        );
+                      },
+                    ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
