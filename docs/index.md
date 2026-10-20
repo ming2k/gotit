@@ -20,6 +20,7 @@ Direct, problem-solving recipes for common procedures:
 
 - [How to Create a Question Package](how-to/create-a-quiz-package.md) — Authoring, formatting `data.json`, and bundling `.mnq` question archives.
 - [How to Configure AI Providers](how-to/configure-custom-ai-provider.md) — Setting up Google Gemini, OpenAI, or custom self-hosted gateways.
+- [How to Develop and Debug GotIt](how-to/development-and-debugging.md) — Hot reload workflow, IDE breakpoints, DevTools, and TDD testing.
 
 ---
 
