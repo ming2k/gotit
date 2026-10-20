@@ -1,0 +1,57 @@
+# GotIt Documentation
+
+Welcome to the technical documentation for **GotIt** — the native Flutter structured learning, question bank management, and spaced repetition application.
+
+The documentation follows the [Diátaxis framework](dev/documentation/style-guide.md), organizing knowledge into four distinct user-centric categories, alongside technical architecture records and developer guides.
+
+---
+
+## 1. Tutorials (Learning-Oriented)
+
+Step-by-step practical walk-throughs for new learners and developers:
+
+- [Getting Started Tutorial](tutorials/getting-started.md) — Install, seed sample question banks, practice questions, and run a simulated test.
+
+---
+
+## 2. How-To Guides (Task-Oriented)
+
+Direct, problem-solving recipes for common procedures:
+
+- [How to Create a Question Package](how-to/create-a-quiz-package.md) — Authoring, formatting `data.json`, and bundling `.mnq` question archives.
+- [How to Configure AI Providers](how-to/configure-custom-ai-provider.md) — Setting up Google Gemini, OpenAI, or custom self-hosted gateways.
+
+---
+
+## 3. Reference (Information-Oriented)
+
+Authoritative specifications, algorithm formulas, and schemas:
+
+- [SuperMemo-2 (SM-2) Scheduling Reference](reference/srs-algorithm.md) — Mathematical formulas, review states, intervals, and Ease Factor clamping.
+- [Database Schema Reference](explanation/database-design.md) — The 10 relational SQLite tables, column types, and cascade rules.
+
+---
+
+## 4. Explanation (Understanding-Oriented)
+
+High-level architecture, design rationale, and domain concepts:
+
+- [Architecture Overview](explanation/architecture-overview.md) — Clean layered architecture, UI components, domain services, and data repositories.
+- [Database Design](explanation/database-design.md) — Relational ER diagram, foreign key constraints, and local-first data ownership.
+
+---
+
+## 5. Developer & Quality Assurance Guides
+
+Engineering standards, manual testing playbooks, and release verification:
+
+- [Documentation Style Guide](dev/documentation/style-guide.md) — Documentation standards, Diátaxis taxonomy, and relative hyperlink hygiene.
+- [Manual Testing & Full-Stack Verification Guide](dev/manual-testing.md) — Comprehensive manual testing suites, testing invariants, exploratory playbooks, and release sign-off checklist.
+
+---
+
+## 6. Architecture Decision Records (ADRs)
+
+Historical record of critical architectural decisions and trade-offs:
+
+- [ADR-0001: Native Flutter Architecture & Idiomatic Clean Design](adr/0001-native-flutter-architecture.md)

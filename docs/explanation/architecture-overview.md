@@ -1,0 +1,79 @@
+# Architecture Overview
+
+## Overview
+
+**GotIt** is a local-first, offline-capable mobile and desktop learning application built with **Flutter** (Dart 3). It implements clean architecture with unidirectional reactive data flow, domain-scoped repositories, native SQLite database persistence, hardware-backed keystore security, and an intelligent AI tutor companion.
+
+---
+
+## Architectural Layers
+
+```
+┌────────────────────────────────────────────────────────┐
+│                        UI Layer                        │
+│  Screens (Home, Detail, Practice, Test, Records, ...)  │
+│  Widgets (QuizChoiceCard, Flashcard, Cloze, Markdown)  │
+│  State Management (Provider / ChangeNotifier)          │
+└──────────────────────────┬─────────────────────────────┘
+                           │ calls
+┌──────────────────────────▼─────────────────────────────┐
+│                      Domain Layer                      │
+│  Services (SrsService, FeedbackService, PackageService)│
+│  AI Engine (AiService, AiProviderCatalog, SSE Stream)  │
+└──────────────────────────┬─────────────────────────────┘
+                           │ coordinates
+┌──────────────────────────▼─────────────────────────────┐
+│                       Data Layer                       │
+│  Repositories (BookRepo, QuestionRepo, SrsRepo, ...)   │
+│  Database (AppDatabase - SQLite schema version 21)     │
+│  Security (SecretsStorage - Android KeyStore/Keychain) │
+│  Preferences (SettingsRepository - SharedPreferences)  │
+└────────────────────────────────────────────────────────┘
+```
+
+### 1. UI Layer
+
+- **Screens**: Each screen represents a cohesive user journey:
+  - `HomeScreen`: Book bank browsing, search filtering, import orchestration, and session resume triggers.
+  - `BookDetailScreen`: Metric analytics, SRS queues, chapter/node tree, custom collections, and session history.
+  - `PracticeScreen`: Interactive PageView quiz interface, dopamine progress bar, confetti particles, and the 72% AI Tutor companion sheet.
+  - `TestScreen`: Exam simulation with timer countdown, question grid, and diagnostic results report.
+  - `RecordsScreen`: Study session telemetry, recency grouping, and learning duration stats.
+  - `CollectionsScreen` & `CollectionDetailScreen`: Custom bookmarks and smart mistake notebook.
+  - `SettingsScreen`: Theme toggles, quiz feedback options, AI provider configuration, and one-click demo seeding.
+- **Components**: Reusable, tactile widgets in `lib/ui/common/` and `lib/ui/screens/practice/components/`:
+  - `QuizChoiceCard`: Spring-scaled card with green verification and red error shake physics.
+  - `FlashcardView`: 3D perspective flip card rotating around the Y-axis.
+  - `ClozeInputView`: Multi-blank text input with automatic answer diffing.
+  - `MarkdownView`: Hybrid markdown parser with native LaTeX math formula rendering (`flutter_math_fork`).
+  - `DopamineProgressBar` & `ConfettiWidget`: Positive reinforcement reward system.
+
+### 2. Domain Layer
+
+- **`SrsService`**: Mathematical implementation of the SuperMemo-2 (SM-2) spaced repetition algorithm. Owns review rating calculations (`Again`, `Hard`, `Good`, `Easy`), Ease Factor clamping (`1.3` to `2.5`), and lapse management.
+- **`FeedbackService`**: Orchestrates auditory feedback using native `AudioPlayer` (`streak_1.mp3` through `streak_ace.mp3`, `wrong.mp3`) and subtle device haptics.
+- **`PackageService` & `BookImporter`**: Zip archive decompression, image asset file extraction, `data.json` parsing, and transactional database insertion.
+- **`AiService` & `AiProviderCatalog`**: Multi-protocol streaming AI integration supporting Google Gemini (`streamGenerateContent`) and OpenAI (`/v1/chat/completions`) protocols.
+
+### 3. Data Layer
+
+- **Local Database (`AppDatabase`)**: Encapsulates `sqflite` managing `quiz.db` with 10 relational tables, foreign key constraints, and cascade delete triggers.
+- **Repositories**: Domain-specific data gateways providing typed CRUD operations:
+  - `BookRepository`: Querying books ordered by recent study activity (ADR-0005).
+  - `NodeRepository`: Recursive chapter tree reconstruction.
+  - `QuestionRepository`: Aggregating questions and parent passage contexts.
+  - `UserAnswerRepository`: Atomic answer persistence.
+  - `SrsRepository`: Review schedule updates and due card queues.
+  - `StudySessionRepository`: Multi-mode study session state and progress resume.
+  - `CollectionRepository`: Collection aggregation and question tagging.
+  - `ChatRepository`: Multi-session AI history and settle-based scroll offsets.
+- **Security (`SecretsStorage`)**: Hardware-backed secret storage utilizing Android KeyStore (AES-GCM) and iOS Keychain via `flutter_secure_storage`.
+- **Preferences (`SettingsRepository`)**: Reactive settings persistence backed by `shared_preferences`.
+
+---
+
+## Design Principles
+
+1. **Idiomatic Flutter & Clean Architecture**: Uses standard Flutter constructs (`Provider`, `ChangeNotifier`, `ValueNotifier`, `FutureBuilder`, `Stream`) without reliance on non-standard frameworks.
+2. **Offline-First & Local Sovereignty**: All learning progress, question banks, study history, and AI conversation logs reside locally in SQLite. No cloud account or external backend is required to study.
+3. **Responsive Tactile Immersion**: Every interaction is designed with physics-based feedback (spring scales, card flips, audio scales) to maximize cognitive retention and focus.
