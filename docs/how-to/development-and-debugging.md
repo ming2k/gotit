@@ -1,45 +1,48 @@
 # How to Develop and Debug GotIt
 
-This guide explains how to set up your development environment, run the app with live hot reload, debug interactively, inspect widgets and network streams, and execute tests in **GotIt**.
+This guide explains how to develop, run with live hot reload, debug interactively, inspect widget trees and network streams, and execute tests using the standard, native **Flutter CLI** and IDE tools.
 
 ---
 
 ## 1. Prerequisites & Environment
 
-Ensure you have the Flutter SDK installed on your system:
+Verify your Flutter installation and platform toolchains:
 
 ```bash
+# Verify Flutter SDK
 flutter --version
-# Recommended: Flutter 3.47+ / Dart 3.13+
-```
 
-Verify your platform toolchains:
-
-```bash
+# Verify platform toolchains (Android, Linux, macOS, iOS)
 flutter doctor
 ```
 
 ---
 
-## 2. Quick-Start Development Script
+## 2. Standard Flutter Workflow
 
-The repository includes a unified developer script `./scripts/dev.sh` located in the project root:
+There is no need for custom wrapper scripts; GotIt uses standard, native Flutter commands:
 
 ```bash
 cd gotit
 
-# 1. Run all static linter checks and tests
-./scripts/dev.sh check
+# 1. Fetch dependencies
+flutter pub get
 
-# 2. Run the application in interactive development mode
-./scripts/dev.sh run
+# 2. Run static code analysis (zero warnings target)
+flutter analyze
+
+# 3. Run all unit and widget tests
+flutter test
+
+# 4. Launch the application on the default connected device/desktop
+flutter run
 ```
 
 ---
 
 ## 3. Interactive Hot Reload Workflow
 
-When running via `./scripts/dev.sh run` or `flutter run`, the terminal terminal session connects directly to the Dart VM:
+When running via `flutter run`, the terminal session connects directly to the Dart VM:
 
 | Key | Action | Description |
 | :--- | :--- | :--- |
@@ -59,8 +62,8 @@ When running via `./scripts/dev.sh run` or `flutter run`, the terminal terminal 
 1. Open the `/data/projects/gotit` folder in VS Code.
 2. Install the **Flutter** and **Dart** extensions from the Extensions marketplace.
 3. Open `lib/main.dart` or any screen file.
-4. Press `F5` (or go to **Run and Debug** and select **GotIt (Debug)**).
-5. Set breakpoints by clicking the margin next to line numbers. Execution will pause when breakpoints are reached, allowing live variable inspection and step-by-step stepping.
+4. Press `F5` (or select **GotIt (Debug)** in the Run & Debug view).
+5. Set breakpoints by clicking the margin next to line numbers. Execution will pause when breakpoints are reached, allowing live variable inspection, expression evaluation, and stepping.
 
 ### Android Studio / IntelliJ
 1. Open the project folder in Android Studio.
@@ -74,12 +77,13 @@ When running via `./scripts/dev.sh run` or `flutter run`, the terminal terminal 
 
 Flutter DevTools provides comprehensive performance, widget tree, network, and memory profiling:
 
+While the app is running with `flutter run`, open the DevTools URL printed in your terminal, or launch DevTools directly:
+
 ```bash
-# Launch DevTools standalone or via browser
-./scripts/dev.sh devtools
+flutter pub global run devtools
 ```
 
-Or while the app is running in debug mode, open the DevTools URL printed in your terminal:
+Key diagnostics:
 - **Flutter Inspector**: Live visual tree navigation, select widget mode, and layout flex inspection.
 - **Network Profiler**: Inspect HTTP and SSE streaming traffic (validating OpenAI and Google Gemini token streams).
 - **Memory Profiler**: Detect memory leaks or unreleased image decoders.
@@ -89,17 +93,20 @@ Or while the app is running in debug mode, open the DevTools URL printed in your
 
 ## 6. Test-Driven Development (TDD)
 
-Run fast hermetic tests directly from your terminal:
+Run fast hermetic tests directly with `flutter test`:
 
 ```bash
 # Run the entire test suite
-./scripts/dev.sh test
+flutter test
 
 # Run a specific test file
 flutter test test/srs_service_test.dart
 
 # Run tests matching a specific name pattern
 flutter test --name "SM-2"
+
+# Run tests with code coverage output
+flutter test --coverage
 ```
 
 Because `test/` leverages `sqflite_common_ffi`, database operations run completely in-memory on desktop without requiring an Android emulator or device attached.
@@ -109,7 +116,7 @@ Because `test/` leverages `sqflite_common_ffi`, database operations run complete
 ## 7. Immediate In-App QA Seeding
 
 During manual testing or UI development:
-1. Open the running app.
+1. Open the running app (`flutter run`).
 2. Go to **Settings** -> **Sample Data & QA**.
 3. Tap **Load Built-in Demo Packages**.
 4. The database is instantly populated with 7 question banks covering all question formats (Single Choice, Multi-blank Cloze, 3D Flashcards, LaTeX formulas, Reading passages), enabling instant functional verification.
