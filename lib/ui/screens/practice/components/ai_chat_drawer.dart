@@ -94,7 +94,19 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
       _messages = history;
       _streamingDelta = '';
     });
-    _scrollToBottom();
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_scrollController.hasClients) return;
+      if (_currentSession != null && !_currentSession!.lastScrollAtBottom) {
+        final offset = _currentSession!.lastScrollOffset.toDouble();
+        if (offset <= _scrollController.position.maxScrollExtent) {
+          _scrollController.jumpTo(offset);
+          setState(() => _isDetachedFromBottom = true);
+          return;
+        }
+      }
+      _scrollToBottom();
+    });
   }
 
   void _scrollToBottom() {
@@ -339,18 +351,32 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
           Expanded(
             child: Stack(
               children: [
-                ListView.builder(
-                  controller: _scrollController,
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                  itemCount: _messages.length + (_streamingDelta.isNotEmpty ? 1 : 0),
-                  itemBuilder: (context, index) {
-                    if (index < _messages.length) {
-                      final m = _messages[index];
-                      return _buildMessageBubble(m.text, m.isUser);
-                    } else {
-                      return _buildMessageBubble(_streamingDelta, false, isStreaming: true);
+                NotificationListener<ScrollEndNotification>(
+                  onNotification: (notification) {
+                    if (_currentSession != null && _scrollController.hasClients) {
+                      widget.chatRepository.updateScrollPosition(
+                        _currentSession!.id,
+                        ChatScrollPosition(
+                          offset: _scrollController.offset.toInt(),
+                          isAtBottom: !_isDetachedFromBottom,
+                        ),
+                      );
                     }
+                    return false;
                   },
+                  child: ListView.builder(
+                    controller: _scrollController,
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                    itemCount: _messages.length + (_streamingDelta.isNotEmpty ? 1 : 0),
+                    itemBuilder: (context, index) {
+                      if (index < _messages.length) {
+                        final m = _messages[index];
+                        return _buildMessageBubble(m.text, m.isUser);
+                      } else {
+                        return _buildMessageBubble(_streamingDelta, false, isStreaming: true);
+                      }
+                    },
+                  ),
                 ),
                 if (_isDetachedFromBottom)
                   Positioned(

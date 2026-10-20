@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/ai_connection_profile.dart';
+import '../security/secrets_storage.dart';
 
 class SettingsRepository extends ChangeNotifier {
   static const String keyThemeMode = 'theme_mode';
@@ -38,7 +39,12 @@ class SettingsRepository extends ChangeNotifier {
 
   static Future<SettingsRepository> create() async {
     final prefs = await SharedPreferences.getInstance();
-    return SettingsRepository(prefs);
+    final repo = SettingsRepository(prefs);
+    final secureKey = await SecretsStorage.readSecret(keyAiApiKey);
+    if (secureKey != null && secureKey.isNotEmpty) {
+      await prefs.setString(keyAiApiKey, secureKey);
+    }
+    return repo;
   }
 
   // Getters
@@ -149,6 +155,7 @@ class SettingsRepository extends ChangeNotifier {
 
   Future<void> setAiApiKey(String value) async {
     await _prefs.setString(keyAiApiKey, value);
+    await SecretsStorage.writeSecret(keyAiApiKey, value);
     await _saveCurrentProfile(apiKey: value);
     notifyListeners();
   }

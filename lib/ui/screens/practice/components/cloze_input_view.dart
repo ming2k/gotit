@@ -21,32 +21,50 @@ class ClozeInputView extends StatefulWidget {
 }
 
 class _ClozeInputViewState extends State<ClozeInputView> {
-  late TextEditingController _controller;
+  late List<TextEditingController> _controllers;
+  late List<String> _expectedParts;
 
   @override
   void initState() {
     super.initState();
-    _controller = TextEditingController(text: widget.selectedOption ?? '');
+    _initParts();
+  }
+
+  void _initParts() {
+    final rawParts = widget.question.answer.split(';').map((s) => s.trim()).toList();
+    _expectedParts = rawParts.isEmpty ? [''] : rawParts;
+
+    final userParts = (widget.selectedOption ?? '').split(';');
+    _controllers = List.generate(_expectedParts.length, (i) {
+      final initialVal = i < userParts.length ? userParts[i].trim() : '';
+      return TextEditingController(text: initialVal);
+    });
   }
 
   @override
   void didUpdateWidget(covariant ClozeInputView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.selectedOption != oldWidget.selectedOption) {
-      _controller.text = widget.selectedOption ?? '';
+    if (widget.question.id != oldWidget.question.id ||
+        widget.selectedOption != oldWidget.selectedOption) {
+      for (final c in _controllers) {
+        c.dispose();
+      }
+      _initParts();
     }
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    for (final c in _controllers) {
+      c.dispose();
+    }
     super.dispose();
   }
 
   void _submit() {
-    final text = _controller.text.trim();
-    if (text.isNotEmpty) {
-      widget.onSubmit?.call(text);
+    final values = _controllers.map((c) => c.text.trim()).toList();
+    if (values.any((v) => v.isNotEmpty)) {
+      widget.onSubmit?.call(values.join(';'));
     }
   }
 
@@ -55,134 +73,178 @@ class _ClozeInputViewState extends State<ClozeInputView> {
     final theme = Theme.of(context);
 
     if (!widget.showAnswer) {
-      return Container(
-        decoration: BoxDecoration(
-          color: theme.colorScheme.surface,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: theme.colorScheme.outlineVariant,
-            width: 1.2,
-          ),
-        ),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-        child: Row(
-          children: [
-            Expanded(
-              child: TextField(
-                controller: _controller,
-                enabled: widget.onSubmit != null,
-                textInputAction: TextInputAction.done,
-                onSubmitted: (_) => _submit(),
-                decoration: const InputDecoration(
-                  hintText: 'Type your answer here...',
-                  border: InputBorder.none,
-                ),
-              ),
-            ),
-            IconButton.filled(
-              onPressed: widget.onSubmit != null ? _submit : null,
-              icon: const Icon(Icons.arrow_upward_rounded),
-            ),
-          ],
-        ),
-      );
-    }
-
-    final answeredText = (widget.selectedOption ?? _controller.text).trim();
-    final isCorrect =
-        answeredText.toLowerCase() == widget.question.answer.trim().toLowerCase();
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Container(
-          padding: const EdgeInsets.all(14),
+      if (_expectedParts.length <= 1) {
+        return Container(
           decoration: BoxDecoration(
-            color: isCorrect
-                ? AppColors.successColor.withValues(alpha: 0.12)
-                : AppColors.errorColor.withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(14),
+            color: theme.colorScheme.surface,
+            borderRadius: BorderRadius.circular(16),
             border: Border.all(
-              color: isCorrect ? AppColors.successColor : AppColors.errorColor,
+              color: theme.colorScheme.outlineVariant,
               width: 1.2,
             ),
           ),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
           child: Row(
             children: [
-              Icon(
-                isCorrect ? Icons.check_circle_rounded : Icons.cancel_rounded,
-                color: isCorrect ? AppColors.successColor : AppColors.errorColor,
-                size: 24,
-              ),
-              const SizedBox(width: 12),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                child: TextField(
+                  controller: _controllers.first,
+                  enabled: widget.onSubmit != null,
+                  textInputAction: TextInputAction.done,
+                  onSubmitted: (_) => _submit(),
+                  decoration: const InputDecoration(
+                    hintText: 'Type your answer here...',
+                    border: InputBorder.none,
+                  ),
+                ),
+              ),
+              IconButton.filled(
+                onPressed: widget.onSubmit != null ? _submit : null,
+                icon: const Icon(Icons.arrow_upward_rounded),
+              ),
+            ],
+          ),
+        );
+      }
+
+      // Multi-blank input fields
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (int i = 0; i < _expectedParts.length; i++) ...[
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.surface,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: theme.colorScheme.outlineVariant,
+                    width: 1.2,
+                  ),
+                ),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                child: Row(
                   children: [
-                    Text(
-                      'Your Answer',
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.surfaceContainerHighest,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        'Blank ${i + 1}',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      answeredText.isEmpty ? '(No answer)' : answeredText,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
-                        color: theme.colorScheme.onSurface,
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: TextField(
+                        controller: _controllers[i],
+                        enabled: widget.onSubmit != null,
+                        textInputAction: i == _expectedParts.length - 1
+                            ? TextInputAction.done
+                            : TextInputAction.next,
+                        onSubmitted: (_) {
+                          if (i == _expectedParts.length - 1) {
+                            _submit();
+                          }
+                        },
+                        decoration: InputDecoration(
+                          hintText: 'Answer for blank ${i + 1}...',
+                          border: InputBorder.none,
+                          isDense: true,
+                        ),
                       ),
                     ),
                   ],
                 ),
               ),
-            ],
-          ),
-        ),
-        if (!isCorrect) ...[
-          const SizedBox(height: 10),
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: AppColors.successColor.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(
-                color: AppColors.successColor,
-                width: 1.2,
-              ),
             ),
-            child: Row(
-              children: [
-                const Icon(
-                  Icons.check_circle_outline_rounded,
-                  color: AppColors.successColor,
-                  size: 24,
+          ],
+          const SizedBox(height: 4),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+            onPressed: widget.onSubmit != null ? _submit : null,
+            icon: const Icon(Icons.check_rounded),
+            label: const Text('Submit Answers'),
+          ),
+        ],
+      );
+    }
+
+    // Answer revealed state
+    final userParts = (widget.selectedOption ?? '').split(';');
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (int i = 0; i < _expectedParts.length; i++) ...[
+          Builder(builder: (context) {
+            final expected = _expectedParts[i].trim();
+            final answered = (i < userParts.length ? userParts[i] : '').trim();
+            final isPartCorrect =
+                answered.isNotEmpty && answered.toLowerCase() == expected.toLowerCase();
+
+            return Container(
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: isPartCorrect
+                    ? AppColors.successColor.withValues(alpha: 0.12)
+                    : AppColors.errorColor.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: isPartCorrect ? AppColors.successColor : AppColors.errorColor,
+                  width: 1.2,
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
                     children: [
-                      Text(
-                        'Correct Answer',
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
+                      Icon(
+                        isPartCorrect ? Icons.check_circle_rounded : Icons.cancel_rounded,
+                        color: isPartCorrect ? AppColors.successColor : AppColors.errorColor,
+                        size: 20,
                       ),
-                      const SizedBox(height: 2),
+                      const SizedBox(width: 8),
                       Text(
-                        widget.question.answer,
-                        style: theme.textTheme.bodyMedium?.copyWith(
+                        _expectedParts.length > 1 ? 'Blank ${i + 1}' : 'Your Answer',
+                        style: theme.textTheme.labelMedium?.copyWith(
                           fontWeight: FontWeight.bold,
-                          color: theme.colorScheme.onSurface,
+                          color: isPartCorrect ? AppColors.successColor : AppColors.errorColor,
                         ),
                       ),
                     ],
                   ),
-                ),
-              ],
-            ),
-          ),
+                  const SizedBox(height: 6),
+                  Text(
+                    answered.isEmpty ? '(No answer)' : answered,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  if (!isPartCorrect) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      'Correct: $expected',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: AppColors.successColor,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            );
+          }),
         ],
       ],
     );
