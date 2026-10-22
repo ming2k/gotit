@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/constants/app_keys.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../data/models/book.dart';
@@ -79,9 +80,9 @@ class _RecordsScreenState extends State<RecordsScreen> {
                     children: [
                       Expanded(
                         child: MetricCard(
-                          label: 'Total Sessions',
+                          label: 'Total',
                           value: '$totalSessions',
-                          icon: Icons.timer_outlined,
+                          icon: Icons.timer_rounded,
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -99,7 +100,7 @@ class _RecordsScreenState extends State<RecordsScreen> {
                           label: 'Active',
                           value: '$activeSessions',
                           valueColor: AppColors.seedColor,
-                          icon: Icons.play_arrow_outlined,
+                          icon: Icons.play_arrow_rounded,
                         ),
                       ),
                     ],
@@ -117,6 +118,7 @@ class _RecordsScreenState extends State<RecordsScreen> {
                     final bookName = book?.displayName ?? 'Question Bank #${s.bookId}';
 
                     return Card(
+                      key: AppKeys.recordItem(s.id),
                       margin: const EdgeInsets.only(bottom: 8),
                       child: ListTile(
                         leading: Container(
@@ -129,7 +131,7 @@ class _RecordsScreenState extends State<RecordsScreen> {
                           ),
                           child: Icon(
                             s.mode == 'Test'
-                                ? Icons.timer_outlined
+                                ? Icons.timer_rounded
                                 : Icons.edit_note_rounded,
                             color: s.mode == 'Test'
                                 ? AppColors.warningColor
@@ -152,6 +154,7 @@ class _RecordsScreenState extends State<RecordsScreen> {
                         ),
                         trailing: s.isActive
                             ? FilledButton.tonal(
+                                key: AppKeys.recordResumeButton(s.id),
                                 style: FilledButton.styleFrom(
                                   visualDensity: VisualDensity.compact,
                                   shape: RoundedRectangleBorder(
@@ -159,7 +162,7 @@ class _RecordsScreenState extends State<RecordsScreen> {
                                   ),
                                 ),
                                 onPressed: () {
-                                  Navigator.of(context).push(
+                                  Navigator.of(context, rootNavigator: true).push(
                                     MaterialPageRoute(
                                       builder: (_) => PracticeScreen(
                                         bookId: s.bookId,

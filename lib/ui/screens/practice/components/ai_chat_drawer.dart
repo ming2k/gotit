@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../../../../core/constants/app_keys.dart';
 import '../../../../data/models/chat_message.dart';
 import '../../../../data/models/question.dart';
 import '../../../../data/repositories/chat_repository.dart';
@@ -275,6 +276,7 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
     final theme = Theme.of(context);
 
     return Container(
+      key: AppKeys.aiChatDrawer,
       height: MediaQuery.of(context).size.height * 0.72,
       decoration: BoxDecoration(
         color: theme.colorScheme.surface,
@@ -297,7 +299,7 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
             child: Row(
               children: [
-                const Icon(Icons.auto_awesome, size: 20, color: Colors.amber),
+                Icon(Icons.auto_awesome_rounded, size: 22, color: theme.colorScheme.primary),
                 const SizedBox(width: 8),
                 Text(
                   'AI Tutor',
@@ -313,11 +315,13 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
                 ),
                 if (_currentSession != null)
                   IconButton(
+                    key: AppKeys.aiChatClearButton,
                     icon: const Icon(Icons.delete_outline_rounded, size: 20),
                     tooltip: 'Delete Current Session',
                     onPressed: () => _deleteSession(_currentSession!.id),
                   ),
                 IconButton(
+                  key: AppKeys.aiChatCloseButton,
                   icon: const Icon(Icons.close_rounded),
                   onPressed: () => Navigator.of(context).pop(),
                 ),
@@ -383,6 +387,7 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
                     right: 16,
                     bottom: 12,
                     child: FloatingActionButton.small(
+                      key: AppKeys.aiChatScrollToBottomButton,
                       onPressed: () {
                         setState(() => _isDetachedFromBottom = false);
                         _scrollToBottom();
@@ -406,6 +411,7 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
               children: [
                 Expanded(
                   child: TextField(
+                    key: AppKeys.aiChatInputField,
                     controller: _textController,
                     decoration: InputDecoration(
                       hintText: 'Ask about this question...',
@@ -427,6 +433,7 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
                 const SizedBox(width: 8),
                 if (_isLoading)
                   IconButton.filled(
+                    key: AppKeys.aiChatCancelButton,
                     style: IconButton.styleFrom(
                       backgroundColor: theme.colorScheme.error,
                     ),
@@ -435,6 +442,7 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
                   )
                 else
                   IconButton.filled(
+                    key: AppKeys.aiChatSendButton,
                     onPressed: () => _sendMessage(),
                     icon: const Icon(Icons.arrow_upward_rounded),
                   ),

@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import '../../core/constants/app_keys.dart';
 import '../../data/repositories/book_repository.dart';
 import '../../data/repositories/collection_repository.dart';
 import '../../data/repositories/study_session_repository.dart';
@@ -8,6 +10,16 @@ import 'home/home_screen.dart';
 import 'records/records_screen.dart';
 import 'settings/settings_screen.dart';
 
+/// Top-level shell with tab-scoped nested navigation.
+///
+/// Implements the native iOS HIG & Android M3 multiple back stack paradigm:
+/// - The compact 56 dp bottom bar stays anchored while users drill down into
+///   secondary pages within any tab (Settings sub-pages, Book details, etc.).
+/// - Re-tapping the active tab destination pops that tab back to its root.
+/// - Back navigation pops within the current tab first, then switches to the
+///   initial tab (Library), and finally minimizes/exits the application.
+/// - Full-screen immersive flows (practice quiz, test exam) push on the root
+///   navigator to conceal the bottom bar during sessions.
 class MainNavigationScreen extends StatefulWidget {
   final BookRepository bookRepository;
   final StudySessionRepository sessionRepository;
@@ -29,58 +41,158 @@ class MainNavigationScreen extends StatefulWidget {
 class _MainNavigationScreenState extends State<MainNavigationScreen> {
   int _currentIndex = 0;
 
+  final List<GlobalKey<NavigatorState>> _navigatorKeys = [
+    GlobalKey<NavigatorState>(debugLabel: 'Tab_Library'),
+    GlobalKey<NavigatorState>(debugLabel: 'Tab_Records'),
+    GlobalKey<NavigatorState>(debugLabel: 'Tab_Collections'),
+    GlobalKey<NavigatorState>(debugLabel: 'Tab_Settings'),
+  ];
+
+  Widget _buildTabNavigator({
+    required int index,
+    required Widget rootPage,
+  }) {
+    return Navigator(
+      key: _navigatorKeys[index],
+      onGenerateRoute: (routeSettings) {
+        return MaterialPageRoute<void>(
+          settings: routeSettings,
+          builder: (_) => rootPage,
+        );
+      },
+    );
+  }
+
+  void _onDestinationSelected(int index) {
+    if (_currentIndex == index) {
+      // Native behavior: tapping the active tab pops back to its root.
+      _navigatorKeys[index].currentState?.popUntil((route) => route.isFirst);
+    } else {
+      setState(() => _currentIndex = index);
+    }
+  }
+
+  void _handleBackNavigation(bool didPop) {
+    if (didPop) return;
+    final currentNav = _navigatorKeys[_currentIndex].currentState;
+    if (currentNav != null && currentNav.canPop()) {
+      currentNav.pop();
+      return;
+    }
+    if (_currentIndex != 0) {
+      setState(() => _currentIndex = 0);
+      return;
+    }
+    SystemNavigator.pop();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final List<Widget> pages = [
-      HomeScreen(
-        bookRepository: widget.bookRepository,
-        sessionRepository: widget.sessionRepository,
-        packageService: widget.packageService,
-      ),
-      RecordsScreen(
-        sessionRepository: widget.sessionRepository,
-        bookRepository: widget.bookRepository,
-      ),
-      CollectionsScreen(
-        collectionRepository: widget.collectionRepository,
-      ),
-      SettingsScreen(
-        packageService: widget.packageService,
-      ),
-    ];
-
-    return Scaffold(
-      body: IndexedStack(
-        index: _currentIndex,
-        children: pages,
-      ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _currentIndex,
-        onDestinationSelected: (index) {
-          setState(() => _currentIndex = index);
-        },
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.menu_book_outlined),
-            selectedIcon: Icon(Icons.menu_book_rounded),
-            label: 'Library',
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) => _handleBackNavigation(didPop),
+      child: Scaffold(
+        resizeToAvoidBottomInset: false,
+        body: IndexedStack(
+          index: _currentIndex,
+          children: [
+            _buildTabNavigator(
+              index: 0,
+              rootPage: HomeScreen(
+                bookRepository: widget.bookRepository,
+                sessionRepository: widget.sessionRepository,
+                packageService: widget.packageService,
+              ),
+            ),
+            _buildTabNavigator(
+              index: 1,
+              rootPage: RecordsScreen(
+                sessionRepository: widget.sessionRepository,
+                bookRepository: widget.bookRepository,
+              ),
+            ),
+            _buildTabNavigator(
+              index: 2,
+              rootPage: CollectionsScreen(
+                collectionRepository: widget.collectionRepository,
+              ),
+            ),
+            _buildTabNavigator(
+              index: 3,
+              rootPage: SettingsScreen(
+                packageService: widget.packageService,
+              ),
+            ),
+          ],
+        ),
+        bottomNavigationBar: DecoratedBox(
+          decoration: BoxDecoration(
+            border: Border(
+              top: BorderSide(
+                color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.6),
+                width: 0.8,
+              ),
+            ),
           ),
-          NavigationDestination(
-            icon: Icon(Icons.history_outlined),
-            selectedIcon: Icon(Icons.history_rounded),
-            label: 'Records',
+          child: NavigationBar(
+            key: AppKeys.mainNavigationBar,
+            height: 50,
+            indicatorColor: Colors.transparent,
+            overlayColor: const WidgetStatePropertyAll<Color>(Colors.transparent),
+            selectedIndex: _currentIndex,
+            onDestinationSelected: _onDestinationSelected,
+            destinations: const [
+              NavigationDestination(
+                key: AppKeys.navLibrary,
+                icon: Padding(
+                  padding: EdgeInsets.only(top: 2),
+                  child: Icon(Icons.book_rounded),
+                ),
+                selectedIcon: Padding(
+                  padding: EdgeInsets.only(top: 2),
+                  child: Icon(Icons.book_rounded),
+                ),
+                label: 'Library',
+              ),
+              NavigationDestination(
+                key: AppKeys.navRecords,
+                icon: Padding(
+                  padding: EdgeInsets.only(top: 2),
+                  child: Icon(Icons.history_rounded),
+                ),
+                selectedIcon: Padding(
+                  padding: EdgeInsets.only(top: 2),
+                  child: Icon(Icons.history_rounded),
+                ),
+                label: 'Records',
+              ),
+              NavigationDestination(
+                key: AppKeys.navCollections,
+                icon: Padding(
+                  padding: EdgeInsets.only(top: 2),
+                  child: Icon(Icons.bookmark_border_rounded),
+                ),
+                selectedIcon: Padding(
+                  padding: EdgeInsets.only(top: 2),
+                  child: Icon(Icons.bookmark_rounded),
+                ),
+                label: 'Collections',
+              ),
+              NavigationDestination(
+                key: AppKeys.navSettings,
+                icon: Padding(
+                  padding: EdgeInsets.only(top: 2),
+                  child: Icon(Icons.settings_rounded),
+                ),
+                selectedIcon: Padding(
+                  padding: EdgeInsets.only(top: 2),
+                  child: Icon(Icons.settings_rounded),
+                ),
+                label: 'Settings',
+              ),
+            ],
           ),
-          NavigationDestination(
-            icon: Icon(Icons.bookmark_border_rounded),
-            selectedIcon: Icon(Icons.bookmark_rounded),
-            label: 'Collections',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.settings_outlined),
-            selectedIcon: Icon(Icons.settings_rounded),
-            label: 'Settings',
-          ),
-        ],
+        ),
       ),
     );
   }

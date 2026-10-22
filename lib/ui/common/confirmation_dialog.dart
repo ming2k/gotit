@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/constants/app_keys.dart';
 
 class ConfirmationDialog extends StatelessWidget {
   final String title;
@@ -42,6 +43,7 @@ class ConfirmationDialog extends StatelessWidget {
     final theme = Theme.of(context);
 
     return AlertDialog(
+      key: AppKeys.confirmationDialog,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       title: Text(
         title,
@@ -57,10 +59,12 @@ class ConfirmationDialog extends StatelessWidget {
       ),
       actions: [
         TextButton(
+          key: AppKeys.dialogCancelButton,
           onPressed: () => Navigator.of(context).pop(false),
           child: Text(cancelText),
         ),
         FilledButton(
+          key: AppKeys.dialogConfirmButton,
           style: isDestructive
               ? FilledButton.styleFrom(
                   backgroundColor: theme.colorScheme.error,

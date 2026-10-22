@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/constants/app_keys.dart';
 import '../../../data/models/collection.dart';
 import '../../../data/models/question.dart';
 import '../../../data/repositories/collection_repository.dart';
@@ -85,8 +86,9 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
                         style: const TextStyle(fontWeight: FontWeight.bold),
                       ),
                       FilledButton.icon(
+                        key: AppKeys.collectionDetailPracticeButton,
                         onPressed: () {
-                          Navigator.of(context).push(
+                          Navigator.of(context, rootNavigator: true).push(
                             MaterialPageRoute(
                               builder: (_) => PracticeScreen(
                                 bookId: col.bookId,
@@ -111,6 +113,7 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
                       final q = _questions[index];
 
                       return Card(
+                        key: AppKeys.collectionQuestionItem(q.id),
                         child: Padding(
                           padding: const EdgeInsets.all(14),
                           child: Column(
@@ -132,6 +135,7 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
                                   ),
                                   const Spacer(),
                                   IconButton(
+                                    key: AppKeys.collectionQuestionRemove(q.id),
                                     icon: const Icon(Icons.delete_outline_rounded, size: 18),
                                     onPressed: () => _removeQuestion(q.id),
                                   ),

@@ -34,13 +34,13 @@
 ### 1. UI Layer
 
 - **Screens**: Each screen represents a cohesive user journey:
-  - `HomeScreen`: Book bank browsing, search filtering, import orchestration, and session resume triggers.
+  - `HomeScreen`: Uncluttered bookshelf browsing with progress indicators, SRS review badges, "Continue Learning" Hero resume card, search filtering, import orchestration, and secondary action bottom sheets.
   - `BookDetailScreen`: Metric analytics, SRS queues, chapter/node tree, custom collections, and session history.
   - `PracticeScreen`: Interactive PageView quiz interface, dopamine progress bar, confetti particles, and the 72% AI Tutor companion sheet.
   - `TestScreen`: Exam simulation with timer countdown, question grid, and diagnostic results report.
   - `RecordsScreen`: Study session telemetry, recency grouping, and learning duration stats.
   - `CollectionsScreen` & `CollectionDetailScreen`: Custom bookmarks and smart mistake notebook.
-  - `SettingsScreen`: Theme toggles, quiz feedback options, AI provider configuration, and one-click demo seeding.
+  - `SettingsScreen`: Root settings hub exposing four second-level pages — `AppearanceSettingsScreen` (theme mode), `PracticeSettingsScreen` (interaction toggles and exam defaults), `AiTutorSettingsScreen` (gateway, model, credentials, persona, prompt context), and `DataSettingsScreen` (demo seeding, storage counters, full reset).
 - **Components**: Reusable, tactile widgets in `lib/ui/common/` and `lib/ui/screens/practice/components/`:
   - `QuizChoiceCard`: Spring-scaled card with green verification and red error shake physics.
   - `FlashcardView`: 3D perspective flip card rotating around the Y-axis.
@@ -53,7 +53,7 @@
 - **`SrsService`**: Mathematical implementation of the SuperMemo-2 (SM-2) spaced repetition algorithm. Owns review rating calculations (`Again`, `Hard`, `Good`, `Easy`), Ease Factor clamping (`1.3` to `2.5`), and lapse management.
 - **`FeedbackService`**: Orchestrates auditory feedback using native `AudioPlayer` (`streak_1.mp3` through `streak_ace.mp3`, `wrong.mp3`) and subtle device haptics.
 - **`PackageService` & `BookImporter`**: Zip archive decompression, image asset file extraction, `data.json` parsing, and transactional database insertion.
-- **`AiService` & `AiProviderCatalog`**: Multi-protocol streaming AI integration supporting Google Gemini (`streamGenerateContent`) and OpenAI (`/v1/chat/completions`) protocols.
+- **`AiService` & `AiProviderCatalog`**: Multi-protocol streaming AI integration supporting modern OpenAI Responses API (`/v1/responses`), Google Gemini (`streamGenerateContent`), and OpenAI (`/v1/chat/completions`) protocols.
 
 ### 3. Data Layer
 

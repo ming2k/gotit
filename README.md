@@ -12,12 +12,12 @@ A cross-platform native Flutter application for structured learning, question ba
   - Reading comprehension & passage questions with parent context preservation.
 - **Spaced Repetition System (SRS)**: Built-in SM-2 scheduling algorithm with intervals, ease factor adaptation, and review states (New, Learning, Review, Relearning).
 - **Gamified Audio & Haptic Feedback**: Ascending streak sound effects, custom vibrations, and confetti celebration on correct answers.
-- **AI Tutor Companion**: 70% viewport companion drawer supporting Google Gemini and OpenAI chat completions streaming protocols with question-aware context injection.
+- **AI Tutor Companion**: 70% viewport companion drawer supporting modern OpenAI Responses API, Google Gemini, and OpenAI chat completions streaming protocols with question-aware context injection.
 - **Study Modes**:
   - **Practice Mode**: Flexible interactive learning with chapter filtering, bookmarking, and instant explanations.
   - **Test Mode**: Simulated exam mode with customizable question counts and timer.
   - **Preview Mode**: Read-only browsing with answers and explanations revealed.
-- **Package Management**: Import question banks from `.mnq`, `.zip`, `.quizpkg`, or `.mnemorapkg` files with image asset extraction.
+- **Package Management**: Import question banks from `.ezp` (Easy Quiz Package) files with image asset extraction.
 - **Built-in Demo Packages**: Instant one-click seeding in Settings for all 7 reference question types.
 
 ## Getting Started

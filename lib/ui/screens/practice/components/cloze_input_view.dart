@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../core/constants/app_keys.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../data/models/question.dart';
 
@@ -88,6 +89,7 @@ class _ClozeInputViewState extends State<ClozeInputView> {
             children: [
               Expanded(
                 child: TextField(
+                  key: AppKeys.clozeInputField(0),
                   controller: _controllers.first,
                   enabled: widget.onSubmit != null,
                   textInputAction: TextInputAction.done,
@@ -99,6 +101,7 @@ class _ClozeInputViewState extends State<ClozeInputView> {
                 ),
               ),
               IconButton.filled(
+                key: AppKeys.clozeSubmitButton,
                 onPressed: widget.onSubmit != null ? _submit : null,
                 icon: const Icon(Icons.arrow_upward_rounded),
               ),
@@ -142,6 +145,7 @@ class _ClozeInputViewState extends State<ClozeInputView> {
                     const SizedBox(width: 12),
                     Expanded(
                       child: TextField(
+                        key: AppKeys.clozeInputField(i),
                         controller: _controllers[i],
                         enabled: widget.onSubmit != null,
                         textInputAction: i == _expectedParts.length - 1
@@ -166,6 +170,7 @@ class _ClozeInputViewState extends State<ClozeInputView> {
           ],
           const SizedBox(height: 4),
           FilledButton.icon(
+            key: AppKeys.clozeSubmitButton,
             style: FilledButton.styleFrom(
               padding: const EdgeInsets.symmetric(vertical: 12),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),

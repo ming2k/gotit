@@ -117,6 +117,6 @@ Because `test/` leverages `sqflite_common_ffi`, database operations run complete
 
 During manual testing or UI development:
 1. Open the running app (`flutter run`).
-2. Go to **Settings** -> **Sample Data & QA**.
-3. Tap **Load Built-in Demo Packages**.
+2. Go to **Settings** -> **Data & Storage** -> **Sample Data & QA**.
+3. Tap **Import 7 Built-in Demo Banks**.
 4. The database is instantly populated with 7 question banks covering all question formats (Single Choice, Multi-blank Cloze, 3D Flashcards, LaTeX formulas, Reading passages), enabling instant functional verification.

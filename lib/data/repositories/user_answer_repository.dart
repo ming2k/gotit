@@ -2,6 +2,19 @@ import 'package:sqflite/sqflite.dart';
 import '../database/app_database.dart';
 import '../models/user_answer.dart';
 
+class BookProgressSummary {
+  final int answeredCount;
+  final int correctCount;
+
+  const BookProgressSummary({
+    required this.answeredCount,
+    required this.correctCount,
+  });
+
+  int get accuracy =>
+      answeredCount > 0 ? (correctCount / answeredCount * 100).round() : 0;
+}
+
 class UserAnswerRepository {
   final AppDatabase _db;
 
@@ -95,5 +108,36 @@ class UserAnswerRepository {
       where: 'bookId = ?',
       whereArgs: [bookId],
     );
+  }
+
+  Future<Map<int, BookProgressSummary>> getProgressSummaries(
+    List<int> bookIds,
+  ) async {
+    if (bookIds.isEmpty) return {};
+    final db = await _db.database;
+    final placeholders = List.filled(bookIds.length, '?').join(',');
+    final rows = await db.rawQuery(
+      '''
+      SELECT bookId,
+             COUNT(*) as answeredCount,
+             SUM(CASE WHEN isCorrect = 1 THEN 1 ELSE 0 END) as correctCount
+      FROM user_answers
+      WHERE bookId IN ($placeholders)
+      GROUP BY bookId
+      ''',
+      bookIds,
+    );
+
+    final Map<int, BookProgressSummary> result = {};
+    for (final row in rows) {
+      final bookId = row['bookId'] as int;
+      final answered = (row['answeredCount'] as num?)?.toInt() ?? 0;
+      final correct = (row['correctCount'] as num?)?.toInt() ?? 0;
+      result[bookId] = BookProgressSummary(
+        answeredCount: answered,
+        correctCount: correct,
+      );
+    }
+    return result;
   }
 }

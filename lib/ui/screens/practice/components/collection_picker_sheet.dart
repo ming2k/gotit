@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../core/constants/app_keys.dart';
 import '../../../../data/models/collection.dart';
 
 class CollectionPickerSheet extends StatefulWidget {
@@ -73,7 +74,8 @@ class _CollectionPickerSheetState extends State<CollectionPickerSheet> {
                     ),
                   ),
                   IconButton(
-                    icon: Icon(_isCreating ? Icons.close : Icons.add_rounded),
+                    key: AppKeys.collectionPickerToggleCreate,
+                    icon: Icon(_isCreating ? Icons.close_rounded : Icons.add_rounded),
                     onPressed: () {
                       setState(() => _isCreating = !_isCreating);
                     },
@@ -88,6 +90,7 @@ class _CollectionPickerSheetState extends State<CollectionPickerSheet> {
                   children: [
                     Expanded(
                       child: TextField(
+                        key: AppKeys.collectionPickerNameField,
                         controller: _nameController,
                         autofocus: true,
                         decoration: const InputDecoration(
@@ -100,6 +103,7 @@ class _CollectionPickerSheetState extends State<CollectionPickerSheet> {
                     ),
                     const SizedBox(width: 8),
                     FilledButton(
+                      key: AppKeys.collectionPickerCreateButton,
                       onPressed: _submitCreate,
                       child: const Text('Add'),
                     ),
@@ -124,6 +128,7 @@ class _CollectionPickerSheetState extends State<CollectionPickerSheet> {
                         final isIn = widget.questionCollectionIds.contains(col.id);
 
                         return ListTile(
+                          key: AppKeys.collectionPickerItem(col.id),
                           title: Text(col.name),
                           leading: Icon(
                             isIn ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,

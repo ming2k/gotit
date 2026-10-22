@@ -50,8 +50,8 @@ class AiService {
     required Question question,
     required List<ChatMessage> history,
   }) async* {
-    final providerId = _settings.aiProvider;
-    final scheme = AiProviderCatalog.resolve(providerId);
+    final providerDef = AiProviderCatalog.resolve(_settings.aiProvider);
+    final protocol = _settings.aiProtocol;
     final model = _settings.aiModel;
     final apiKey = _settings.aiApiKey.trim();
     final systemPrompt = _settings.aiSystemPrompt.trim();
@@ -61,69 +61,26 @@ class AiService {
       throw Exception('API Key is not configured. Please configure it in Settings.');
     }
 
-    if (scheme.protocol == AiProtocol.gemini) {
-      yield* _streamGemini(
-        scheme: scheme,
-        model: model,
-        apiKey: apiKey,
-        systemPrompt: systemPrompt,
-        context: context,
-        history: history,
-      );
-    } else {
-      yield* _streamOpenAi(
-        scheme: scheme,
-        model: model,
-        apiKey: apiKey,
-        systemPrompt: systemPrompt,
-        context: context,
-        history: history,
-      );
-    }
-  }
-
-  Stream<String> _streamOpenAi({
-    required AiSchemeDef scheme,
-    required String model,
-    required String apiKey,
-    required String systemPrompt,
-    required String context,
-    required List<ChatMessage> history,
-  }) async* {
     String baseUrl = _settings.aiBaseUrl.trim();
+    if (baseUrl.isEmpty) {
+      baseUrl = providerDef.defaultBaseUrl;
+    }
     if (baseUrl.endsWith('/')) baseUrl = baseUrl.substring(0, baseUrl.length - 1);
 
-    final String endpoint;
-    if (scheme.usesCustomHost && baseUrl.isNotEmpty) {
-      endpoint = '$baseUrl/v1/chat/completions';
-    } else {
-      endpoint = 'https://api.openai.com/v1/chat/completions';
-    }
-
-    final messages = <Map<String, String>>[
-      {
-        'role': 'system',
-        'content': '$systemPrompt\n\nStudy Context:\n$context',
-      },
-    ];
-
-    for (final m in history) {
-      messages.add({
-        'role': m.isUser ? 'user' : 'assistant',
-        'content': m.text,
-      });
-    }
-
-    final requestBody = jsonEncode({
-      'model': model,
-      'stream': true,
-      'messages': messages,
-    });
+    final endpoint = protocol.buildStreamEndpoint(baseUrl: baseUrl, model: model);
+    final headers = protocol.buildHeaders(apiKey);
+    final body = protocol.buildStreamRequestBody(
+      model: model,
+      systemPrompt: systemPrompt,
+      context: context,
+      history: history,
+      thinkingMode: _settings.aiThinkingMode,
+      reasoningEffort: _settings.aiReasoningEffort,
+    );
 
     final request = http.Request('POST', Uri.parse(endpoint))
-      ..headers['Authorization'] = 'Bearer $apiKey'
-      ..headers['Content-Type'] = 'application/json'
-      ..body = requestBody;
+      ..headers.addAll(headers)
+      ..body = body;
 
     final streamedResponse = await _client.send(request);
 
@@ -142,108 +99,65 @@ class AiService {
       final dataContent = trimmed.substring(5).trim();
       if (dataContent == '[DONE]') break;
 
-      try {
-        final decoded = jsonDecode(dataContent) as Map<String, dynamic>;
-        final choices = decoded['choices'] as List?;
-        if (choices != null && choices.isNotEmpty) {
-          final first = choices.first as Map<String, dynamic>;
-          final delta = first['delta'] as Map<String, dynamic>?;
-          final content = delta?['content'] as String?;
-          if (content != null && content.isNotEmpty) {
-            yield content;
-          }
-        }
-      } catch (_) {}
+      for (final text in protocol.parseSseDataChunk(dataContent)) {
+        yield text;
+      }
     }
   }
 
-  Stream<String> _streamGemini({
-    required AiSchemeDef scheme,
-    required String model,
-    required String apiKey,
-    required String systemPrompt,
-    required String context,
-    required List<ChatMessage> history,
-  }) async* {
-    String baseUrl = _settings.aiBaseUrl.trim();
-    if (baseUrl.endsWith('/')) baseUrl = baseUrl.substring(0, baseUrl.length - 1);
-
-    final String host = (scheme.usesCustomHost && baseUrl.isNotEmpty)
-        ? baseUrl
-        : 'https://generativelanguage.googleapis.com';
-
-    final endpoint = '$host/v1beta/models/$model:streamGenerateContent?alt=sse';
-
-    final contents = <Map<String, dynamic>>[];
-
-    // Include context in first prompt
-    final firstUserPrompt = 'System Instructions:\n$systemPrompt\n\nStudy Context:\n$context';
-
-    if (history.isEmpty) {
-      contents.add({
-        'role': 'user',
-        'parts': [
-          {'text': firstUserPrompt}
-        ],
-      });
-    } else {
-      bool isFirst = true;
-      for (final m in history) {
-        final role = m.isUser ? 'user' : 'model';
-        final text = isFirst && m.isUser
-            ? '$firstUserPrompt\n\nQuestion:\n${m.text}'
-            : m.text;
-        contents.add({
-          'role': role,
-          'parts': [
-            {'text': text}
-          ],
-        });
-        isFirst = false;
-      }
+  Future<String> testConnection({
+    String? apiKey,
+    String? baseUrl,
+    String? providerId,
+    AiProtocol? protocol,
+    String? model,
+  }) async {
+    final effectiveProviderId = providerId ?? _settings.aiProvider;
+    final providerDef = AiProviderCatalog.resolve(effectiveProviderId);
+    final effectiveProtocol = protocol ?? _settings.aiProtocol;
+    final effectiveModel = model ?? _settings.aiModel;
+    final effectiveApiKey = (apiKey ?? _settings.aiApiKey).trim();
+    String effectiveBaseUrl = (baseUrl ?? _settings.aiBaseUrl).trim();
+    if (effectiveBaseUrl.isEmpty) {
+      effectiveBaseUrl = providerDef.defaultBaseUrl;
+    }
+    if (effectiveBaseUrl.endsWith('/')) {
+      effectiveBaseUrl = effectiveBaseUrl.substring(0, effectiveBaseUrl.length - 1);
     }
 
-    final requestBody = jsonEncode({'contents': contents});
-
-    final request = http.Request('POST', Uri.parse(endpoint))
-      ..headers['x-goog-api-key'] = apiKey
-      ..headers['Content-Type'] = 'application/json'
-      ..body = requestBody;
-
-    final streamedResponse = await _client.send(request);
-
-    if (streamedResponse.statusCode != 200) {
-      final errorText = await streamedResponse.stream.bytesToString();
-      throw Exception('AI request failed (${streamedResponse.statusCode}): $errorText');
+    if (effectiveApiKey.isEmpty) {
+      throw Exception('API Key is empty. Please enter an API key.');
     }
 
-    final lineStream = streamedResponse.stream
-        .transform(utf8.decoder)
-        .transform(const LineSplitter());
+    final endpoint = effectiveProtocol.buildTestEndpoint(
+      baseUrl: effectiveBaseUrl,
+      model: effectiveModel,
+    );
+    final headers = effectiveProtocol.buildHeaders(effectiveApiKey);
+    final body = effectiveProtocol.buildTestRequestBody(effectiveModel);
 
-    await for (final line in lineStream) {
-      final trimmed = line.trim();
-      if (!trimmed.startsWith('data:')) continue;
-      final dataContent = trimmed.substring(5).trim();
+    final stopwatch = Stopwatch()..start();
+    final response = await _client
+        .post(
+          Uri.parse(endpoint),
+          headers: headers,
+          body: body,
+        )
+        .timeout(const Duration(seconds: 15));
+    stopwatch.stop();
 
+    if (response.statusCode != 200) {
+      String errorMsg = 'HTTP ${response.statusCode}';
       try {
-        final decoded = jsonDecode(dataContent) as Map<String, dynamic>;
-        final candidates = decoded['candidates'] as List?;
-        if (candidates != null && candidates.isNotEmpty) {
-          final first = candidates.first as Map<String, dynamic>;
-          final content = first['content'] as Map<String, dynamic>?;
-          final parts = content?['parts'] as List?;
-          if (parts != null && parts.isNotEmpty) {
-            for (final p in parts) {
-              final text = (p as Map<String, dynamic>)['text'] as String?;
-              if (text != null && text.isNotEmpty) {
-                yield text;
-              }
-            }
-          }
+        final decoded = jsonDecode(response.body);
+        if (decoded is Map && decoded['error'] != null) {
+          final err = decoded['error'];
+          errorMsg = err is Map ? (err['message'] ?? errorMsg) : err.toString();
         }
       } catch (_) {}
+      throw Exception(errorMsg);
     }
+    return '${stopwatch.elapsedMilliseconds}ms';
   }
 
   void dispose() {

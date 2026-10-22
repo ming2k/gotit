@@ -6,6 +6,7 @@ class MetricCard extends StatelessWidget {
   final String? subtext;
   final Color? valueColor;
   final IconData? icon;
+  final EdgeInsetsGeometry padding;
 
   const MetricCard({
     super.key,
@@ -14,6 +15,7 @@ class MetricCard extends StatelessWidget {
     this.subtext,
     this.valueColor,
     this.icon,
+    this.padding = const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
   });
 
   @override
@@ -21,7 +23,7 @@ class MetricCard extends StatelessWidget {
     final theme = Theme.of(context);
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      padding: padding,
       decoration: BoxDecoration(
         color: theme.colorScheme.surfaceContainerLow,
         borderRadius: BorderRadius.circular(12),
@@ -40,11 +42,15 @@ class MetricCard extends StatelessWidget {
                 Icon(icon, size: 14, color: theme.colorScheme.onSurfaceVariant),
                 const SizedBox(width: 4),
               ],
-              Text(
-                label,
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                  fontWeight: FontWeight.w500,
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
               ),
             ],
@@ -52,6 +58,8 @@ class MetricCard extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
             value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: theme.textTheme.titleLarge?.copyWith(
               fontWeight: FontWeight.bold,
               color: valueColor ?? theme.colorScheme.onSurface,
@@ -61,6 +69,8 @@ class MetricCard extends StatelessWidget {
             const SizedBox(height: 2),
             Text(
               subtext!,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),

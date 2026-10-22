@@ -33,14 +33,40 @@ class ImportResult {
 class PackageService {
   final BookImporter _importer;
   static const List<String> supportedExtensions = [
-    'mnq',
-    'zip',
-    'quizpkg',
-    'mnemorapkg'
+    'ezp',
+  ];
+
+  static const List<String> demoPackageAssets = [
+    'assets/demo_packages/demo-multiple-choice.ezp',
+    'assets/demo_packages/demo-true-false.ezp',
+    'assets/demo_packages/demo-fill-blank.ezp',
+    'assets/demo_packages/demo-cloze.ezp',
+    'assets/demo_packages/demo-flashcard.ezp',
+    'assets/demo_packages/demo-passage.ezp',
+    'assets/demo_packages/demo-comprehensive.ezp',
   ];
 
   PackageService([BookImporter? importer])
       : _importer = importer ?? BookImporter();
+
+  Future<int> seedDemoPackages({
+    void Function(String status, double? progress)? onProgress,
+  }) async {
+    int successCount = 0;
+    final total = demoPackageAssets.length;
+    for (int i = 0; i < total; i++) {
+      final path = demoPackageAssets[i];
+      final res = await importFromAssets(
+        path,
+        onProgress: (status, p) {
+          final overall = (i + (p ?? 0.5)) / total;
+          onProgress?.call(status, overall);
+        },
+      );
+      if (res.isSuccess) successCount++;
+    }
+    return successCount;
+  }
 
   Future<ImportResult> importFile(
     File file, {
@@ -51,7 +77,7 @@ class PackageService {
       final ext = p.extension(file.path).replaceAll('.', '').toLowerCase();
       if (!supportedExtensions.contains(ext)) {
         return const ImportResult.error(
-          'Invalid file type. Please select a .mnq, .zip, .quizpkg, or .mnemorapkg file.',
+          'Invalid file type. Please select a .ezp file.',
         );
       }
 
@@ -177,10 +203,14 @@ class PackageService {
   }
 
   Future<String?> getPackageImagePath(String packageId) async {
-    final docDir = await getApplicationDocumentsDirectory();
-    final dir = Directory(p.join(docDir.path, 'packages', packageId));
-    if (await dir.exists()) {
-      return dir.path;
+    try {
+      final docDir = await getApplicationDocumentsDirectory();
+      final dir = Directory(p.join(docDir.path, 'packages', packageId));
+      if (await dir.exists()) {
+        return dir.path;
+      }
+    } catch (_) {
+      // Fallback for headless testing environments where path_provider channel is unmocked.
     }
     return null;
   }

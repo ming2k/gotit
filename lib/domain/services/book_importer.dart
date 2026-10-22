@@ -46,7 +46,6 @@ class BookImporter {
           filename: packageId,
           name: bookName,
           description: data['description'] as String?,
-          icon: data['icon'] as String?,
           createdAt: now,
           updatedAt: now,
         );
@@ -191,6 +190,16 @@ class BookImporter {
       }
     }
 
+    final rawAnswer = map['answer'];
+    final String parsedAnswer;
+    if (rawAnswer is List) {
+      parsedAnswer = rawAnswer.map((e) => e.toString().trim()).join(';');
+    } else if (rawAnswer != null) {
+      parsedAnswer = rawAnswer.toString().trim();
+    } else {
+      parsedAnswer = '';
+    }
+
     return Question(
       id: 0,
       bookId: bookId,
@@ -198,7 +207,7 @@ class BookImporter {
       parentId: parentId,
       content: map['content'] as String? ?? '',
       choices: choices,
-      answer: map['answer'] as String? ?? '',
+      answer: parsedAnswer,
       explanation: map['explanation'] as String? ?? '',
       questionType: QuestionType.fromProtocol(map['question_type'] as String?),
       frontTemplate: map['front_template'] as String?,

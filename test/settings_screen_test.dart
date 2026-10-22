@@ -1,0 +1,226 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:gotit/core/constants/app_keys.dart';
+import 'package:gotit/data/database/app_database.dart';
+import 'package:gotit/data/repositories/settings_repository.dart';
+import 'package:gotit/domain/services/package_service.dart';
+import 'package:gotit/ui/screens/settings/settings_screen.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+void main() {
+  setUpAll(() {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+  });
+
+  late SettingsRepository settingsRepo;
+  late PackageService packageService;
+  late Database db;
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    settingsRepo = SettingsRepository(prefs);
+    packageService = PackageService();
+
+    db = await databaseFactory.openDatabase(
+      inMemoryDatabasePath,
+      options: OpenDatabaseOptions(
+        version: 21,
+        onCreate: (db, version) async {
+          await AppDatabase.createSchema(db);
+        },
+      ),
+    );
+    AppDatabase.setMockInstance(db);
+  });
+
+  tearDown(() async {
+    await db.close();
+  });
+
+  Widget createSettingsScreen() {
+    return ChangeNotifierProvider.value(
+      value: settingsRepo,
+      child: MaterialApp(
+        home: SettingsScreen(packageService: packageService),
+      ),
+    );
+  }
+
+  Future<void> pumpSettings(
+    WidgetTester tester, {
+    Size size = const Size(800, 1600),
+  }) async {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() => tester.view.resetPhysicalSize());
+
+    await tester.runAsync(() async {
+      await tester.pumpWidget(createSettingsScreen());
+      await Future.delayed(const Duration(milliseconds: 100));
+    });
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> openSettingsPage(WidgetTester tester, String title) async {
+    if (title == 'AI Tutor') {
+      await tester.tap(find.byKey(AppKeys.settingsTileAiTutor));
+    } else {
+      await tester.tap(find.text(title).first);
+    }
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('Settings hub renders hero header and second-level entries', (tester) async {
+    await pumpSettings(tester);
+
+    expect(find.text('Settings'), findsOneWidget);
+    expect(find.text('Preferences & AI'), findsOneWidget);
+
+    // Hub exposes one entry per second-level page instead of a long scroll.
+    expect(find.text('Appearance'), findsOneWidget);
+    expect(find.text('Practice & Feedback'), findsOneWidget);
+    expect(find.text('AI TUTOR'), findsOneWidget);
+    expect(find.text('Estuary'), findsOneWidget);
+    expect(find.text('Data & Storage'), findsOneWidget);
+
+    // AI entry summarizes whether a key is configured on the right.
+    expect(find.text('No Key'), findsOneWidget);
+
+    // All chevrons in the hub rows are consistently pinned to the far-right edge
+    final chevrons = find.byIcon(Icons.chevron_right_rounded);
+    expect(chevrons, findsNWidgets(4));
+    final firstChevronRight = tester.getRect(chevrons.at(0)).right;
+    for (int i = 1; i < 4; i++) {
+      expect(tester.getRect(chevrons.at(i)).right, closeTo(firstChevronRight, 0.5));
+    }
+  });
+
+  testWidgets('Appearance page changes theme mode in repository', (tester) async {
+    await pumpSettings(tester);
+    await openSettingsPage(tester, 'Appearance');
+
+    expect(find.text('THEME'), findsOneWidget);
+    expect(settingsRepo.themeMode, 'system');
+
+    await tester.tap(find.text('Light'));
+    await tester.pumpAndSettle();
+    expect(settingsRepo.themeMode, 'light');
+
+    await tester.tap(find.text('Dark'));
+    await tester.pumpAndSettle();
+    expect(settingsRepo.themeMode, 'dark');
+
+    await tester.tap(find.text('System').first);
+    await tester.pumpAndSettle();
+    expect(settingsRepo.themeMode, 'system');
+
+    // Language selection
+    expect(settingsRepo.locale, 'system');
+    await tester.tap(find.text('中文'));
+    await tester.pumpAndSettle();
+    expect(settingsRepo.locale, 'zh');
+
+    await tester.tap(find.text('English'));
+    await tester.pumpAndSettle();
+    expect(settingsRepo.locale, 'en');
+  });
+
+  testWidgets('Practice page question count selector updates repository', (tester) async {
+    await pumpSettings(tester, size: const Size(800, 2000));
+    await openSettingsPage(tester, 'Practice & Feedback');
+
+    expect(find.text('STUDY & QUIZ EXPERIENCE'), findsOneWidget);
+    expect(find.text('EXAM & TEST MODE'), findsOneWidget);
+    expect(settingsRepo.testQuestionCount, 20);
+
+    await tester.tap(find.text('50'));
+    await tester.pumpAndSettle();
+    expect(settingsRepo.testQuestionCount, 50);
+
+    await tester.tap(find.text('10'));
+    await tester.pumpAndSettle();
+    expect(settingsRepo.testQuestionCount, 10);
+  });
+
+  testWidgets('Practice page switches toggle study settings', (tester) async {
+    await pumpSettings(tester, size: const Size(800, 2000));
+    await openSettingsPage(tester, 'Practice & Feedback');
+
+    expect(settingsRepo.autoAdvance, true);
+    await tester.tap(find.text('Auto Advance'));
+    await tester.pumpAndSettle();
+    expect(settingsRepo.autoAdvance, false);
+
+    expect(settingsRepo.confettiEffect, true);
+    await tester.tap(find.text('Confetti Celebration'));
+    await tester.pumpAndSettle();
+    expect(settingsRepo.confettiEffect, false);
+
+    expect(settingsRepo.showAnalysis, true);
+    await tester.tap(find.text('Show Explanations'));
+    await tester.pumpAndSettle();
+    expect(settingsRepo.showAnalysis, false);
+  });
+
+  testWidgets('AI Tutor page renders provider fields and toggles reasoning', (tester) async {
+    await pumpSettings(tester, size: const Size(800, 3200));
+    await settingsRepo.setAiModel('gemini-3.8-flash-tiered');
+
+    await openSettingsPage(tester, 'AI Tutor');
+
+    expect(find.text('Provider Gateway'), findsOneWidget);
+    expect(find.text('Model Selection'), findsOneWidget);
+    expect(find.text('TUTOR PROMPT CONTEXT INCLUSIONS'), findsOneWidget);
+    expect(find.text('Reasoning / Thinking Mode'), findsOneWidget);
+    expect(settingsRepo.aiThinkingMode, 'disabled');
+
+    await tester.tap(find.text('Reasoning / Thinking Mode'));
+    await tester.pumpAndSettle();
+    expect(settingsRepo.aiThinkingMode, 'enabled');
+  });
+
+  testWidgets('AI Tutor connection test surfaces error when key is empty', (tester) async {
+    await pumpSettings(tester, size: const Size(800, 3200));
+    await openSettingsPage(tester, 'AI Tutor');
+
+    final testBtn = find.text('Test AI Gateway Connection');
+    expect(testBtn, findsOneWidget);
+
+    await tester.tap(testBtn);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(find.textContaining('API Key is empty'), findsOneWidget);
+  });
+
+  testWidgets('AI Tutor page resets the system prompt', (tester) async {
+    await settingsRepo.setAiSystemPrompt('Custom user prompt');
+    expect(settingsRepo.aiSystemPrompt, 'Custom user prompt');
+
+    await pumpSettings(tester, size: const Size(800, 3200));
+    await openSettingsPage(tester, 'AI Tutor');
+
+    final resetButton = find.text('Reset');
+    expect(resetButton, findsOneWidget);
+
+    await tester.tap(resetButton);
+    await tester.pumpAndSettle();
+
+    expect(settingsRepo.aiSystemPrompt, SettingsRepository.defaultSystemPrompt);
+  });
+
+  testWidgets('Data page renders sample seeding and destructive reset', (tester) async {
+    await pumpSettings(tester, size: const Size(800, 2000));
+    await openSettingsPage(tester, 'Data & Storage');
+
+    expect(find.text('SAMPLE DATA & QA'), findsOneWidget);
+    expect(find.text('Import 7 Built-in Demo Banks'), findsOneWidget);
+    expect(find.text('DATA MANAGEMENT'), findsOneWidget);
+    expect(find.text('Reset All Data'), findsOneWidget);
+    expect(find.textContaining('Questions'), findsWidgets);
+  });
+}

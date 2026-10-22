@@ -6,7 +6,6 @@ class Book {
   final int totalQuestions;
   final int totalNodes;
   final int sortOrder;
-  final String? icon;
   final int createdAt;
   final int updatedAt;
 
@@ -18,7 +17,6 @@ class Book {
     this.totalQuestions = 0,
     this.totalNodes = 0,
     this.sortOrder = 0,
-    this.icon,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -35,7 +33,6 @@ class Book {
       'totalQuestions': totalQuestions,
       'totalNodes': totalNodes,
       'sortOrder': sortOrder,
-      'icon': icon,
       'createdAt': createdAt,
       'updatedAt': updatedAt,
     };
@@ -50,7 +47,6 @@ class Book {
       totalQuestions: map['totalQuestions'] as int? ?? 0,
       totalNodes: map['totalNodes'] as int? ?? 0,
       sortOrder: map['sortOrder'] as int? ?? 0,
-      icon: map['icon'] as String?,
       createdAt: map['createdAt'] as int? ?? 0,
       updatedAt: map['updatedAt'] as int? ?? 0,
     );
@@ -64,7 +60,6 @@ class Book {
     int? totalQuestions,
     int? totalNodes,
     int? sortOrder,
-    String? icon,
     int? createdAt,
     int? updatedAt,
   }) {
@@ -76,7 +71,6 @@ class Book {
       totalQuestions: totalQuestions ?? this.totalQuestions,
       totalNodes: totalNodes ?? this.totalNodes,
       sortOrder: sortOrder ?? this.sortOrder,
-      icon: icon ?? this.icon,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );

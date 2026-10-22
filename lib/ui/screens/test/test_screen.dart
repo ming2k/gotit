@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../../core/constants/app_keys.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../data/models/book.dart';
@@ -154,7 +155,7 @@ class _TestScreenState extends State<TestScreen> {
       return Scaffold(
         appBar: AppBar(title: const Text('Test')),
         body: const EmptyState(
-          icon: Icons.quiz_outlined,
+          icon: Icons.quiz_rounded,
           title: 'Not enough questions to generate test',
         ),
       );
@@ -187,6 +188,7 @@ class _TestScreenState extends State<TestScreen> {
           ),
           const SizedBox(width: 8),
           TextButton(
+            key: AppKeys.testSubmitTopButton,
             onPressed: _finishTest,
             child: const Text('Submit'),
           ),
@@ -224,6 +226,7 @@ class _TestScreenState extends State<TestScreen> {
                         return Padding(
                           padding: const EdgeInsets.only(bottom: 10),
                           child: QuizChoiceCard(
+                            key: AppKeys.quizChoiceCard(choice.key),
                             choice: choice,
                             isSelected: isSelected,
                             showAnswer: false,
@@ -248,6 +251,7 @@ class _TestScreenState extends State<TestScreen> {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   FilledButton.tonal(
+                    key: AppKeys.testPrevButton,
                     onPressed: _currentIndex > 0
                         ? () => setState(() => _currentIndex--)
                         : null,
@@ -255,6 +259,7 @@ class _TestScreenState extends State<TestScreen> {
                   ),
                   Text('${_answers.length} answered'),
                   FilledButton(
+                    key: AppKeys.testNextButton,
                     onPressed: _currentIndex < total - 1
                         ? () => setState(() => _currentIndex++)
                         : _finishTest,
@@ -416,6 +421,7 @@ class _TestScreenState extends State<TestScreen> {
           }),
           const SizedBox(height: 20),
           FilledButton(
+            key: AppKeys.testFinishButton,
             onPressed: () => Navigator.of(context).pop(),
             child: const Text('Back to Book'),
           ),

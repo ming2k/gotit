@@ -58,12 +58,10 @@ class AppTheme {
         ),
         iconTheme: IconThemeData(color: Color(0xFF1D1D1F)),
       ),
-      bottomNavigationBarTheme: const BottomNavigationBarThemeData(
+      navigationBarTheme: _navigationBarTheme(
         backgroundColor: Colors.white,
-        selectedItemColor: AppColors.seedColor,
-        unselectedItemColor: Color(0xFF8E8E93),
-        type: BottomNavigationBarType.fixed,
-        elevation: 8,
+        selectedColor: AppColors.seedColor,
+        unselectedColor: const Color(0xFF8E8E93),
       ),
       dividerTheme: const DividerThemeData(
         color: Color(0xFFE5E5EA),
@@ -127,18 +125,54 @@ class AppTheme {
         ),
         iconTheme: IconThemeData(color: Color(0xFFF2F2F7)),
       ),
-      bottomNavigationBarTheme: const BottomNavigationBarThemeData(
-        backgroundColor: Color(0xFF121212),
-        selectedItemColor: Color(0xFF0A84FF),
-        unselectedItemColor: Color(0xFF8E8E93),
-        type: BottomNavigationBarType.fixed,
-        elevation: 8,
+      navigationBarTheme: _navigationBarTheme(
+        backgroundColor: const Color(0xFF121212),
+        selectedColor: const Color(0xFF0A84FF),
+        unselectedColor: const Color(0xFF8E8E93),
       ),
       dividerTheme: const DividerThemeData(
         color: Color(0xFF3A3A3C),
         thickness: 0.8,
         space: 1,
       ),
+    );
+  }
+
+  /// Compact bottom navigation bar: no capsule/pill indicator or switch
+  /// highlight (selected destination is conveyed by solid icon and color),
+  /// tighter label spacing, reduced top gap, and lowered overall height.
+  static NavigationBarThemeData _navigationBarTheme({
+    required Color backgroundColor,
+    required Color selectedColor,
+    required Color unselectedColor,
+  }) {
+    return NavigationBarThemeData(
+      height: 56,
+      elevation: 0,
+      backgroundColor: backgroundColor,
+      surfaceTintColor: Colors.transparent,
+      indicatorColor: Colors.transparent,
+      indicatorShape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+      overlayColor: const WidgetStatePropertyAll<Color>(Colors.transparent),
+      labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+      labelPadding: EdgeInsets.zero,
+      iconTheme: WidgetStateProperty.resolveWith((states) {
+        return IconThemeData(
+          size: 24,
+          color: states.contains(WidgetState.selected)
+              ? selectedColor
+              : unselectedColor,
+        );
+      }),
+      labelTextStyle: WidgetStateProperty.resolveWith((states) {
+        final isSelected = states.contains(WidgetState.selected);
+        return TextStyle(
+          fontSize: 11,
+          letterSpacing: 0.1,
+          fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+          color: isSelected ? selectedColor : unselectedColor,
+        );
+      }),
     );
   }
 }

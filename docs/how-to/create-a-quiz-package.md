@@ -1,17 +1,17 @@
 # How to Create a Question Package
 
-This guide explains how to structure, format, and bundle a question bank archive for import into **GotIt**.
+This guide explains how to structure, format, and bundle an **EZP** (Easy Quiz Package) archive for import into **GotIt**.
 
 ---
 
 ## Package Structure
 
-A question package is a standard ZIP archive with the canonical `.mnq` file extension (the legacy extensions `.zip`, `.quizpkg`, and `.mnemorapkg` are also accepted).
+A question package is a compressed archive with the `.ezp` file extension (short for **E**asy Qui**z** **P**ackage). Only the `.ezp` format is supported for importing question banks into GotIt.
 
 Inside the root of the archive:
 
 ```
-my-question-bank.mnq
+my-question-bank.ezp
 ├── data.json              # Required: Questions and chapter hierarchy schema
 └── images/                # Optional: Referenced image media
     ├── diagram1.png
@@ -26,6 +26,7 @@ The root of `data.json` is a JSON object with the following fields:
 
 ```json
 {
+  "schema_version": "1.0",
   "name": "General Science & Physics",
   "description": "Comprehensive fundamentals of mechanics and thermodynamics.",
   "icon": "science",
@@ -73,7 +74,7 @@ The root of `data.json` is a JSON object with the following fields:
 | **Multiple Choice** | `multiple_choice` | Yes | Renders selectable choice cards with instantaneous verification. |
 | **True / False** | `true_false` | Yes (`A`/`B`) | Binary true/false question. |
 | **Fill in the Blank** | `fill_blank` | No | Text field input compared against `answer`. |
-| **Cloze** | `cloze` | No | Multiple blanks separated by semicolons (`live;data`). |
+| **Cloze** | `cloze` | No | Multiple blanks separated by semicolons (`live;data`) or JSON array `["live", "data"]`. |
 | **Flashcard** | `flashcard` | No | 3D perspective flip card between `front_template` and `back_template`. |
 | **Passage** | `passage` | No | Parent context displayed above nested `sub_questions`. |
 
@@ -81,14 +82,14 @@ The root of `data.json` is a JSON object with the following fields:
 
 ## Bundling the Package
 
-To create the `.mnq` file from your terminal:
+To create the `.ezp` file from your terminal:
 
 ```bash
 # Navigate to the folder containing data.json
 cd my-quiz-folder
 
 # Bundle into archive
-zip -r ../my-question-bank.mnq data.json images/
+zip -r ../my-question-bank.ezp data.json images/
 ```
 
-Once zipped, transfer the `.mnq` file to your device or import via the top-bar **Import** button in GotIt.
+Once zipped, transfer the `.ezp` file to your device or import via the top-bar **Import** button in GotIt.

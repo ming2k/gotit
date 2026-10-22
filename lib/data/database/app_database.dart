@@ -56,7 +56,6 @@ class AppDatabase {
         totalQuestions INTEGER NOT NULL,
         totalNodes INTEGER NOT NULL,
         sortOrder INTEGER NOT NULL,
-        icon TEXT,
         createdAt INTEGER NOT NULL,
         updatedAt INTEGER NOT NULL
       );
@@ -219,6 +218,20 @@ class AppDatabase {
     ''');
     await db.execute('CREATE INDEX IF NOT EXISTS index_study_sessions_bookId_mode_isActive ON study_sessions (bookId, mode, isActive);');
     await db.execute('CREATE INDEX IF NOT EXISTS index_study_sessions_bookId_startTime ON study_sessions (bookId, startTime);');
+  }
+
+  Future<Map<String, int>> getDatabaseStats() async {
+    final db = await database;
+    final booksCount = Sqflite.firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM books')) ?? 0;
+    final questionsCount = Sqflite.firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM questions')) ?? 0;
+    final sessionsCount = Sqflite.firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM study_sessions')) ?? 0;
+    final answersCount = Sqflite.firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM user_answers')) ?? 0;
+    return {
+      'books': booksCount,
+      'questions': questionsCount,
+      'sessions': sessionsCount,
+      'answers': answersCount,
+    };
   }
 
   Future<void> clearAll() async {

@@ -86,4 +86,31 @@ class SrsRepository {
       whereArgs: [bookId],
     );
   }
+
+  Future<Map<int, int>> getDueCountsByBooks(
+    List<int> bookIds, {
+    int? nowMs,
+  }) async {
+    if (bookIds.isEmpty) return {};
+    final now = nowMs ?? DateTime.now().millisecondsSinceEpoch;
+    final db = await _db.database;
+    final placeholders = List.filled(bookIds.length, '?').join(',');
+    final rows = await db.rawQuery(
+      '''
+      SELECT bookId, COUNT(*) as dueCount
+      FROM srs_reviews
+      WHERE bookId IN ($placeholders) AND dueDate <= ?
+      GROUP BY bookId
+      ''',
+      [...bookIds, now],
+    );
+
+    final Map<int, int> result = {};
+    for (final row in rows) {
+      final bookId = row['bookId'] as int;
+      final count = (row['dueCount'] as num?)?.toInt() ?? 0;
+      result[bookId] = count;
+    }
+    return result;
+  }
 }

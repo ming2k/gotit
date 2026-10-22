@@ -1,8 +1,10 @@
+import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gotit/data/database/app_database.dart';
 import 'package:gotit/data/repositories/book_repository.dart';
 import 'package:gotit/data/repositories/question_repository.dart';
 import 'package:gotit/domain/services/book_importer.dart';
+import 'package:gotit/domain/services/package_service.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
@@ -108,6 +110,47 @@ void main() {
 
       final books = await bookRepo.getBooks();
       expect(books.length, 1);
+    });
+
+    test('Parses array-based cloze answers into standardized semicolon format', () async {
+      final sampleData = {
+        'schema_version': '1.0',
+        'name': 'Cloze Test',
+        'nodes': [
+          {
+            'title': 'Grammar',
+            'questions': [
+              {
+                'content': 'He went to the _______ to buy some _______.',
+                'answer': ['store', 'groceries'],
+                'question_type': 'cloze',
+              },
+            ],
+          },
+        ],
+      };
+
+      final error = await importer.importData(sampleData, 'cloze_pkg_001');
+      expect(error, isNull);
+
+      final books = await bookRepo.getBooks();
+      final questions = await questionRepo.getQuestions(books.first.id);
+      expect(questions.first.answer, 'store;groceries');
+    });
+  });
+
+  group('PackageService Extensions Specification Test', () {
+    test('Supported extension is strictly .ezp with no legacy baggage', () {
+      expect(PackageService.supportedExtensions, equals(['ezp']));
+    });
+
+    test('Rejects legacy and unsupported file extensions (.zip, .mnq, .ezq, .quizpkg, .rar)', () async {
+      final service = PackageService();
+      for (final ext in ['zip', 'mnq', 'ezq', 'quizpkg', 'mnemorapkg', 'rar', 'tar.gz']) {
+        final result = await service.importFile(File('/tmp/test_package.$ext'));
+        expect(result.isSuccess, isFalse, reason: 'Extension .$ext must be rejected');
+        expect(result.errorMessage, contains('.ezp'));
+      }
     });
   });
 }

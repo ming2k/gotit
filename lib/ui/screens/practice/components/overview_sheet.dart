@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../core/constants/app_keys.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../data/models/question.dart';
 
@@ -72,6 +73,7 @@ class OverviewSheet extends StatelessWidget {
                     ),
                   ),
                   IconButton(
+                    key: AppKeys.overviewCloseButton,
                     icon: const Icon(Icons.close_rounded),
                     onPressed: () => Navigator.of(context).pop(),
                   ),
@@ -127,6 +129,7 @@ class OverviewSheet extends StatelessWidget {
                   }
 
                   return InkWell(
+                    key: AppKeys.overviewItem(index),
                     onTap: () {
                       onSelectQuestion(index);
                       Navigator.of(context).pop();

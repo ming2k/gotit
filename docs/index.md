@@ -18,7 +18,7 @@ Step-by-step practical walk-throughs for new learners and developers:
 
 Direct, problem-solving recipes for common procedures:
 
-- [How to Create a Question Package](how-to/create-a-quiz-package.md) — Authoring, formatting `data.json`, and bundling `.mnq` question archives.
+- [How to Create a Question Package](how-to/create-a-quiz-package.md) — Authoring, formatting `data.json`, and bundling `.ezp` question archives.
 - [How to Configure AI Providers](how-to/configure-custom-ai-provider.md) — Setting up Google Gemini, OpenAI, or custom self-hosted gateways.
 - [How to Develop and Debug GotIt](how-to/development-and-debugging.md) — Hot reload workflow, IDE breakpoints, DevTools, and TDD testing.
 
@@ -56,3 +56,6 @@ Engineering standards, manual testing playbooks, and release verification:
 Historical record of critical architectural decisions and trade-offs:
 
 - [ADR-0001: Native Flutter Architecture & Idiomatic Clean Design](adr/0001-native-flutter-architecture.md)
+- [ADR-0002: Settings Information Architecture and Navigation Ergonomics](adr/0002-settings-information-architecture-and-navigation.md)
+- [ADR-0003: Library Interface Information Architecture and Bookshelf Ergonomics](adr/0003-library-interface-and-bookshelf-ergonomics.md)
+- [ADR-0004: Typography-First Bookshelf Architecture and Generic Icon Retirement](adr/0004-typography-first-bookshelf-and-avatar-retirement.md)

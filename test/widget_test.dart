@@ -6,6 +6,7 @@ import 'package:gotit/data/repositories/collection_repository.dart';
 import 'package:gotit/data/repositories/settings_repository.dart';
 import 'package:gotit/data/repositories/study_session_repository.dart';
 import 'package:gotit/domain/services/package_service.dart';
+import 'package:gotit/core/theme/app_theme.dart';
 import 'package:gotit/ui/screens/main_navigation_screen.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -48,6 +49,7 @@ void main() {
             ChangeNotifierProvider.value(value: settingsRepo),
           ],
           child: MaterialApp(
+            theme: AppTheme.lightTheme,
             home: MainNavigationScreen(
               bookRepository: bookRepo,
               sessionRepository: sessionRepo,
@@ -57,13 +59,145 @@ void main() {
           ),
         ),
       );
-      await tester.pump(const Duration(milliseconds: 200));
+      await Future.delayed(const Duration(milliseconds: 300));
     });
+    await tester.pumpAndSettle();
 
     expect(find.text('Library'), findsNWidgets(2));
     expect(find.text('Records'), findsOneWidget);
     expect(find.text('Collections'), findsOneWidget);
     expect(find.text('Settings'), findsOneWidget);
+    expect(find.text('Load 7 Built-in Demo Banks'), findsOneWidget);
+
+    // Bottom navigation stays compact, low-profile, and capsule-free:
+    // the selected destination is conveyed by its solid icon and theme color,
+    // without any capsule pill indicator or switch highlight.
+    expect(tester.getSize(find.byType(NavigationBar)).height, 50);
+    final navBarRect = tester.getRect(find.byType(NavigationBar));
+    final iconRect = tester.getRect(find.byIcon(Icons.book_rounded));
+    final labelRect = tester.getRect(find.text('Library').last);
+    // Reasonable top gap from icon to up edge
+    expect(iconRect.top - navBarRect.top, lessThanOrEqualTo(7.0));
+    // Compact spacing between icon and label below (tightened down to 3.0px)
+    expect(labelRect.top - iconRect.bottom, lessThanOrEqualTo(3.0));
+    final navContext = tester.element(find.byType(NavigationBar));
+    final navTheme = Theme.of(navContext).navigationBarTheme;
+    expect(navTheme.indicatorColor, Colors.transparent);
+    expect(navTheme.overlayColor?.resolve({}), Colors.transparent);
+
+    // Switch to Settings tab
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+
+    // Verify Settings hub is displayed
+    expect(find.text('Preferences & AI'), findsOneWidget);
+    expect(find.text('Appearance'), findsOneWidget);
+
+    // Drill down to Appearance (secondary settings screen)
+    await tester.tap(find.text('Appearance'));
+    await tester.pumpAndSettle();
+
+    // Secondary screen is open, AND bottom navigation bar remains anchored!
+    expect(find.text('THEME'), findsOneWidget);
+    expect(find.byType(NavigationBar), findsOneWidget);
+
+    // Switch to Library tab while inside Appearance subpage
+    await tester.tap(find.text('Library').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Preferences & AI'), findsNothing);
+
+    // Switch back to Settings tab: state in subpage is preserved!
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    expect(find.text('THEME'), findsOneWidget);
+
+    // Re-tapping active Settings tab pops to root of Settings tab
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    expect(find.text('THEME'), findsNothing);
+    expect(find.text('Preferences & AI'), findsOneWidget);
+
+    // Open Appearance again and verify back button pops to root
+    await tester.tap(find.text('Appearance'));
+    await tester.pumpAndSettle();
+    expect(find.text('THEME'), findsOneWidget);
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(find.text('Preferences & AI'), findsOneWidget);
+
+    await tester.runAsync(() async {
+      await Future.delayed(const Duration(milliseconds: 300));
+      await db.close();
+    });
+  });
+
+  testWidgets('System back button navigates within tab before switching to root tab',
+      (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final settingsRepo = SettingsRepository(prefs);
+
+    late Database db;
+    await tester.runAsync(() async {
+      db = await databaseFactory.openDatabase(
+        inMemoryDatabasePath,
+        options: OpenDatabaseOptions(
+          version: 21,
+          onCreate: (db, version) async {
+            await AppDatabase.createSchema(db);
+          },
+        ),
+      );
+      AppDatabase.setMockInstance(db);
+    });
+
+    final bookRepo = BookRepository(AppDatabase.instance);
+    final sessionRepo = StudySessionRepository(AppDatabase.instance);
+    final collectionRepo = CollectionRepository(AppDatabase.instance);
+    final packageService = PackageService();
+
+    await tester.runAsync(() async {
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider.value(value: settingsRepo),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: MainNavigationScreen(
+              bookRepository: bookRepo,
+              sessionRepository: sessionRepo,
+              collectionRepository: collectionRepo,
+              packageService: packageService,
+            ),
+          ),
+        ),
+      );
+      await Future.delayed(const Duration(milliseconds: 300));
+    });
+    await tester.pumpAndSettle();
+
+    // Navigate to Settings tab
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+
+    // Drill down to Appearance
+    await tester.tap(find.text('Appearance'));
+    await tester.pumpAndSettle();
+    expect(find.text('THEME'), findsOneWidget);
+
+    // First back action pops within Settings tab back to hub
+    final dynamic widgetsAppState = tester.state(find.byType(WidgetsApp));
+    await widgetsAppState.didPopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('THEME'), findsNothing);
+    expect(find.text('Preferences & AI'), findsOneWidget);
+
+    // Second back action switches to the initial tab (Library)
+    await widgetsAppState.didPopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Preferences & AI'), findsNothing);
+    expect(find.text('Library'), findsWidgets);
 
     await tester.runAsync(() async {
       await Future.delayed(const Duration(milliseconds: 300));

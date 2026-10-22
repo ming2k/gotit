@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/constants/app_keys.dart';
 import '../../../data/models/collection.dart';
 import '../../../data/repositories/collection_repository.dart';
 import '../../common/confirmation_dialog.dart';
@@ -81,6 +82,7 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
                   final col = item.collection;
 
                   return Card(
+                    key: AppKeys.collectionItem(col.id),
                     child: ListTile(
                       leading: Container(
                         padding: const EdgeInsets.all(8),
@@ -106,6 +108,7 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
                         ),
                       ),
                       trailing: IconButton(
+                        key: AppKeys.collectionDeleteButton(col.id),
                         icon: const Icon(Icons.delete_outline_rounded, size: 20),
                         onPressed: () => _deleteCollection(col),
                       ),

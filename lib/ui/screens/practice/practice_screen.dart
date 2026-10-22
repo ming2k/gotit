@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:confetti/confetti.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../../core/constants/app_keys.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../data/models/book.dart';
 import '../../../data/models/collection.dart';
@@ -40,6 +41,7 @@ class PracticeScreen extends StatefulWidget {
   final String? nodeId;
   final int? collectionId;
   final String mode; // 'Practice' or 'Preview'
+  final FeedbackService? feedbackService;
 
   const PracticeScreen({
     super.key,
@@ -47,6 +49,7 @@ class PracticeScreen extends StatefulWidget {
     this.nodeId,
     this.collectionId,
     this.mode = 'Practice',
+    this.feedbackService,
   });
 
   @override
@@ -77,6 +80,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
   Set<int> _currentQuestionCollectionIds = {};
 
   int _currentIndex = 0;
+  bool _manualExplanationRequested = false;
   String _currentPartitionId = 'all';
   int _sessionId = -1;
   String? _imageBasePath;
@@ -89,7 +93,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
     super.initState();
     _confettiController = ConfettiController(duration: const Duration(seconds: 2));
     _pageController = PageController();
-    _feedbackService = FeedbackService();
+    _feedbackService = widget.feedbackService ?? FeedbackService();
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final settings = context.read<SettingsRepository>();
@@ -437,7 +441,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
       return Scaffold(
         appBar: AppBar(title: Text(_book?.displayName ?? 'Quiz')),
         body: const EmptyState(
-          icon: Icons.quiz_outlined,
+          icon: Icons.quiz_rounded,
           title: 'No questions in this section',
           message: 'Try selecting a different chapter or mode.',
         ),
@@ -454,6 +458,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
         title: Text('${_currentIndex + 1} / $total'),
         actions: [
           IconButton(
+            key: AppKeys.practiceBookmarkButton,
             icon: Icon(
               isMarked ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
               color: isMarked ? AppColors.warningColor : null,
@@ -462,16 +467,19 @@ class _PracticeScreenState extends State<PracticeScreen> {
             onPressed: _toggleMark,
           ),
           IconButton(
-            icon: const Icon(Icons.list_alt_rounded),
+            key: AppKeys.practiceChaptersButton,
+            icon: const Icon(Icons.toc_rounded),
             tooltip: 'Chapters',
             onPressed: _openNodePicker,
           ),
           IconButton(
+            key: AppKeys.practiceOverviewButton,
             icon: const Icon(Icons.grid_view_rounded),
             tooltip: 'Overview',
             onPressed: _openOverview,
           ),
           PopupMenuButton<String>(
+            key: AppKeys.practiceMoreMenu,
             onSelected: (val) {
               if (val == 'reset_one') _resetCurrentQuestion();
               if (val == 'reset_all') _resetAllQuestions();
@@ -500,7 +508,10 @@ class _PracticeScreenState extends State<PracticeScreen> {
                   controller: _pageController,
                   itemCount: _questions.length,
                   onPageChanged: (index) {
-                    setState(() => _currentIndex = index);
+                    setState(() {
+                      _currentIndex = index;
+                      _manualExplanationRequested = false;
+                    });
                     _saveSessionProgress(index);
                     _loadCollectionData();
                   },
@@ -559,7 +570,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
 
                           // Explanation section
                           if (showAnswer && q.questionType != QuestionType.flashcard)
-                            _buildExplanationSection(q),
+                            _buildExplanationWrapper(q, settings.showAnalysis),
 
                           const SizedBox(height: 60),
                         ],
@@ -619,6 +630,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
         return Padding(
           padding: const EdgeInsets.only(bottom: 10),
           child: QuizChoiceCard(
+            key: AppKeys.quizChoiceCard(choice.key),
             choice: choice,
             isSelected: isSelected,
             showAnswer: showAnswer,
@@ -632,6 +644,29 @@ class _PracticeScreenState extends State<PracticeScreen> {
           ),
         );
       }).toList(),
+    );
+  }
+
+  Widget _buildExplanationWrapper(Question q, bool autoShow) {
+    if (autoShow || _manualExplanationRequested) {
+      return _buildExplanationSection(q);
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: 20),
+      child: Center(
+        child: OutlinedButton.icon(
+          key: AppKeys.practiceShowExplanationButton,
+          style: OutlinedButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          ),
+          onPressed: () {
+            setState(() => _manualExplanationRequested = true);
+          },
+          icon: const Icon(Icons.lightbulb_rounded, size: 18),
+          label: const Text('Show Explanation & Analysis'),
+        ),
+      ),
     );
   }
 
@@ -653,25 +688,11 @@ class _PracticeScreenState extends State<PracticeScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'Explanation',
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                FilledButton.tonalIcon(
-                  style: FilledButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-                  ),
-                  onPressed: _openAiChat,
-                  icon: const Icon(Icons.auto_awesome, size: 14, color: Colors.amber),
-                  label: const Text('Ask AI'),
-                ),
-              ],
+            Text(
+              'Explanation',
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.bold,
+              ),
             ),
             if (hasExplanation) ...[
               const SizedBox(height: 10),
@@ -708,26 +729,30 @@ class _PracticeScreenState extends State<PracticeScreen> {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             IconButton(
-              icon: const Icon(Icons.bookmark_add_outlined),
+              key: AppKeys.practiceCollectionsButton,
+              icon: const Icon(Icons.bookmark_add_rounded),
               tooltip: 'Collections',
               onPressed: _openCollectionPicker,
             ),
             Row(
               children: [
                 IconButton(
+                  key: AppKeys.practicePrevButton,
                   onPressed: isFirst ? null : () => _goToQuestion(_currentIndex - 1),
                   icon: const Icon(Icons.chevron_left_rounded, size: 28),
                 ),
                 const SizedBox(width: 4),
                 IconButton(
+                  key: AppKeys.practiceNextButton,
                   onPressed: isLast ? null : () => _goToQuestion(_currentIndex + 1),
                   icon: const Icon(Icons.chevron_right_rounded, size: 28),
                 ),
               ],
             ),
-            IconButton.filledTonal(
-              icon: const Icon(Icons.auto_awesome_rounded, color: Colors.amber),
-              tooltip: 'Ask AI Tutor',
+            IconButton(
+              key: AppKeys.practiceAskAiButton,
+              icon: const Icon(Icons.auto_awesome_rounded),
+              tooltip: 'AI Tutor',
               onPressed: _openAiChat,
             ),
           ],

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../core/constants/app_keys.dart';
 import '../../../../data/models/node.dart';
 
 class NodePickerSheet extends StatelessWidget {
@@ -56,6 +57,7 @@ class NodePickerSheet extends StatelessWidget {
                     ),
                   ),
                   IconButton(
+                    key: AppKeys.nodePickerCloseButton,
                     icon: const Icon(Icons.close_rounded),
                     onPressed: () => Navigator.of(context).pop(),
                   ),
@@ -68,6 +70,7 @@ class NodePickerSheet extends StatelessWidget {
                 controller: scrollController,
                 children: [
                   ListTile(
+                    key: AppKeys.nodePickerAllTile,
                     title: const Text('All Questions'),
                     trailing: currentPartitionId == 'all'
                         ? Icon(Icons.check_rounded, color: theme.colorScheme.primary)
@@ -80,6 +83,7 @@ class NodePickerSheet extends StatelessWidget {
                   const Divider(height: 1),
                   for (final node in flatNodes) ...[
                     ListTile(
+                      key: AppKeys.nodePickerItem(node.id),
                       contentPadding: EdgeInsets.only(
                         left: 16.0 + (node.depth * 16.0),
                         right: 16.0,

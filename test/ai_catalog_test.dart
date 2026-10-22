@@ -1,31 +1,324 @@
+import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gotit/data/models/ai_connection_profile.dart';
+import 'package:gotit/data/models/chat_message.dart';
+import 'package:gotit/data/repositories/settings_repository.dart';
 import 'package:gotit/domain/services/ai_provider_catalog.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  group('AiProviderCatalog Tests', () {
-    test('Default scheme and model', () {
+  group('AiProviderCatalog & Protocol Tests', () {
+    test('Default provider and model are consistent', () {
       expect(AiProviderCatalog.defaultProviderId, 'estuary');
       expect(AiProviderCatalog.defaultModelId, 'gemini-3.8-flash-tiered');
     });
 
-    test('Resolves schemes and protocol types', () {
+    test('Clean provider catalog list has 5 distinct providers without redundant duplication', () {
+      final providers = AiProviderCatalog.providers;
+      expect(providers.length, 5);
+
+      final ids = providers.map((p) => p.id).toList();
+      expect(ids, ['estuary', 'deepseek', 'google-gemini', 'openai', 'custom']);
+
+      final names = providers.map((p) => p.name).toList();
+      expect(names, ['Estuary', 'DeepSeek', 'Google Gemini', 'OpenAI', 'Custom Gateway']);
+    });
+
+    test('Estuary supports Responses and Gemini native protocols', () {
       final estuary = AiProviderCatalog.resolve('estuary');
-      expect(estuary.protocol, AiProtocol.gemini);
+      expect(estuary.supportsMultipleProtocols, true);
+      expect(estuary.supportedProtocols, [AiProtocol.responses, AiProtocol.gemini]);
+      expect(estuary.defaultProtocol, AiProtocol.responses);
+      expect(estuary.usesCustomHost, true);
+      expect(estuary.defaultBaseUrl, 'https://ai.hihusky.com');
+    });
+
+    test('DeepSeek natively and exclusively speaks modern Responses API protocol without legacy baggage', () {
+      final deepseek = AiProviderCatalog.resolve('deepseek');
+      expect(deepseek.name, 'DeepSeek');
+      expect(deepseek.supportsMultipleProtocols, false);
+      expect(deepseek.supportedProtocols, [AiProtocol.responses]);
+      expect(deepseek.defaultProtocol, AiProtocol.responses);
+      expect(deepseek.defaultBaseUrl, 'https://api.deepseek.com');
+      expect(deepseek.usesCustomHost, false);
+      expect(deepseek.presetModels.first.id, 'deepseek-chat');
+      expect(deepseek.presetModels[1].id, 'deepseek-reasoner');
+      expect(deepseek.presetModels[1].isReasoning, true);
+    });
+
+    test('Resolves canonical providers and protocol types directly', () {
+      final estuary = AiProviderCatalog.resolve('estuary');
+      expect(estuary.defaultProtocol, AiProtocol.responses);
       expect(estuary.usesCustomHost, true);
 
-      final openAi = AiProviderCatalog.resolve('openai-completion');
-      expect(openAi.protocol, AiProtocol.openai);
+      final deepseek = AiProviderCatalog.resolve('deepseek');
+      expect(deepseek.defaultProtocol, AiProtocol.responses);
+      expect(deepseek.usesCustomHost, false);
+
+      final openAi = AiProviderCatalog.resolve('openai');
+      expect(openAi.defaultProtocol, AiProtocol.responses);
       expect(openAi.usesCustomHost, false);
 
-      final custom = AiProviderCatalog.resolve('custom-completion');
-      expect(custom.protocol, AiProtocol.openai);
+      final custom = AiProviderCatalog.resolve('custom');
+      expect(custom.defaultProtocol, AiProtocol.responses);
       expect(custom.usesCustomHost, true);
     });
 
-    test('Backward compatibility aliases resolve correctly', () {
-      expect(AiProviderCatalog.resolve('openai').id, 'openai-completion');
-      expect(AiProviderCatalog.resolve('custom-openai').id, 'custom-completion');
-      expect(AiProviderCatalog.resolve('non_existent').id, 'estuary');
+    test('Unknown provider ID safely falls back to default provider', () {
+      expect(AiProviderCatalog.resolve('unknown_id').id, 'estuary');
+    });
+
+    test('AiProtocol.fromId resolves responses and legacy identifiers', () {
+      expect(AiProtocol.fromId('responses'), AiProtocol.responses);
+      expect(AiProtocol.fromId('openai'), AiProtocol.openai);
+      expect(AiProtocol.fromId('gemini'), AiProtocol.gemini);
+      expect(AiProtocol.fromId(null), AiProtocol.gemini);
+      expect(AiProtocol.fromId('invalid'), AiProtocol.gemini);
+    });
+
+    test('Modern OpenAI Responses API protocol formats endpoints and payloads', () {
+      // 1. Endpoint formatting with and without trailing /v1
+      final responsesUrl = AiProtocol.responses.buildStreamEndpoint(
+        baseUrl: 'https://api.deepseek.com',
+        model: 'deepseek-chat',
+      );
+      expect(responsesUrl, 'https://api.deepseek.com/v1/responses');
+
+      final responsesUrlWithV1 = AiProtocol.responses.buildStreamEndpoint(
+        baseUrl: 'https://api.deepseek.com/v1',
+        model: 'deepseek-chat',
+      );
+      expect(responsesUrlWithV1, 'https://api.deepseek.com/v1/responses');
+
+      final testUrl = AiProtocol.responses.buildTestEndpoint(
+        baseUrl: 'https://api.deepseek.com',
+        model: 'deepseek-chat',
+      );
+      expect(testUrl, 'https://api.deepseek.com/v1/responses');
+
+      // 2. Auth headers
+      final headers = AiProtocol.responses.buildHeaders('deepseek-key-123');
+      expect(headers['Authorization'], 'Bearer deepseek-key-123');
+      expect(headers['Content-Type'], 'application/json');
+
+      // 3. Streaming request body structure with reasoning effort
+      final body = AiProtocol.responses.buildStreamRequestBody(
+        model: 'deepseek-reasoner',
+        systemPrompt: 'You are an AI study assistant.',
+        context: 'Question: What is 2+2?',
+        history: [
+          ChatMessage(sessionId: 1, text: 'Hello', isUser: true, timestamp: 0),
+          ChatMessage(sessionId: 1, text: 'Hi! How can I help?', isUser: false, timestamp: 1),
+          ChatMessage(sessionId: 1, text: 'Explain choice A', isUser: true, timestamp: 2),
+        ],
+        thinkingMode: 'enabled',
+        reasoningEffort: 'high',
+      );
+      final decoded = jsonDecode(body) as Map<String, dynamic>;
+      expect(decoded['model'], 'deepseek-reasoner');
+      expect(decoded['stream'], true);
+      expect((decoded['instructions'] as String).contains('You are an AI study assistant.'), true);
+      expect((decoded['instructions'] as String).contains('Study Context:\nQuestion: What is 2+2?'), true);
+      final inputList = decoded['input'] as List;
+      expect(inputList.length, 3);
+      expect(inputList[0]['role'], 'user');
+      expect(inputList[0]['content'], 'Hello');
+      expect(inputList[1]['role'], 'assistant');
+      expect(inputList[1]['content'], 'Hi! How can I help?');
+      expect(inputList[2]['role'], 'user');
+      expect(inputList[2]['content'], 'Explain choice A');
+      // Native reasoning payload
+      expect(decoded['reasoning'], {'effort': 'high'});
+
+      // 4. Test request body
+      final testBody = AiProtocol.responses.buildTestRequestBody('deepseek-chat');
+      final decodedTest = jsonDecode(testBody) as Map<String, dynamic>;
+      expect(decodedTest['model'], 'deepseek-chat');
+      expect(decodedTest['input'], 'Ping! Reply with "OK"');
+      expect(decodedTest['max_output_tokens'], 128);
+      expect(decodedTest['stream'], false);
+    });
+
+    test('Responses API SSE parser handles text, reasoning, and structured delta events', () {
+      // Standard output_text delta
+      final chunk1 = '{"type":"response.output_text.delta","delta":"Hello "}';
+      expect(AiProtocol.responses.parseSseDataChunk(chunk1), ['Hello ']);
+
+      // Beta text delta
+      final chunk2 = '{"type":"response.text.delta","delta":"world"}';
+      expect(AiProtocol.responses.parseSseDataChunk(chunk2), ['world']);
+
+      // Reasoning delta
+      final chunk3 = '{"type":"response.reasoning_text.delta","delta":"Let us analyze step by step."}';
+      expect(AiProtocol.responses.parseSseDataChunk(chunk3), ['Let us analyze step by step.']);
+
+      // Content part delta object
+      final chunk4 = '{"type":"response.content_part.delta","delta":{"type":"text","text":"!"}}';
+      expect(AiProtocol.responses.parseSseDataChunk(chunk4), ['!']);
+
+      // Direct delta object
+      final chunk5 = '{"delta":{"text":"direct text"}}';
+      expect(AiProtocol.responses.parseSseDataChunk(chunk5), ['direct text']);
+
+      // Non-text lifecycle events return empty list
+      expect(AiProtocol.responses.parseSseDataChunk('{"type":"response.created"}'), isEmpty);
+      expect(AiProtocol.responses.parseSseDataChunk('{"type":"response.output_item.added"}'), isEmpty);
+      expect(AiProtocol.responses.parseSseDataChunk('{"type":"response.completed"}'), isEmpty);
+      expect(AiProtocol.responses.parseSseDataChunk('invalid json'), isEmpty);
+    });
+
+    test('Protocol correctly formats wire endpoints and request payloads for Gemini and OpenAI', () {
+      // Gemini SSE formatting
+      final geminiStreamUrl = AiProtocol.gemini.buildStreamEndpoint(
+        baseUrl: 'https://ai.hihusky.com',
+        model: 'gemini-2.5-flash',
+      );
+      expect(
+        geminiStreamUrl,
+        'https://ai.hihusky.com/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse',
+      );
+
+      final geminiHeaders = AiProtocol.gemini.buildHeaders('test-key');
+      expect(geminiHeaders['x-goog-api-key'], 'test-key');
+
+      final geminiBody = AiProtocol.gemini.buildStreamRequestBody(
+        model: 'gemini-2.5-flash',
+        systemPrompt: 'System prompt',
+        context: 'Context data',
+        history: [ChatMessage(sessionId: 1, text: 'Hello', isUser: true, timestamp: 0)],
+      );
+      expect(geminiBody.contains('contents'), true);
+
+      // OpenAI Chat Completions formatting
+      final openAiStreamUrl = AiProtocol.openai.buildStreamEndpoint(
+        baseUrl: 'https://api.openai.com',
+        model: 'gpt-4o',
+      );
+      expect(openAiStreamUrl, 'https://api.openai.com/v1/chat/completions');
+
+      final openAiHeaders = AiProtocol.openai.buildHeaders('test-key');
+      expect(openAiHeaders['Authorization'], 'Bearer test-key');
+
+      final openAiBody = AiProtocol.openai.buildStreamRequestBody(
+        model: 'gpt-4o',
+        systemPrompt: 'System prompt',
+        context: 'Context data',
+        history: [ChatMessage(sessionId: 1, text: 'Hello', isUser: true, timestamp: 0)],
+      );
+      expect(openAiBody.contains('messages'), true);
+      expect(openAiBody.contains('"stream":true'), true);
+    });
+  });
+
+  group('AI Lifecycle & Configuration Boundaries Tests', () {
+    late SettingsRepository settings;
+
+    setUp(() async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      settings = SettingsRepository(prefs);
+    });
+
+    test('Provider credentials belong to Provider, not Model', () async {
+      // 1. Configure Estuary credentials
+      await settings.switchProvider('estuary');
+      await settings.setAiApiKey('estuary-secret-key-123');
+      await settings.setAiBaseUrl('https://ai.hihusky.com');
+      await settings.setAiModel('gemini-3.8-flash-tiered');
+
+      expect(settings.aiApiKey, 'estuary-secret-key-123');
+      expect(settings.aiBaseUrl, 'https://ai.hihusky.com');
+      expect(settings.aiModel, 'gemini-3.8-flash-tiered');
+
+      // 2. Switch Model within Estuary: API key and Base URL remain untouched!
+      await settings.setAiModel('gemini-2.5-pro');
+      expect(settings.aiApiKey, 'estuary-secret-key-123');
+      expect(settings.aiBaseUrl, 'https://ai.hihusky.com');
+      expect(settings.aiModel, 'gemini-2.5-pro');
+
+      // 3. Switch to DeepSeek and configure its credentials
+      await settings.switchProvider('deepseek');
+      expect(settings.aiProvider, 'deepseek');
+      expect(settings.aiProtocol, AiProtocol.responses);
+      expect(settings.aiBaseUrl, 'https://api.deepseek.com');
+      expect(settings.aiModel, 'deepseek-chat');
+
+      await settings.setAiApiKey('deepseek-key-777');
+      expect(settings.aiApiKey, 'deepseek-key-777');
+
+      // 4. Switch to OpenAI and configure its credentials
+      await settings.switchProvider('openai');
+      await settings.setAiApiKey('openai-sk-999');
+      await settings.setAiModel('gpt-4o');
+
+      expect(settings.aiProvider, 'openai');
+      expect(settings.aiApiKey, 'openai-sk-999');
+      expect(settings.aiModel, 'gpt-4o');
+
+      // 5. Switch back to DeepSeek: DeepSeek credentials and Responses protocol are preserved!
+      await settings.switchProvider('deepseek');
+      expect(settings.aiProvider, 'deepseek');
+      expect(settings.aiApiKey, 'deepseek-key-777');
+      expect(settings.aiProtocol, AiProtocol.responses);
+      expect(settings.aiModel, 'deepseek-chat');
+
+      // 6. Switch back to Estuary: Estuary credentials and last model are restored!
+      await settings.switchProvider('estuary');
+      expect(settings.aiProvider, 'estuary');
+      expect(settings.aiApiKey, 'estuary-secret-key-123');
+      expect(settings.aiBaseUrl, 'https://ai.hihusky.com');
+      expect(settings.aiModel, 'gemini-2.5-pro');
+    });
+
+    test('Protocol switching on multi-protocol provider preserves credentials and model', () async {
+      await settings.switchProvider('estuary');
+      await settings.setAiApiKey('estuary-key-123');
+      await settings.setAiModel('gemini-3.8-flash');
+      expect(settings.aiProtocol, AiProtocol.responses);
+
+      // Switch wire protocol to Gemini native
+      await settings.setAiProtocol(AiProtocol.gemini);
+      expect(settings.aiProtocol, AiProtocol.gemini);
+      expect(settings.aiApiKey, 'estuary-key-123');
+      expect(settings.aiModel, 'gemini-3.8-flash');
+
+      // Switch wire protocol back to modern Responses API
+      await settings.setAiProtocol(AiProtocol.responses);
+      expect(settings.aiProtocol, AiProtocol.responses);
+      expect(settings.aiApiKey, 'estuary-key-123');
+    });
+
+    test('Profile serialization uses pure provider keying', () {
+      final profiles = {
+        'estuary': const AiConnectionProfile(
+          apiKey: 'key-estuary',
+          baseUrl: 'https://ai.hihusky.com',
+          protocol: 'responses',
+          selectedModel: 'gemini-3.8-flash',
+        ),
+        'deepseek': const AiConnectionProfile(
+          apiKey: 'key-deepseek',
+          baseUrl: 'https://api.deepseek.com',
+          protocol: 'responses',
+          selectedModel: 'deepseek-chat',
+        ),
+        'openai': const AiConnectionProfile(
+          apiKey: 'key-openai',
+          protocol: 'responses',
+          selectedModel: 'gpt-4o',
+        ),
+      };
+
+      final encoded = AiConnectionProfile.encodeProfilesJson(profiles);
+      final decoded = AiConnectionProfile.parseProfilesJson(encoded);
+
+      expect(decoded.length, 3);
+      expect(decoded['estuary']?.apiKey, 'key-estuary');
+      expect(decoded['estuary']?.protocol, 'responses');
+      expect(decoded['deepseek']?.apiKey, 'key-deepseek');
+      expect(decoded['deepseek']?.protocol, 'responses');
+      expect(decoded['openai']?.apiKey, 'key-openai');
+      expect(decoded['openai']?.selectedModel, 'gpt-4o');
     });
   });
 }

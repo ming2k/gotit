@@ -38,6 +38,20 @@ class GotItApp extends StatelessWidget {
     }
   }
 
+  Locale? _resolveLocale(String mode) {
+    switch (mode.toLowerCase()) {
+      case 'zh':
+      case 'zh_cn':
+      case 'chinese':
+        return const Locale('zh', 'CN');
+      case 'en':
+      case 'english':
+        return const Locale('en', 'US');
+      default:
+        return null;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final settings = context.watch<SettingsRepository>();
@@ -52,6 +66,7 @@ class GotItApp extends StatelessWidget {
       theme: AppTheme.lightTheme,
       darkTheme: AppTheme.darkTheme,
       themeMode: _resolveThemeMode(settings.themeMode),
+      locale: _resolveLocale(settings.locale),
       home: MainNavigationScreen(
         bookRepository: bookRepo,
         sessionRepository: sessionRepo,

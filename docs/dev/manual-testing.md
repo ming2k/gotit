@@ -22,6 +22,8 @@ Manual verification complements automated testing (`flutter test`, `flutter anal
    Answering questions must produce responsive physical feedback: choice cards must spring-scale on press, wrong submissions must trigger an error shake animation, and correct streaks must play ascending audio scales (streak 1 to 6) alongside haptic impulses and confetti particle bursts.
 6. **`[INV-AI-01]` ADR-0008 AI Tutor Scroll Discipline**:
    The AI Tutor companion drawer must occupy a fixed 72% viewport height (preserving 30% of the screen for the question stem). The message list must follow chronological order (`reverseLayout = false`) with smart follow-or-pin scrolling to prevent viewport jitter during streaming generation.
+7. **`[INV-KEY-01]` Critical UI Node Key Mounting**:
+   All interactive, navigational, input, and dynamic list elements must mount explicit semantic Keys (governed by `AppKeys` in `lib/core/constants/app_keys.dart`). This ensures test automation harnesses (`WidgetTester.find.byKey`, integration tests) and DevTools inspectors can unambiguously locate and verify UI components without fragile text-matching or positional heuristics.
 
 ---
 
@@ -68,14 +70,14 @@ flutter run
 - **Action**: Launch the app from a clean installation.
 - **Expected Outcome**:
   - The application opens smoothly without white screen flashes or frame drops.
-  - The bottom navigation bar renders 4 primary destinations: **Library**, **Records**, **Collections**, and **Settings**.
+  - The bottom navigation bar renders 4 primary destinations: **Library**, **Records**, **Collections**, and **Settings** in a compact 56 dp bar with no indicator pill — the selected destination is conveyed solely by its solid icon variant.
   - Default view is the **Library** screen showing an empty state with an icon and an "Import Package" call-to-action button.
   - System status bar and navigation bar adapt transparently in edge-to-edge mode.
 
 #### Scenario 1.2: Theme Switching (System / Light / Dark)
 - **Action**:
-  1. Navigate to **Settings** tab.
-  2. Under the **Appearance** card, tap the **Theme Mode** dropdown.
+  1. Navigate to the **Settings** tab.
+  2. Tap the **Appearance** entry, then use the **Theme Mode** segmented control.
   3. Select **Dark**.
   4. Select **Light**.
   5. Select **System**.
@@ -90,8 +92,8 @@ flutter run
 
 #### Scenario 2.1: Seed Built-in Demo Packages
 - **Action**:
-  1. Navigate to **Settings** tab.
-  2. Under **Sample Data & QA**, tap **Load Built-in Demo Packages**.
+  1. Navigate to the **Settings** tab, then open **Data & Storage**.
+  2. Under **Sample Data & QA**, tap **Import 7 Built-in Demo Banks**.
   3. Observe progress dialog and toast.
   4. Return to **Library** tab.
 - **Expected Outcome**:
@@ -109,7 +111,7 @@ flutter run
 
 #### Scenario 2.2: Duplicate Import Protection
 - **Action**:
-  1. In **Settings**, tap **Load Built-in Demo Packages** a second time.
+  1. In **Settings** → **Data & Storage**, tap **Import 7 Built-in Demo Banks** a second time.
   2. Return to **Library**.
 - **Expected Outcome**:
   - The import completes without throwing primary key collision errors (`SQLITE_CONSTRAINT`).
@@ -234,7 +236,7 @@ flutter run
 
 #### Scenario 6.1: Exam Flow, Timer & Submission
 - **Action**:
-  1. On any book card in Library, tap **Test**.
+  1. On any book card in Library, tap the **···** quick-action menu (or open Book Detail), and tap **Simulated Test**.
   2. Observe the top bar timer ticking `00:01`, `00:02`, etc.
   3. Answer half the questions.
   4. Tap **Submit** in the top bar.
@@ -261,7 +263,7 @@ flutter run
 
 #### Scenario 7.2: Token Streaming & Follow-or-Pin State Machine
 - **Action**:
-  1. Configure a valid API Key in Settings (or use Mock provider).
+  1. Configure a valid API Key in **Settings** → **AI Tutor** (or use Mock provider).
   2. Send a prompt: `"Explain why choice B is correct in detail."`.
   3. While tokens stream into the chat window, drag the chat list upward to read earlier message history.
 - **Expected Outcome**:
@@ -311,8 +313,9 @@ flutter run
   1. In Practice mode, answer questions 1 through 5 of 20.
   2. Tap Back to return to Library.
 - **Expected Outcome**:
-  - The book card in Library updates the primary action button to **Resume**, displaying progress badge `"5/20"`.
-  - Tapping **Resume** jumps directly to Question 5 with previous answers intact.
+  - The Library view displays a prominent **CONTINUE LEARNING** Hero banner at the top, showing the active book, mode, progress (`Question 6 of 20`), and a **Resume** call-to-action button.
+  - Tapping **Resume** on the Hero banner jumps directly to Question 6 with previous answers intact.
+  - The corresponding book card on the bookshelf displays updated progress indicators (`5/20 answered`).
   - The **Records** tab logs an active session with start time and relative timestamp ("Just now").
 
 ---
@@ -321,17 +324,17 @@ flutter run
 
 #### Scenario 10.1: Secure Storage for API Keys
 - **Action**:
-  1. In **Settings**, enter an API Key into the **API Key** field.
+  1. In **Settings** → **AI Tutor**, enter an API Key into the **API Key** field.
   2. Toggle password visibility eye icon.
   3. Terminate and restart the app.
-  4. Return to **Settings**.
+  4. Return to **Settings** → **AI Tutor**.
 - **Expected Outcome**:
   - The API Key remains masked with bullet characters when visibility is toggled off.
   - On restart, the key is securely decrypted from the platform keystore without data loss.
 
 #### Scenario 10.2: Reset All Data & Cold Cleanup
 - **Action**:
-  1. In **Settings**, tap **Clear All Database Data**.
+  1. In **Settings** → **Data & Storage**, tap **Reset All Data**.
   2. Confirm in the destructive dialog.
   3. Return to **Library**, **Records**, and **Collections**.
 - **Expected Outcome**:
@@ -357,7 +360,7 @@ flutter run
 Before certifying a release candidate for production deployment, verify all gates:
 
 - [ ] **Static Code Analysis**: `flutter analyze` returns `No issues found!`.
-- [ ] **Automated Tests**: `flutter test` completes with 100% pass rate (20/20 tests passed).
+- [ ] **Automated Tests**: `flutter test` completes with a 100% pass rate (all suites green, including the settings hub navigation and AI Tutor sub-page suites).
 - [ ] **Cold Start**: Clean app launch succeeds without unhandled exceptions or render overflow bars.
 - [ ] **All 7 Question Types**: Verified interactive answering on all 7 built-in demo packages.
 - [ ] **Audio & Haptics**: Ascending streak sounds (1~6), wrong buzzer, and confetti render without audio latency.

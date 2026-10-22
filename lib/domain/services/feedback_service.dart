@@ -2,7 +2,7 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/services.dart';
 
 class FeedbackService {
-  final AudioPlayer _player = AudioPlayer();
+  AudioPlayer? _player;
   int _streak = 0;
 
   bool soundEnabled = true;
@@ -10,10 +10,15 @@ class FeedbackService {
   bool continuousFeedback = true;
 
   FeedbackService({
+    AudioPlayer? player,
     this.soundEnabled = true,
     this.hapticEnabled = true,
     this.continuousFeedback = true,
-  });
+  }) {
+    _player = player;
+  }
+
+  AudioPlayer get player => _player ??= AudioPlayer();
 
   int get streak => _streak;
 
@@ -47,8 +52,8 @@ class FeedbackService {
       }
 
       try {
-        await _player.stop();
-        await _player.play(AssetSource(soundFile));
+        await player.stop();
+        await player.play(AssetSource(soundFile));
       } catch (_) {
         // Fallback or ignore if sound is not supported on platform
       }
@@ -64,8 +69,8 @@ class FeedbackService {
   Future<void> playWrong() async {
     if (soundEnabled) {
       try {
-        await _player.stop();
-        await _player.play(AssetSource('audio/wrong.mp3'));
+        await player.stop();
+        await player.play(AssetSource('audio/wrong.mp3'));
       } catch (_) {}
     }
 
@@ -77,6 +82,6 @@ class FeedbackService {
   }
 
   void dispose() {
-    _player.dispose();
+    _player?.dispose();
   }
 }

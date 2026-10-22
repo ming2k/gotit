@@ -3,6 +3,8 @@ import 'dart:convert';
 class AiConnectionProfile {
   final String apiKey;
   final String baseUrl;
+  final String protocol;
+  final String selectedModel;
   final String projectId;
   final String location;
   final String thinkingMode;
@@ -11,6 +13,8 @@ class AiConnectionProfile {
   const AiConnectionProfile({
     this.apiKey = '',
     this.baseUrl = '',
+    this.protocol = '',
+    this.selectedModel = '',
     this.projectId = '',
     this.location = '',
     this.thinkingMode = 'disabled',
@@ -21,6 +25,8 @@ class AiConnectionProfile {
     return {
       'apiKey': apiKey,
       'baseUrl': baseUrl,
+      'protocol': protocol,
+      'selectedModel': selectedModel,
       'projectId': projectId,
       'location': location,
       'thinkingMode': thinkingMode,
@@ -32,6 +38,8 @@ class AiConnectionProfile {
     return AiConnectionProfile(
       apiKey: map['apiKey'] as String? ?? '',
       baseUrl: map['baseUrl'] as String? ?? '',
+      protocol: map['protocol'] as String? ?? '',
+      selectedModel: map['selectedModel'] as String? ?? '',
       projectId: map['projectId'] as String? ?? '',
       location: map['location'] as String? ?? '',
       thinkingMode: map['thinkingMode'] as String? ?? 'disabled',
@@ -42,6 +50,8 @@ class AiConnectionProfile {
   AiConnectionProfile copyWith({
     String? apiKey,
     String? baseUrl,
+    String? protocol,
+    String? selectedModel,
     String? projectId,
     String? location,
     String? thinkingMode,
@@ -50,6 +60,8 @@ class AiConnectionProfile {
     return AiConnectionProfile(
       apiKey: apiKey ?? this.apiKey,
       baseUrl: baseUrl ?? this.baseUrl,
+      protocol: protocol ?? this.protocol,
+      selectedModel: selectedModel ?? this.selectedModel,
       projectId: projectId ?? this.projectId,
       location: location ?? this.location,
       thinkingMode: thinkingMode ?? this.thinkingMode,
@@ -57,7 +69,7 @@ class AiConnectionProfile {
     );
   }
 
-  static String key(String provider, String model) => '$provider:$model';
+  static String key(String providerId) => providerId;
 
   static Map<String, AiConnectionProfile> parseProfilesJson(String jsonStr) {
     if (jsonStr.trim().isEmpty) return {};

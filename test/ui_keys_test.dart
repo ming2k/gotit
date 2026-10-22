@@ -1,0 +1,475 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:gotit/core/constants/app_keys.dart';
+import 'package:gotit/core/theme/app_theme.dart';
+import 'package:gotit/data/database/app_database.dart';
+import 'package:gotit/data/models/book.dart';
+import 'package:gotit/data/models/node.dart';
+import 'package:gotit/data/models/question.dart';
+import 'package:gotit/data/models/question_choice.dart';
+import 'package:gotit/data/models/question_type.dart';
+import 'package:gotit/data/models/study_session.dart';
+import 'package:gotit/data/models/user_answer.dart';
+import 'package:gotit/data/repositories/book_repository.dart';
+import 'package:gotit/data/repositories/collection_repository.dart';
+import 'package:gotit/data/repositories/node_repository.dart';
+import 'package:gotit/data/repositories/question_repository.dart';
+import 'package:gotit/data/repositories/settings_repository.dart';
+import 'package:gotit/data/repositories/srs_repository.dart';
+import 'package:gotit/data/repositories/study_session_repository.dart';
+import 'package:gotit/data/repositories/user_answer_repository.dart';
+import 'package:gotit/domain/services/package_service.dart';
+import 'package:gotit/ui/common/confirmation_dialog.dart';
+import 'package:gotit/ui/screens/book_detail/book_detail_screen.dart';
+import 'package:gotit/ui/screens/home/home_screen.dart';
+import 'package:gotit/ui/screens/main_navigation_screen.dart';
+import 'package:gotit/ui/screens/practice/practice_screen.dart';
+import 'package:gotit/ui/screens/settings/ai_tutor_settings_screen.dart';
+import 'package:gotit/ui/screens/settings/appearance_settings_screen.dart';
+import 'package:gotit/ui/screens/settings/data_settings_screen.dart';
+import 'package:gotit/ui/screens/settings/practice_settings_screen.dart';
+import 'package:gotit/ui/screens/settings/settings_screen.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+void main() {
+  setUpAll(() {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+  });
+
+  late Database db;
+  late SettingsRepository settingsRepo;
+  late BookRepository bookRepo;
+  late StudySessionRepository sessionRepo;
+  late UserAnswerRepository userAnswerRepo;
+  late SrsRepository srsRepo;
+  late CollectionRepository collectionRepo;
+  late QuestionRepository questionRepo;
+  late NodeRepository nodeRepo;
+  late PackageService packageService;
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({
+      'has_auto_seeded_demo': true,
+      'sound_enabled': false,
+      'vibration_enabled': false,
+    });
+    final prefs = await SharedPreferences.getInstance();
+    settingsRepo = SettingsRepository(prefs);
+
+    db = await databaseFactory.openDatabase(
+      inMemoryDatabasePath,
+      options: OpenDatabaseOptions(
+        version: 21,
+        onCreate: (db, version) async {
+          await AppDatabase.createSchema(db);
+        },
+      ),
+    );
+    AppDatabase.setMockInstance(db);
+
+    bookRepo = BookRepository(AppDatabase.instance);
+    sessionRepo = StudySessionRepository(AppDatabase.instance);
+    userAnswerRepo = UserAnswerRepository(AppDatabase.instance);
+    srsRepo = SrsRepository(AppDatabase.instance);
+    collectionRepo = CollectionRepository(AppDatabase.instance);
+    questionRepo = QuestionRepository(AppDatabase.instance);
+    nodeRepo = NodeRepository(AppDatabase.instance);
+    packageService = PackageService();
+  });
+
+  tearDown(() async {
+    await db.close();
+  });
+
+  Widget buildAppWrapper(Widget child) {
+    return MultiProvider(
+      providers: [
+        ChangeNotifierProvider.value(value: settingsRepo),
+      ],
+      child: MaterialApp(
+        theme: AppTheme.lightTheme,
+        home: child,
+      ),
+    );
+  }
+
+  Future<void> pumpScreen(
+    WidgetTester tester,
+    Widget child, {
+    Size size = const Size(800, 1600),
+  }) async {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() => tester.view.resetPhysicalSize());
+
+    await tester.runAsync(() async {
+      await tester.pumpWidget(buildAppWrapper(child));
+      await Future.delayed(const Duration(milliseconds: 300));
+    });
+    await tester.pumpAndSettle();
+  }
+
+  group('Main Navigation Shell Keys', () {
+    testWidgets('mounts keys on navigation bar and destinations', (tester) async {
+      await pumpScreen(
+        tester,
+        MainNavigationScreen(
+          bookRepository: bookRepo,
+          sessionRepository: sessionRepo,
+          collectionRepository: collectionRepo,
+          packageService: packageService,
+        ),
+      );
+
+      expect(find.byKey(AppKeys.mainNavigationBar), findsOneWidget);
+      expect(find.byKey(AppKeys.navLibrary), findsOneWidget);
+      expect(find.byKey(AppKeys.navRecords), findsOneWidget);
+      expect(find.byKey(AppKeys.navCollections), findsOneWidget);
+      expect(find.byKey(AppKeys.navSettings), findsOneWidget);
+    });
+  });
+
+  group('Home / Library Screen Keys', () {
+    testWidgets('mounts search and action keys', (tester) async {
+      await tester.runAsync(() async {
+        final now = DateTime.now().millisecondsSinceEpoch;
+        await bookRepo.insertBook(
+          Book(
+            id: 1,
+            filename: 'math_101',
+            name: 'Advanced Calculus',
+            totalQuestions: 20,
+            totalNodes: 3,
+            createdAt: now,
+            updatedAt: now,
+          ),
+        );
+      });
+
+      await pumpScreen(
+        tester,
+        HomeScreen(
+          bookRepository: bookRepo,
+          sessionRepository: sessionRepo,
+          packageService: packageService,
+          userAnswerRepository: userAnswerRepo,
+          srsRepository: srsRepo,
+        ),
+      );
+
+      expect(find.byKey(AppKeys.homeImportButton), findsOneWidget);
+      expect(find.byKey(AppKeys.homeSearchButton), findsOneWidget);
+      expect(find.byKey(AppKeys.bookCard(1)), findsOneWidget);
+      expect(find.byKey(AppKeys.bookQuickActions(1)), findsOneWidget);
+
+      // Tap search button to expose search text field
+      await tester.tap(find.byKey(AppKeys.homeSearchButton));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(AppKeys.homeSearchField), findsOneWidget);
+      expect(find.byKey(AppKeys.homeClearSearchButton), findsOneWidget);
+      expect(find.byKey(AppKeys.homeCloseSearchButton), findsOneWidget);
+
+      // Close search and open quick actions sheet
+      await tester.tap(find.byKey(AppKeys.homeCloseSearchButton));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(AppKeys.bookQuickActions(1)));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(AppKeys.sheetStartPractice), findsOneWidget);
+      expect(find.byKey(AppKeys.sheetSimulatedTest), findsOneWidget);
+      expect(find.byKey(AppKeys.sheetPreviewFlashcards), findsOneWidget);
+      expect(find.byKey(AppKeys.sheetViewDetails), findsOneWidget);
+      expect(find.byKey(AppKeys.sheetDeleteBook), findsOneWidget);
+    });
+
+    testWidgets('mounts hero card and resume key when active session exists', (tester) async {
+      final now = DateTime.now().millisecondsSinceEpoch;
+      await tester.runAsync(() async {
+        await bookRepo.insertBook(
+          Book(
+            id: 1,
+            filename: 'math_101',
+            name: 'Linear Algebra',
+            totalQuestions: 30,
+            totalNodes: 4,
+            createdAt: now,
+            updatedAt: now,
+          ),
+        );
+        await sessionRepo.saveSession(
+          StudySession(
+            bookId: 1,
+            mode: 'Practice',
+            currentIndex: 5,
+            totalQuestions: 30,
+            startTime: now - 1000,
+            lastActiveTime: now,
+            isActive: true,
+          ),
+        );
+      });
+
+      await pumpScreen(
+        tester,
+        HomeScreen(
+          bookRepository: bookRepo,
+          sessionRepository: sessionRepo,
+          packageService: packageService,
+          userAnswerRepository: userAnswerRepo,
+          srsRepository: srsRepo,
+        ),
+      );
+
+      expect(find.byKey(AppKeys.homeHeroCard), findsOneWidget);
+      expect(find.byKey(AppKeys.homeHeroResumeButton), findsOneWidget);
+    });
+  });
+
+  group('Book Detail Screen Keys', () {
+    testWidgets('mounts action keys and chapter tiles', (tester) async {
+      final now = DateTime.now().millisecondsSinceEpoch;
+      await tester.runAsync(() async {
+        await bookRepo.insertBook(
+          Book(
+            id: 1,
+            filename: 'cs_101',
+            name: 'Data Structures',
+            totalQuestions: 15,
+            totalNodes: 2,
+            createdAt: now,
+            updatedAt: now,
+          ),
+        );
+        await nodeRepo.insertNodes([
+          const Node(
+            id: 'node_ch1',
+            bookId: 1,
+            title: 'Arrays & Linked Lists',
+            questionCount: 15,
+            sortOrder: 1,
+            depth: 0,
+          ),
+          const Node(
+            id: 'node_sec1',
+            parentId: 'node_ch1',
+            bookId: 1,
+            title: 'Dynamic Arrays',
+            questionCount: 7,
+            sortOrder: 1,
+            depth: 1,
+          ),
+        ]);
+      });
+
+      await pumpScreen(
+        tester,
+        const BookDetailScreen(
+          bookId: 1,
+        ),
+      );
+
+      expect(find.byKey(AppKeys.bookDetailMoreMenu), findsOneWidget);
+      expect(find.byKey(AppKeys.bookDetailPracticeButton), findsOneWidget);
+      expect(find.byKey(AppKeys.bookDetailTestButton), findsOneWidget);
+      expect(find.byKey(AppKeys.bookDetailPreviewButton), findsOneWidget);
+      expect(find.byKey(AppKeys.bookDetailChaptersTree), findsOneWidget);
+      expect(find.byKey(AppKeys.bookDetailNodeTile('node_ch1')), findsOneWidget);
+      expect(find.byKey(AppKeys.bookDetailNodeExpandIcon('node_ch1')), findsOneWidget);
+
+      // Subtree and Practice All action are collapsed initially
+      expect(find.byKey(AppKeys.bookDetailNodeTile('node_sec1')), findsNothing);
+      expect(find.byKey(AppKeys.bookDetailNodePracticeAll('node_ch1')), findsNothing);
+
+      // Tap expansion tile to expand
+      await tester.tap(find.text('Arrays & Linked Lists'));
+      await tester.pumpAndSettle();
+
+      // Subtree, Practice All action card, and child leaf node are now visible
+      expect(find.byKey(AppKeys.bookDetailNodeSubtree('node_ch1')), findsOneWidget);
+      expect(find.byKey(AppKeys.bookDetailNodePracticeAll('node_ch1')), findsOneWidget);
+      expect(find.byKey(AppKeys.bookDetailNodeTile('node_sec1')), findsOneWidget);
+    });
+  });
+
+  group('Practice Screen Keys', () {
+    testWidgets('mounts interactive controls and choice keys', (tester) async {
+      final now = DateTime.now().millisecondsSinceEpoch;
+      await tester.runAsync(() async {
+        await bookRepo.insertBook(
+          Book(
+            id: 1,
+            filename: 'quiz_1',
+            name: 'Algorithms',
+            totalQuestions: 1,
+            totalNodes: 1,
+            createdAt: now,
+            updatedAt: now,
+          ),
+        );
+        await questionRepo.insertQuestions([
+          const Question(
+            id: 101,
+            bookId: 1,
+            nodeId: 'n1',
+            content: 'What is the time complexity of binary search?',
+            questionType: QuestionType.multipleChoice,
+            answer: 'A',
+            explanation: 'Binary search halves the search space each step: O(log n).',
+            choices: [
+              QuestionChoice(key: 'A', content: 'O(log n)'),
+              QuestionChoice(key: 'B', content: 'O(n)'),
+              QuestionChoice(key: 'C', content: 'O(n^2)'),
+            ],
+          ),
+        ]);
+        await userAnswerRepo.saveUserAnswer(
+          1,
+          101,
+          UserAnswer(
+            bookId: 1,
+            questionId: 101,
+            selected: 'A',
+            isCorrect: true,
+            timestamp: now,
+          ),
+        );
+      });
+
+      await pumpScreen(
+        tester,
+        const PracticeScreen(bookId: 1, mode: 'Practice'),
+      );
+
+      expect(find.byKey(AppKeys.practiceBookmarkButton), findsOneWidget);
+      expect(find.byKey(AppKeys.practiceChaptersButton), findsOneWidget);
+      expect(find.byKey(AppKeys.practiceOverviewButton), findsOneWidget);
+      expect(find.byKey(AppKeys.practiceMoreMenu), findsOneWidget);
+      expect(find.byKey(AppKeys.practiceCollectionsButton), findsOneWidget);
+      expect(find.byKey(AppKeys.practicePrevButton), findsOneWidget);
+      expect(find.byKey(AppKeys.practiceNextButton), findsOneWidget);
+      expect(find.byKey(AppKeys.practiceAskAiButton), findsOneWidget);
+      final aiBtn = tester.widget<IconButton>(find.byKey(AppKeys.practiceAskAiButton));
+      expect(aiBtn.icon, isA<Icon>());
+      expect((aiBtn.icon as Icon).icon, Icons.auto_awesome_rounded);
+
+      expect(find.byKey(AppKeys.quizChoiceCard('A')), findsOneWidget);
+      expect(find.byKey(AppKeys.quizChoiceCard('B')), findsOneWidget);
+      expect(find.byKey(AppKeys.quizChoiceCard('C')), findsOneWidget);
+
+      // Explanation is displayed without redundant Ask AI button
+      expect(find.text('Explanation'), findsOneWidget);
+      expect(find.text('Ask AI'), findsNothing);
+    });
+  });
+
+  group('Settings Screens Keys', () {
+    testWidgets('mounts keys on Settings hub nav tiles', (tester) async {
+      await pumpScreen(
+        tester,
+        SettingsScreen(packageService: packageService),
+      );
+
+      expect(find.byKey(AppKeys.settingsTileAppearance), findsOneWidget);
+      expect(find.byKey(AppKeys.settingsTilePractice), findsOneWidget);
+      expect(find.byKey(AppKeys.settingsTileAiTutor), findsOneWidget);
+      expect(find.byKey(AppKeys.settingsTileData), findsOneWidget);
+    });
+
+    testWidgets('mounts keys on Appearance screen controls', (tester) async {
+      await pumpScreen(
+        tester,
+        const AppearanceSettingsScreen(),
+      );
+
+      expect(find.byKey(AppKeys.themeModeSystem), findsOneWidget);
+      expect(find.byKey(AppKeys.themeModeLight), findsOneWidget);
+      expect(find.byKey(AppKeys.themeModeDark), findsOneWidget);
+      expect(find.byKey(AppKeys.langSystem), findsOneWidget);
+      expect(find.byKey(AppKeys.langEn), findsOneWidget);
+      expect(find.byKey(AppKeys.langZh), findsOneWidget);
+    });
+
+    testWidgets('mounts keys on Practice & Feedback toggles and picker', (tester) async {
+      await pumpScreen(
+        tester,
+        const PracticeSettingsScreen(),
+      );
+
+      expect(find.byKey(AppKeys.switchAutoAdvance), findsOneWidget);
+      expect(find.byKey(AppKeys.switchShowAnalysis), findsOneWidget);
+      expect(find.byKey(AppKeys.switchShowProgress), findsOneWidget);
+      expect(find.byKey(AppKeys.switchSoundEffects), findsOneWidget);
+      expect(find.byKey(AppKeys.switchContinuousFeedback), findsOneWidget);
+      expect(find.byKey(AppKeys.switchHapticFeedback), findsOneWidget);
+      expect(find.byKey(AppKeys.switchConfettiEffect), findsOneWidget);
+
+      expect(find.byKey(AppKeys.questionCountButton(10)), findsOneWidget);
+      expect(find.byKey(AppKeys.questionCountButton(20)), findsOneWidget);
+      expect(find.byKey(AppKeys.questionCountButton(50)), findsOneWidget);
+      expect(find.byKey(AppKeys.questionCountButton(100)), findsOneWidget);
+    });
+
+    testWidgets('mounts keys on AI Tutor settings fields', (tester) async {
+      await pumpScreen(
+        tester,
+        const AiTutorSettingsScreen(),
+        size: const Size(800, 3200),
+      );
+
+      expect(find.byKey(AppKeys.aiProviderDropdown), findsOneWidget);
+      expect(find.byKey(AppKeys.aiProtocolDropdown), findsOneWidget);
+      expect(find.byKey(AppKeys.aiModelDropdown), findsOneWidget);
+      expect(find.byKey(AppKeys.aiApiKeyField), findsOneWidget);
+      expect(find.byKey(AppKeys.aiTestConnectionButton), findsOneWidget);
+      expect(find.byKey(AppKeys.aiResetPromptButton), findsOneWidget);
+      expect(find.byKey(AppKeys.aiSystemPromptField), findsOneWidget);
+      expect(find.byKey(AppKeys.switchAiIncludeStem), findsOneWidget);
+      expect(find.byKey(AppKeys.switchAiIncludeOptions), findsOneWidget);
+      expect(find.byKey(AppKeys.switchAiIncludeAnswer), findsOneWidget);
+      expect(find.byKey(AppKeys.switchAiIncludeExplanation), findsOneWidget);
+    });
+
+    testWidgets('mounts keys on Data & Storage actions', (tester) async {
+      await pumpScreen(
+        tester,
+        DataSettingsScreen(packageService: packageService),
+      );
+
+      expect(find.byKey(AppKeys.dataSeedDemoButton), findsOneWidget);
+      expect(find.byKey(AppKeys.dataClearAllButton), findsOneWidget);
+    });
+  });
+
+  group('Confirmation Dialog Keys', () {
+    testWidgets('mounts dialog confirm and cancel keys', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (ctx) => ElevatedButton(
+                onPressed: () => ConfirmationDialog.show(
+                  context: ctx,
+                  title: 'Delete Question',
+                  message: 'Are you sure?',
+                ),
+                child: const Text('Open Dialog'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Open Dialog'));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(AppKeys.confirmationDialog), findsOneWidget);
+      expect(find.byKey(AppKeys.dialogCancelButton), findsOneWidget);
+      expect(find.byKey(AppKeys.dialogConfirmButton), findsOneWidget);
+    });
+  });
+}

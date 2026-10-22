@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../../../../core/constants/app_keys.dart';
 import '../../../../data/models/question.dart';
 import '../../../common/markdown_view.dart';
 
@@ -78,6 +79,7 @@ class _FlashcardViewState extends State<FlashcardView>
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
+      key: AppKeys.flashcardCard,
       onTap: _toggleFlip,
       child: AnimatedBuilder(
         animation: _animation,

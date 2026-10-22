@@ -18,7 +18,9 @@ class SecretsStorage {
 
   static Future<void> writeSecret(String key, String value) async {
     try {
-      await _activeStorage.write(key: key, value: value);
+      await _activeStorage
+          .write(key: key, value: value)
+          .timeout(const Duration(milliseconds: 500));
     } catch (_) {
       // In environments where native secure storage is unavailable (e.g. headless tests),
       // we fail gracefully or let fallback handle it.
@@ -27,7 +29,9 @@ class SecretsStorage {
 
   static Future<String?> readSecret(String key) async {
     try {
-      return await _activeStorage.read(key: key);
+      return await _activeStorage
+          .read(key: key)
+          .timeout(const Duration(milliseconds: 500));
     } catch (_) {
       return null;
     }
@@ -35,7 +39,9 @@ class SecretsStorage {
 
   static Future<void> deleteSecret(String key) async {
     try {
-      await _activeStorage.delete(key: key);
+      await _activeStorage
+          .delete(key: key)
+          .timeout(const Duration(milliseconds: 500));
     } catch (_) {}
   }
 }
