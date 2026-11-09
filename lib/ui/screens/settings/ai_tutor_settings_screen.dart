@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -19,6 +21,9 @@ class AiTutorSettingsScreen extends StatefulWidget {
 
 class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
   bool _obscureApiKey = true;
+  Timer? _apiKeyDebounce;
+  String? _pendingApiKey;
+  SettingsRepository? _apiKeySettings;
   bool _isTestingConnection = false;
   ({bool success, String message})? _connectionTestResult;
 
@@ -41,6 +46,12 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
 
   @override
   void dispose() {
+    _apiKeyDebounce?.cancel();
+    final pending = _pendingApiKey;
+    final settings = _apiKeySettings;
+    if (pending != null && settings != null) {
+      unawaited(settings.setAiApiKey(pending).catchError((_) {}));
+    }
     _apiKeyController.dispose();
     _baseUrlController.dispose();
     _systemPromptController.dispose();
@@ -96,13 +107,59 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
     );
   }
 
-  void _onProviderChanged(String? val, SettingsRepository settings) {
-    if (val != null) {
-      settings.switchProvider(val);
+  void _scheduleApiKeySave(String value, SettingsRepository settings) {
+    _pendingApiKey = value;
+    _apiKeySettings = settings;
+    _apiKeyDebounce?.cancel();
+    _apiKeyDebounce = Timer(const Duration(milliseconds: 400), () {
+      final pending = _pendingApiKey;
+      _pendingApiKey = null;
+      if (pending != null) unawaited(_saveApiKey(pending, settings));
+    });
+  }
+
+  Future<void> _saveApiKey(String value, SettingsRepository settings) async {
+    final l10n = context.l10n;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await settings.setAiApiKey(value);
+    } catch (_) {
+      messenger.showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          content: Text(l10n.secureStorageUnavailable),
+        ),
+      );
+    }
+  }
+
+  Future<void> _onProviderChanged(
+    String? val,
+    SettingsRepository settings,
+  ) async {
+    if (val == null) return;
+    _apiKeyDebounce?.cancel();
+    final l10n = context.l10n;
+    final messenger = ScaffoldMessenger.of(context);
+    final pendingKey = _pendingApiKey;
+    _pendingApiKey = null;
+    if (pendingKey != null) {
+      await _saveApiKey(pendingKey, settings);
+    }
+    try {
+      await settings.switchProvider(val);
+      if (!mounted) return;
       _apiKeyController.text = settings.aiApiKey;
       _baseUrlController.text = settings.aiBaseUrl;
       _customModelController.text = settings.aiModel;
       setState(() => _connectionTestResult = null);
+    } catch (_) {
+      messenger.showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          content: Text(l10n.secureStorageUnavailable),
+        ),
+      );
     }
   }
 
@@ -139,6 +196,7 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final settings = context.watch<SettingsRepository>();
+    _apiKeySettings = settings;
 
     final currentProvider = AiProviderCatalog.resolve(settings.aiProvider);
     final availableModels = currentProvider.presetModels;
@@ -333,18 +391,15 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
                       },
                     ),
                   ),
-                  onChanged: (val) async {
-                    final l10n = context.l10n;
-                    final messenger = ScaffoldMessenger.of(context);
-                    try {
-                      await settings.setAiApiKey(val);
-                    } catch (_) {
-                      messenger.showSnackBar(
-                        SnackBar(
-                          behavior: SnackBarBehavior.floating,
-                          content: Text(l10n.secureStorageUnavailable),
-                        ),
-                      );
+                  onChanged: (val) {
+                    _scheduleApiKeySave(val, settings);
+                  },
+                  onEditingComplete: () {
+                    _apiKeyDebounce?.cancel();
+                    final pending = _pendingApiKey;
+                    _pendingApiKey = null;
+                    if (pending != null) {
+                      unawaited(_saveApiKey(pending, settings));
                     }
                   },
                 ),
