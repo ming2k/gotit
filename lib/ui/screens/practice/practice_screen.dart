@@ -92,6 +92,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
   int _sessionId = -1;
   String? _imageBasePath;
   bool _isLoading = true;
+  bool _isSubmitting = false;
   String? _loadError;
 
   bool get isPreview => widget.mode == 'Preview';
@@ -257,58 +258,64 @@ class _PracticeScreenState extends State<PracticeScreen> {
   }
 
   Future<void> _submit(List<String> responses, bool? isCorrect) async {
-    if (_currentIndex >= _questions.length) return;
-    final q = _questions[_currentIndex];
+    if (_isSubmitting || _currentIndex >= _questions.length) return;
+    setState(() => _isSubmitting = true);
+    try {
+      final q = _questions[_currentIndex];
 
-    final answer = UserAnswer(
-      questionId: q.id,
-      bookId: widget.bookId,
-      responses: responses,
-      isCorrect: isCorrect,
-      isMarked: _markedQuestions.contains(q.id),
-      answeredAt: DateTime.now().millisecondsSinceEpoch,
-    );
-
-    // Save locally
-    setState(() {
-      _userAnswers[q.id] = answer;
-    });
-
-    // Save database
-    await _answerRepo.saveUserAnswer(widget.bookId, q.id, answer);
-
-    if (isCorrect == null) return;
-
-    if (!isPreview) {
-      await _srsRepo.applyRating(
-        widget.bookId,
-        q.id,
-        isCorrect ? SrsRating.good : SrsRating.again,
+      final answer = UserAnswer(
+        questionId: q.id,
+        bookId: widget.bookId,
+        responses: responses,
+        isCorrect: isCorrect,
+        isMarked: _markedQuestions.contains(q.id),
+        answeredAt: DateTime.now().millisecondsSinceEpoch,
       );
-    }
 
-    // Audio & Haptic
-    if (isCorrect) {
-      _feedbackService.incrementStreak();
-      await _feedbackService.playCorrect();
+      // Save locally
+      setState(() {
+        _userAnswers[q.id] = answer;
+      });
 
-      if (!mounted) return;
-      final settings = context.read<SettingsRepository>();
-      if (settings.confettiEffect) {
-        _confettiController.play();
+      // Save database
+      await _answerRepo.saveUserAnswer(widget.bookId, q.id, answer);
+
+      if (isCorrect == null) return;
+
+      if (!isPreview) {
+        await _srsRepo.applyRating(
+          widget.bookId,
+          q.id,
+          isCorrect ? SrsRating.good : SrsRating.again,
+        );
       }
 
-      if (settings.autoAdvance && _currentIndex < _questions.length - 1) {
-        _autoAdvanceTimer?.cancel();
-        _autoAdvanceTimer = Timer(const Duration(milliseconds: 900), () {
-          if (mounted && _currentIndex < _questions.length - 1) {
-            _goToQuestion(_currentIndex + 1);
-          }
-        });
+      // Audio & Haptic
+      if (isCorrect) {
+        _feedbackService.incrementStreak();
+        await _feedbackService.playCorrect();
+
+        if (!mounted) return;
+        final settings = context.read<SettingsRepository>();
+        if (settings.confettiEffect) {
+          _confettiController.play();
+        }
+
+        if (settings.autoAdvance && _currentIndex < _questions.length - 1) {
+          _autoAdvanceTimer?.cancel();
+          _autoAdvanceTimer = Timer(const Duration(milliseconds: 900), () {
+            if (mounted && _currentIndex < _questions.length - 1) {
+              _goToQuestion(_currentIndex + 1);
+            }
+          });
+        }
+      } else {
+        _feedbackService.resetStreak();
+        await _feedbackService.playWrong();
       }
-    } else {
-      _feedbackService.resetStreak();
-      await _feedbackService.playWrong();
+      if (mounted) setState(() => _isSubmitting = false);
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
     }
   }
 

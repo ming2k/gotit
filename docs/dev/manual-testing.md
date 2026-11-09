@@ -17,7 +17,7 @@ Manual verification complements automated testing (`flutter test`, `flutter anal
 3. **`[INV-SRS-01]` SM-2 Mathematical Fidelity**:
    Spaced repetition scheduling must follow the SM-2 variant: Ease Factor must clamp strictly between `1.3` and `2.5`; answering `Again` must reset repetitions to `0`, increment lapses, and schedule a relearning step within `< 1 day`.
 4. **`[INV-SEC-01]` Hardware Keystore Protection**:
-   Sensitive credentials (AI API keys) must be sealed using platform-native hardware keystores (Android KeyStore AES-GCM / iOS Keychain) via `SecretsStorage`. Keys must never be stored in plaintext.
+   Sensitive credentials (AI API keys) must be sealed using platform-native hardware keystores (Android KeyStore AES-GCM / iOS Keychain) via `SecretStore`. Keys must never be stored in plaintext preferences, backups, logs, or crash reports.
 5. **`[INV-UI-01]` Tactile Physics & Feedback**:
    Answering questions must produce responsive physical feedback: choice cards must spring-scale on press, wrong submissions must trigger an error shake animation, and correct streaks must play ascending audio scales (streak 1 to 6) alongside haptic impulses and confetti particle bursts.
 6. **`[INV-AI-01]` ADR-0008 AI Tutor Scroll Discipline**:
@@ -98,7 +98,7 @@ flutter run
   4. Return to **Library** tab.
 - **Expected Outcome**:
   - A loading overlay displays progress while extracting packages.
-  - A SnackBar confirms: `"Seeded 7 demo question banks!"`.
+  - A SnackBar confirms: `"Successfully loaded 7 demo question banks!"`.
   - The Library displays 7 book cards representing all reference question types:
     - *示例：单项选择题* (Multiple Choice)
     - *示例：判断题* (True / False)
@@ -107,7 +107,7 @@ flutter run
     - *示例：闪卡* (Flashcards)
     - *示例：阅读理解* (Passage Comprehension)
     - *示例：综合练习* (Comprehensive Test Suite)
-  - Each card shows a distinct avatar color, icon, title, and question count.
+  - Each card shows a typographic title, question count, chapter count, and progress/SRS indicators.
 
 #### Scenario 2.2: Duplicate Import Protection
 - **Action**:

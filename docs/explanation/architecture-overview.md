@@ -26,7 +26,7 @@
 │                       Data Layer                       │
 │  Repositories (BookRepo, QuestionRepo, SrsRepo, ...)   │
 │  Database (AppDatabase - SQLite, canonical schema)     │
-│  Security (SecretsStorage - Android KeyStore/Keychain) │
+│  Security (SecretStore - Android KeyStore/Keychain)    │
 │  Preferences (SettingsRepository - SharedPreferences)  │
 └────────────────────────────────────────────────────────┘
 ```

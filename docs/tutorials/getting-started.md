@@ -40,7 +40,7 @@ You will see 7 sample question banks covering multiple-choice, true/false, fill-
 2. Read the question stem and tap your chosen answer:
    - If correct, you will hear an ascending streak chime and see a confetti celebration.
    - If incorrect, you will see a red error shake animation and hear a gentle error tone.
-3. Tap the **AI Tutor** button in the bottom navigation bar to open the AI companion drawer for personalized clarification.
+3. Tap the **AI Tutor** action in the practice toolbar to open the companion drawer for personalized clarification.
 4. Swipe horizontally or use the bottom navigation buttons to navigate between questions.
 
 ---
