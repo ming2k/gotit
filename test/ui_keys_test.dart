@@ -461,6 +461,9 @@ void main() {
 
       expect(find.byKey(AppKeys.dataSeedDemoButton), findsOneWidget);
       expect(find.byKey(AppKeys.dataClearAllButton), findsOneWidget);
+      expect(find.byKey(AppKeys.dataExportBackupButton), findsOneWidget);
+      expect(find.byKey(AppKeys.dataRestoreBackupButton), findsOneWidget);
+      expect(find.byKey(AppKeys.dataExportDiagnosticsButton), findsOneWidget);
     });
   });
 
