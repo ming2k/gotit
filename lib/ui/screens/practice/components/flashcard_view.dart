@@ -83,6 +83,7 @@ class _FlashcardViewState extends State<FlashcardView>
   Widget build(BuildContext context) {
     return Semantics(
       button: true,
+      onTap: _toggleFlip,
       label: _flipped ? context.l10n.tapToFlipBack : context.l10n.tapToFlip,
       excludeSemantics: true,
       child: GestureDetector(

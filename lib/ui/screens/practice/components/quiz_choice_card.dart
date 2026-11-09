@@ -108,6 +108,7 @@ class _QuizChoiceCardState extends State<QuizChoiceCard>
 
     return Semantics(
       button: widget.onTap != null,
+      onTap: widget.onTap,
       selected: widget.isSelected,
       label: '${widget.choice.key}. ${widget.choice.content}',
       excludeSemantics: true,

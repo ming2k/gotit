@@ -303,6 +303,7 @@ class SettingsNavTile extends StatelessWidget {
 
     return Semantics(
       button: onTap != null,
+      onTap: onTap,
       label: value != null && value!.isNotEmpty ? '$title, $value' : title,
       excludeSemantics: true,
       child: Material(

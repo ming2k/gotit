@@ -26,6 +26,7 @@ class MnemoraCard extends StatelessWidget {
 
     return Semantics(
       button: onTap != null,
+      onTap: onTap,
       child: Padding(
         padding: margin,
         child: Material(
