@@ -507,6 +507,9 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
           ..._questions.asMap().entries.map((entry) {
             final idx = entry.key;
             final q = entry.value;
+            final reviewStem = q.questionType == QuestionType.cloze
+                ? ClozeTemplate.parse(q.content).stemMarkdown
+                : q.content;
             final ans = _answers[q.id];
             final isCorrect = ans?.isCorrect == true;
             final isUnanswered = ans == null;
@@ -532,7 +535,7 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
                   ),
                 ),
                 title: Text(
-                  q.content,
+                  reviewStem,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
