@@ -99,15 +99,18 @@ class BookImporter {
           final indexPath = pathPrefix.isEmpty ? '$i' : '$pathPrefix/$i';
           final nodeId = '$contentHash/$indexPath';
 
-          await txn.insert('nodes', Node(
-            id: nodeId,
-            bookId: bookId,
-            parentId: parentId,
-            title: node.title,
-            questionCount: node.answerableQuestionCount,
-            sortOrder: i,
-            depth: depth,
-          ).toMap());
+          await txn.insert(
+            'nodes',
+            Node(
+              id: nodeId,
+              bookId: bookId,
+              parentId: parentId,
+              title: node.title,
+              questionCount: node.answerableQuestionCount,
+              sortOrder: i,
+              depth: depth,
+            ).toMap(),
+          );
 
           for (var j = 0; j < node.questions.length; j++) {
             await insertQuestion(node.questions[j], nodeId, null, j);

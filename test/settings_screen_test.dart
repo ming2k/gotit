@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gotit/l10n/l10n.dart';
 import 'package:gotit/core/constants/app_keys.dart';
 import 'package:gotit/data/database/app_database.dart';
 import 'package:gotit/data/repositories/settings_repository.dart';
+import 'package:gotit/data/security/secret_store.dart';
 import 'package:gotit/domain/services/package_service.dart';
 import 'package:gotit/ui/screens/settings/settings_screen.dart';
 import 'package:provider/provider.dart';
@@ -22,13 +24,13 @@ void main() {
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
-    settingsRepo = SettingsRepository(prefs);
+    settingsRepo = SettingsRepository(prefs, InMemorySecretStore());
     packageService = PackageService();
 
     db = await databaseFactory.openDatabase(
       inMemoryDatabasePath,
       options: OpenDatabaseOptions(
-        version: 22,
+        version: AppDatabase.schemaVersion,
         onCreate: (db, version) async {
           await AppDatabase.createSchema(db);
         },
@@ -45,6 +47,8 @@ void main() {
     return ChangeNotifierProvider.value(
       value: settingsRepo,
       child: MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
         home: SettingsScreen(packageService: packageService),
       ),
     );
@@ -74,7 +78,9 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('Settings hub renders hero header and second-level entries', (tester) async {
+  testWidgets('Settings hub renders hero header and second-level entries', (
+    tester,
+  ) async {
     await pumpSettings(tester);
 
     expect(find.text('Settings'), findsOneWidget);
@@ -95,11 +101,16 @@ void main() {
     expect(chevrons, findsNWidgets(4));
     final firstChevronRight = tester.getRect(chevrons.at(0)).right;
     for (int i = 1; i < 4; i++) {
-      expect(tester.getRect(chevrons.at(i)).right, closeTo(firstChevronRight, 0.5));
+      expect(
+        tester.getRect(chevrons.at(i)).right,
+        closeTo(firstChevronRight, 0.5),
+      );
     }
   });
 
-  testWidgets('Appearance page changes theme mode in repository', (tester) async {
+  testWidgets('Appearance page changes theme mode in repository', (
+    tester,
+  ) async {
     await pumpSettings(tester);
     await openSettingsPage(tester, 'Appearance');
 
@@ -129,7 +140,9 @@ void main() {
     expect(settingsRepo.locale, 'en');
   });
 
-  testWidgets('Practice page question count selector updates repository', (tester) async {
+  testWidgets('Practice page question count selector updates repository', (
+    tester,
+  ) async {
     await pumpSettings(tester, size: const Size(800, 2000));
     await openSettingsPage(tester, 'Practice & Feedback');
 
@@ -166,7 +179,9 @@ void main() {
     expect(settingsRepo.showAnalysis, false);
   });
 
-  testWidgets('AI Tutor page renders provider fields and toggles reasoning', (tester) async {
+  testWidgets('AI Tutor page renders provider fields and toggles reasoning', (
+    tester,
+  ) async {
     await pumpSettings(tester, size: const Size(800, 3200));
     await settingsRepo.setAiModel('gemini-3.8-flash-tiered');
 
@@ -183,7 +198,9 @@ void main() {
     expect(settingsRepo.aiThinkingMode, 'enabled');
   });
 
-  testWidgets('AI Tutor connection test surfaces error when key is empty', (tester) async {
+  testWidgets('AI Tutor connection test surfaces error when key is empty', (
+    tester,
+  ) async {
     await pumpSettings(tester, size: const Size(800, 3200));
     await openSettingsPage(tester, 'AI Tutor');
 
@@ -213,7 +230,9 @@ void main() {
     expect(settingsRepo.aiSystemPrompt, SettingsRepository.defaultSystemPrompt);
   });
 
-  testWidgets('Data page renders sample seeding and destructive reset', (tester) async {
+  testWidgets('Data page renders sample seeding and destructive reset', (
+    tester,
+  ) async {
     await pumpSettings(tester, size: const Size(800, 2000));
     await openSettingsPage(tester, 'Data & Storage');
 

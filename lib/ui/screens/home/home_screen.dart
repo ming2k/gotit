@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+
 import '../../../core/constants/app_keys.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../data/models/book.dart';
@@ -9,8 +9,10 @@ import '../../../data/repositories/srs_repository.dart';
 import '../../../data/repositories/study_session_repository.dart';
 import '../../../data/repositories/user_answer_repository.dart';
 import '../../../domain/services/package_service.dart';
+import '../../../l10n/l10n.dart';
 import '../../common/confirmation_dialog.dart';
 import '../../common/empty_state.dart';
+import '../../common/error_state.dart';
 import '../../common/mnemora_card.dart';
 import '../book_detail/book_detail_screen.dart';
 import '../practice/practice_screen.dart';
@@ -38,8 +40,8 @@ class HomeScreen extends StatefulWidget {
     required this.packageService,
     UserAnswerRepository? userAnswerRepository,
     SrsRepository? srsRepository,
-  })  : userAnswerRepository = userAnswerRepository ?? UserAnswerRepository(),
-        srsRepository = srsRepository ?? SrsRepository();
+  }) : userAnswerRepository = userAnswerRepository ?? UserAnswerRepository(),
+       srsRepository = srsRepository ?? SrsRepository();
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -62,6 +64,7 @@ class _HomeScreenState extends State<HomeScreen> {
   // Import state
   bool _isImporting = false;
   String _importStatus = '';
+  String? _loadError;
   double? _importProgress;
 
   @override
@@ -76,92 +79,90 @@ class _HomeScreenState extends State<HomeScreen> {
     super.dispose();
   }
 
-  Future<void> _loadData({bool allowAutoSeed = true}) async {
-    setState(() => _isLoading = true);
-    var books = await widget.bookRepository.getBooks(query: _searchQuery);
-
-    if (books.isEmpty && _searchQuery.isEmpty && allowAutoSeed) {
-      try {
-        final prefs = await SharedPreferences.getInstance();
-        final hasAutoSeeded = prefs.getBool('has_auto_seeded_demo') ?? false;
-        if (!hasAutoSeeded) {
-          await prefs.setBool('has_auto_seeded_demo', true);
-          setState(() {
-            _isImporting = true;
-            _importStatus = 'Initializing sample question banks...';
-            _importProgress = 0.0;
-          });
-
-          await widget.packageService.seedDemoPackages(
-            onProgress: (status, progress) {
-              if (mounted) {
-                setState(() {
-                  _importStatus = status;
-                  _importProgress = progress;
-                });
-              }
-            },
-          );
-
-          books = await widget.bookRepository.getBooks(query: _searchQuery);
-          if (mounted) setState(() => _isImporting = false);
-        }
-      } catch (_) {
-        if (mounted) setState(() => _isImporting = false);
-      }
+  String _importPhaseLabel(ImportPhase phase) {
+    switch (phase) {
+      case ImportPhase.readingFile:
+        return context.l10n.readingPackage;
+      case ImportPhase.loadingAsset:
+        return context.l10n.loadingBuiltInPackage;
+      case ImportPhase.verifying:
+        return context.l10n.verifyingPackage;
+      case ImportPhase.saving:
+        return context.l10n.savingQuestions;
+      case ImportPhase.complete:
+        return context.l10n.importComplete;
     }
+  }
 
-    final bookIds = books.map((b) => b.id).toList();
-
-    final sessions = await widget.sessionRepository.getActiveSessionsPerMode(bookIds);
-    final allSessions = await widget.sessionRepository.getAllSessions();
-    final progressMap = await widget.userAnswerRepository.getProgressSummaries(bookIds);
-    final dueMap = await widget.srsRepository.getDueCountsByBooks(bookIds);
-
-    // Identify the single most recently active in-progress session for the hero
-    StudySession? recentSession;
-    Book? recentBook;
-    for (final s in allSessions) {
-      if (s.isActive && s.totalQuestions > 0) {
-        final match = books.where((b) => b.id == s.bookId).firstOrNull;
-        if (match != null) {
-          recentSession = s;
-          recentBook = match;
-          break;
-        }
-      }
-    }
-
-    int totalDue = 0;
-    for (final count in dueMap.values) {
-      totalDue += count;
-    }
-
-    if (!mounted) return;
+  Future<void> _loadData() async {
     setState(() {
-      _books = books;
-      _activeSessions = sessions;
-      _recentActiveSession = recentSession;
-      _recentActiveBook = recentBook;
-      _progressSummaries = progressMap;
-      _srsDueCounts = dueMap;
-      _totalDueCount = totalDue;
-      _isLoading = false;
+      _isLoading = true;
+      _loadError = null;
     });
+    try {
+      final books = await widget.bookRepository.getBooks(query: _searchQuery);
+
+      final bookIds = books.map((b) => b.id).toList();
+
+      final sessions = await widget.sessionRepository.getActiveSessionsPerMode(
+        bookIds,
+      );
+      final allSessions = await widget.sessionRepository.getAllSessions();
+      final progressMap = await widget.userAnswerRepository
+          .getProgressSummaries(bookIds);
+      final dueMap = await widget.srsRepository.getDueCountsByBooks(bookIds);
+
+      // Identify the single most recently active in-progress session for the hero
+      StudySession? recentSession;
+      Book? recentBook;
+      for (final s in allSessions) {
+        if (s.isActive && s.totalQuestions > 0) {
+          final match = books.where((b) => b.id == s.bookId).firstOrNull;
+          if (match != null) {
+            recentSession = s;
+            recentBook = match;
+            break;
+          }
+        }
+      }
+
+      int totalDue = 0;
+      for (final count in dueMap.values) {
+        totalDue += count;
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _books = books;
+        _activeSessions = sessions;
+        _recentActiveSession = recentSession;
+        _recentActiveBook = recentBook;
+        _progressSummaries = progressMap;
+        _srsDueCounts = dueMap;
+        _totalDueCount = totalDue;
+        _isLoading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _loadError = '$error';
+      });
+    }
   }
 
   Future<void> _seedDemoPackages() async {
     setState(() {
       _isImporting = true;
-      _importStatus = 'Loading sample question banks...';
+      _importStatus = context.l10n.loadingDemoBanks;
       _importProgress = 0.0;
     });
 
     final successCount = await widget.packageService.seedDemoPackages(
-      onProgress: (status, progress) {
+      onProgress: (phase, progress) {
         if (mounted) {
           setState(() {
-            _importStatus = status;
+            _importStatus = _importPhaseLabel(phase);
             _importProgress = progress;
           });
         }
@@ -171,14 +172,14 @@ class _HomeScreenState extends State<HomeScreen> {
     if (!mounted) return;
     setState(() => _isImporting = false);
 
-    await _loadData(allowAutoSeed: false);
+    await _loadData();
 
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        content: Text('Successfully loaded $successCount demo question banks!'),
+        content: Text(context.l10n.demoLoaded(successCount)),
       ),
     );
   }
@@ -186,15 +187,15 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _importPackage() async {
     setState(() {
       _isImporting = true;
-      _importStatus = 'Selecting file...';
+      _importStatus = context.l10n.selectingFile;
       _importProgress = null;
     });
 
     final result = await widget.packageService.pickAndImport(
-      onProgress: (status, progress) {
+      onProgress: (phase, progress) {
         if (mounted) {
           setState(() {
-            _importStatus = status;
+            _importStatus = _importPhaseLabel(phase);
             _importProgress = progress;
           });
         }
@@ -206,17 +207,23 @@ class _HomeScreenState extends State<HomeScreen> {
 
     if (result.isSuccess) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Imported "${result.packageName}" successfully')),
+        SnackBar(
+          content: Text(context.l10n.importedSuccess(result.packageName)),
+        ),
       );
       _loadData();
     } else if (result.isDuplicate) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('"${result.packageName}" is already in your library')),
+        SnackBar(
+          content: Text(context.l10n.alreadyInLibrary(result.packageName)),
+        ),
       );
       _loadData();
     } else if (!result.isCancelled) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Import failed: ${result.errorMessage}')),
+        SnackBar(
+          content: Text(context.l10n.importFailed(result.errorMessage ?? '')),
+        ),
       );
     }
   }
@@ -224,9 +231,9 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _deleteBook(Book book) async {
     final confirmed = await ConfirmationDialog.show(
       context: context,
-      title: 'Delete Question Bank',
-      message: 'Are you sure you want to delete "${book.displayName}"? All progress will be lost.',
-      confirmText: 'Delete',
+      title: context.l10n.deleteQuestionBank,
+      message: context.l10n.deleteBookAllProgress(book.displayName),
+      confirmText: context.l10n.delete,
       isDestructive: true,
     );
 
@@ -238,69 +245,64 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _openBookDetail(Book book) {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => BookDetailScreen(
-          bookId: book.id,
-          onUpdated: _loadData,
-        ),
-      ),
-    ).then((_) => _loadData());
+    Navigator.of(context)
+        .push(
+          MaterialPageRoute(
+            builder: (_) =>
+                BookDetailScreen(bookId: book.id, onUpdated: _loadData),
+          ),
+        )
+        .then((_) => _loadData());
   }
 
   void _resumeSession(Book book, StudySession session) {
     if (session.mode == 'Test') {
-      Navigator.of(context, rootNavigator: true).push(
-        MaterialPageRoute(
-          builder: (_) => TestScreen(bookId: book.id),
-        ),
-      ).then((_) => _loadData());
+      Navigator.of(context, rootNavigator: true)
+          .push(MaterialPageRoute(builder: (_) => TestScreen(bookId: book.id)))
+          .then((_) => _loadData());
     } else {
-      Navigator.of(context, rootNavigator: true).push(
-        MaterialPageRoute(
-          builder: (_) => PracticeScreen(
-            bookId: book.id,
-            mode: session.mode,
-          ),
-        ),
-      ).then((_) => _loadData());
+      Navigator.of(context, rootNavigator: true)
+          .push(
+            MaterialPageRoute(
+              builder: (_) =>
+                  PracticeScreen(bookId: book.id, mode: session.mode),
+            ),
+          )
+          .then((_) => _loadData());
     }
   }
 
   void _startPractice(Book book) {
-    Navigator.of(context, rootNavigator: true).push(
-      MaterialPageRoute(
-        builder: (_) => PracticeScreen(
-          bookId: book.id,
-          mode: 'Practice',
-        ),
-      ),
-    ).then((_) => _loadData());
+    Navigator.of(context, rootNavigator: true)
+        .push(
+          MaterialPageRoute(
+            builder: (_) => PracticeScreen(bookId: book.id, mode: 'Practice'),
+          ),
+        )
+        .then((_) => _loadData());
   }
 
   void _startTest(Book book) {
-    Navigator.of(context, rootNavigator: true).push(
-      MaterialPageRoute(
-        builder: (_) => TestScreen(bookId: book.id),
-      ),
-    ).then((_) => _loadData());
+    Navigator.of(context, rootNavigator: true)
+        .push(MaterialPageRoute(builder: (_) => TestScreen(bookId: book.id)))
+        .then((_) => _loadData());
   }
 
   void _startPreview(Book book) {
-    Navigator.of(context, rootNavigator: true).push(
-      MaterialPageRoute(
-        builder: (_) => PracticeScreen(
-          bookId: book.id,
-          mode: 'Preview',
-        ),
-      ),
-    ).then((_) => _loadData());
+    Navigator.of(context, rootNavigator: true)
+        .push(
+          MaterialPageRoute(
+            builder: (_) => PracticeScreen(bookId: book.id, mode: 'Preview'),
+          ),
+        )
+        .then((_) => _loadData());
   }
 
   void _showBookActionsSheet(Book book) {
     final theme = Theme.of(context);
     final practiceSession = _activeSessions[book.id]?['Practice'];
-    final hasActivePractice = practiceSession != null && practiceSession.totalQuestions > 0;
+    final hasActivePractice =
+        practiceSession != null && practiceSession.totalQuestions > 0;
     final progress = _progressSummaries[book.id];
 
     showModalBottomSheet<void>(
@@ -324,7 +326,9 @@ class _HomeScreenState extends State<HomeScreen> {
                     width: 36,
                     height: 4,
                     decoration: BoxDecoration(
-                      color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.3),
+                      color: theme.colorScheme.onSurfaceVariant.withValues(
+                        alpha: 0.3,
+                      ),
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
@@ -333,7 +337,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
                 // Sheet header: Book overview
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 4,
+                  ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -348,8 +355,20 @@ class _HomeScreenState extends State<HomeScreen> {
                       const SizedBox(height: 4),
                       Text(
                         (progress != null && progress.answeredCount > 0)
-                            ? '${book.totalQuestions} questions • ${progress.answeredCount} answered (${(progress.answeredCount / (book.totalQuestions > 0 ? book.totalQuestions : 1) * 100).round()}%)'
-                            : '${book.totalQuestions} questions • ${book.totalNodes} chapters',
+                            ? context.l10n.answeredProgress(
+                                book.totalQuestions,
+                                progress.answeredCount,
+                                (progress.answeredCount /
+                                        (book.totalQuestions > 0
+                                            ? book.totalQuestions
+                                            : 1) *
+                                        100)
+                                    .round(),
+                              )
+                            : context.l10n.questionsChapters(
+                                book.totalQuestions,
+                                book.totalNodes,
+                              ),
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
@@ -370,23 +389,34 @@ class _HomeScreenState extends State<HomeScreen> {
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: Icon(
-                      hasActivePractice ? Icons.play_arrow_rounded : Icons.edit_note_rounded,
+                      hasActivePractice
+                          ? Icons.play_arrow_rounded
+                          : Icons.edit_note_rounded,
                       color: theme.colorScheme.primary,
                       size: 22,
                     ),
                   ),
                   title: Text(
-                    hasActivePractice ? 'Resume Practice' : 'Start Practice',
+                    hasActivePractice
+                        ? context.l10n.resumePractice
+                        : context.l10n.startPractice,
                     style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
                   subtitle: hasActivePractice
                       ? Text(
-                          'Question ${practiceSession.currentIndex + 1} of ${practiceSession.totalQuestions}',
-                          style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+                          context.l10n.questionOf(
+                            practiceSession.currentIndex + 1,
+                            practiceSession.totalQuestions,
+                          ),
+                          style: TextStyle(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
                         )
                       : Text(
-                          'Step-by-step quiz with immediate feedback',
-                          style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+                          context.l10n.simulatedTestSubtitle,
+                          style: TextStyle(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
                         ),
                   onTap: () {
                     Navigator.of(sheetContext).pop();
@@ -407,12 +437,12 @@ class _HomeScreenState extends State<HomeScreen> {
                       size: 22,
                     ),
                   ),
-                  title: const Text(
-                    'Simulated Test',
-                    style: TextStyle(fontWeight: FontWeight.w600),
+                  title: Text(
+                    context.l10n.simulatedTest,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
                   subtitle: Text(
-                    'Timed mock exam with scored assessment report',
+                    context.l10n.simulatedTestSubtitle,
                     style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
                   ),
                   onTap: () {
@@ -434,12 +464,12 @@ class _HomeScreenState extends State<HomeScreen> {
                       size: 22,
                     ),
                   ),
-                  title: const Text(
-                    'Preview Flashcards',
-                    style: TextStyle(fontWeight: FontWeight.w600),
+                  title: Text(
+                    context.l10n.previewFlashcards,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
                   subtitle: Text(
-                    'Browse questions, formulations, and answers freely',
+                    context.l10n.previewFlashcardsSubtitle,
                     style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
                   ),
                   onTap: () {
@@ -451,7 +481,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ListTile(
                   key: AppKeys.sheetViewDetails,
                   leading: const Icon(Icons.info_outline_rounded),
-                  title: const Text('View Details & Chapters'),
+                  title: Text(context.l10n.viewDetailsChapters),
                   trailing: const Icon(Icons.chevron_right_rounded, size: 20),
                   onTap: () {
                     Navigator.of(sheetContext).pop();
@@ -460,10 +490,16 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
                 ListTile(
                   key: AppKeys.sheetDeleteBook,
-                  leading: Icon(Icons.delete_outline_rounded, color: theme.colorScheme.error),
+                  leading: Icon(
+                    Icons.delete_outline_rounded,
+                    color: theme.colorScheme.error,
+                  ),
                   title: Text(
-                    'Delete Question Bank',
-                    style: TextStyle(color: theme.colorScheme.error, fontWeight: FontWeight.w500),
+                    context.l10n.deleteQuestionBank,
+                    style: TextStyle(
+                      color: theme.colorScheme.error,
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
                   onTap: () {
                     Navigator.of(sheetContext).pop();
@@ -488,7 +524,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 controller: _searchController,
                 autofocus: true,
                 decoration: InputDecoration(
-                  hintText: 'Search books...',
+                  hintText: context.l10n.searchBooksHint,
                   border: InputBorder.none,
                   suffixIcon: IconButton(
                     key: AppKeys.homeClearSearchButton,
@@ -505,16 +541,16 @@ class _HomeScreenState extends State<HomeScreen> {
                   _loadData();
                 },
               )
-            : const Text(
-                'Library',
-                style: TextStyle(fontWeight: FontWeight.bold),
+            : Text(
+                context.l10n.navLibrary,
+                style: const TextStyle(fontWeight: FontWeight.bold),
               ),
         actions: [
           if (!_isSearchActive)
             IconButton(
               key: AppKeys.homeSearchButton,
               icon: const Icon(Icons.search_rounded),
-              tooltip: 'Search',
+              tooltip: context.l10n.searchTooltip,
               onPressed: () {
                 setState(() => _isSearchActive = true);
               },
@@ -523,7 +559,7 @@ class _HomeScreenState extends State<HomeScreen> {
             IconButton(
               key: AppKeys.homeCloseSearchButton,
               icon: const Icon(Icons.close_rounded),
-              tooltip: 'Close search',
+              tooltip: context.l10n.closeSearchTooltip,
               onPressed: () {
                 setState(() {
                   _isSearchActive = false;
@@ -536,17 +572,14 @@ class _HomeScreenState extends State<HomeScreen> {
           IconButton(
             key: AppKeys.homeImportButton,
             icon: const Icon(Icons.file_upload_rounded),
-            tooltip: 'Import Package',
+            tooltip: context.l10n.importPackageTooltip,
             onPressed: _importPackage,
           ),
         ],
       ),
       body: Stack(
         children: [
-          RefreshIndicator(
-            onRefresh: _loadData,
-            child: _buildBody(),
-          ),
+          RefreshIndicator(onRefresh: _loadData, child: _buildBody()),
           if (_isImporting) _buildImportOverlay(),
         ],
       ),
@@ -554,6 +587,9 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildBody() {
+    if (_loadError != null) {
+      return ErrorState(onRetry: _loadData);
+    }
     if (_isLoading && _books.isEmpty) {
       return const Center(child: CircularProgressIndicator());
     }
@@ -562,15 +598,14 @@ class _HomeScreenState extends State<HomeScreen> {
       if (_searchQuery.isNotEmpty) {
         return EmptyState(
           icon: Icons.search_off_rounded,
-          title: 'No results for "$_searchQuery"',
-          message: 'Try a different search keyword.',
+          title: context.l10n.noResults(_searchQuery),
+          message: context.l10n.tryDifferentSearch,
         );
       }
       return EmptyState(
         icon: Icons.auto_stories_rounded,
-        title: 'Ready to Practice',
-        message:
-            'Load 7 built-in sample question banks covering all question types to test immediately, or import your own study packages.',
+        title: context.l10n.readyToPractice,
+        message: context.l10n.readyToPracticeMessage,
         action: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -578,10 +613,15 @@ class _HomeScreenState extends State<HomeScreen> {
               key: AppKeys.homeSeedDemoButton,
               onPressed: _seedDemoPackages,
               icon: const Icon(Icons.download_rounded),
-              label: const Text('Load 7 Built-in Demo Banks'),
+              label: Text(context.l10n.loadDemoBanks),
               style: FilledButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 12,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
               ),
             ),
             const SizedBox(height: 10),
@@ -589,10 +629,15 @@ class _HomeScreenState extends State<HomeScreen> {
               key: AppKeys.homeImportFromFileButton,
               onPressed: _importPackage,
               icon: const Icon(Icons.file_upload_rounded),
-              label: const Text('Import from File (.ezp)'),
+              label: Text(context.l10n.importFromFile),
               style: OutlinedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 10,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
               ),
             ),
           ],
@@ -600,7 +645,8 @@ class _HomeScreenState extends State<HomeScreen> {
       );
     }
 
-    final hasHero = _recentActiveSession != null &&
+    final hasHero =
+        _recentActiveSession != null &&
         _recentActiveBook != null &&
         _searchQuery.isEmpty;
 
@@ -616,12 +662,12 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Row(
             children: [
               Text(
-                'Question Banks',
+                context.l10n.questionBanks,
                 style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 0.2,
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 0.2,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
               ),
               const SizedBox(width: 8),
               Container(
@@ -633,15 +679,18 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: Text(
                   '${_books.length}',
                   style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        fontWeight: FontWeight.bold,
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
+                    fontWeight: FontWeight.bold,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
                 ),
               ),
               const Spacer(),
               if (_totalDueCount > 0)
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
                   decoration: BoxDecoration(
                     color: AppColors.warningColor.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(12),
@@ -660,7 +709,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                       const SizedBox(width: 4),
                       Text(
-                        '$_totalDueCount due',
+                        context.l10n.dueCount(_totalDueCount),
                         style: const TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.bold,
@@ -686,13 +735,17 @@ class _HomeScreenState extends State<HomeScreen> {
               color: Theme.of(context).colorScheme.error,
               alignment: Alignment.centerRight,
               padding: const EdgeInsets.only(right: 24),
-              child: const Icon(Icons.delete_outline_rounded, color: Colors.white, size: 28),
+              child: const Icon(
+                Icons.delete_outline_rounded,
+                color: Colors.white,
+                size: 28,
+              ),
             ),
             confirmDismiss: (_) => ConfirmationDialog.show(
               context: context,
-              title: 'Delete Question Bank',
-              message: 'Are you sure you want to delete "${book.displayName}"?',
-              confirmText: 'Delete',
+              title: context.l10n.deleteQuestionBank,
+              message: context.l10n.deleteBookSimple(book.displayName),
+              confirmText: context.l10n.delete,
               isDestructive: true,
             ),
             onDismissed: (_) async {
@@ -744,7 +797,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                     const SizedBox(width: 6),
                     Text(
-                      'CONTINUE LEARNING',
+                      context.l10n.continueLearning,
                       style: theme.textTheme.labelSmall?.copyWith(
                         fontWeight: FontWeight.bold,
                         letterSpacing: 0.6,
@@ -753,7 +806,10 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                     const Spacer(),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 2,
+                      ),
                       decoration: BoxDecoration(
                         color: theme.colorScheme.surface.withValues(alpha: 0.6),
                         borderRadius: BorderRadius.circular(8),
@@ -784,7 +840,10 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      'Question ${session.currentIndex + 1} of ${session.totalQuestions}',
+                      context.l10n.questionOf(
+                        session.currentIndex + 1,
+                        session.totalQuestions,
+                      ),
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
@@ -800,7 +859,9 @@ class _HomeScreenState extends State<HomeScreen> {
                     value: progressRatio,
                     minHeight: 5,
                     backgroundColor: theme.colorScheme.surfaceContainerHighest,
-                    valueColor: AlwaysStoppedAnimation<Color>(theme.colorScheme.primary),
+                    valueColor: AlwaysStoppedAnimation<Color>(
+                      theme.colorScheme.primary,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -809,7 +870,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 Row(
                   children: [
                     Text(
-                      '$percent% complete',
+                      context.l10n.percentComplete(percent),
                       style: theme.textTheme.labelSmall?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
                         fontWeight: FontWeight.w500,
@@ -819,14 +880,17 @@ class _HomeScreenState extends State<HomeScreen> {
                     FilledButton.icon(
                       key: AppKeys.homeHeroResumeButton,
                       style: FilledButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 8,
+                        ),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(10),
                         ),
                       ),
                       onPressed: () => _resumeSession(book, session),
                       icon: const Icon(Icons.play_arrow_rounded, size: 18),
-                      label: Text('Resume ${session.mode}'),
+                      label: Text(context.l10n.resumeMode(session.mode)),
                     ),
                   ],
                 ),
@@ -838,7 +902,11 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildCleanBookCard(Book book, BookProgressSummary? progress, int dueCount) {
+  Widget _buildCleanBookCard(
+    Book book,
+    BookProgressSummary? progress,
+    int dueCount,
+  ) {
     final theme = Theme.of(context);
     final answered = progress?.answeredCount ?? 0;
     final total = book.totalQuestions;
@@ -873,7 +941,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
                 // Question volume & chapter stats
                 Text(
-                  '${book.totalQuestions} questions • ${book.totalNodes} chapters',
+                  context.l10n.questionsChapters(
+                    book.totalQuestions,
+                    book.totalNodes,
+                  ),
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
@@ -887,8 +958,11 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: LinearProgressIndicator(
                       value: progressRatio,
                       minHeight: 4,
-                      backgroundColor: theme.colorScheme.surfaceContainerHighest,
-                      valueColor: AlwaysStoppedAnimation<Color>(theme.colorScheme.primary),
+                      backgroundColor:
+                          theme.colorScheme.surfaceContainerHighest,
+                      valueColor: AlwaysStoppedAnimation<Color>(
+                        theme.colorScheme.primary,
+                      ),
                     ),
                   ),
                   const SizedBox(height: 4),
@@ -903,7 +977,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                       if (progress != null && progress.accuracy > 0) ...[
                         Text(
-                          ' • ${progress.accuracy}% correct',
+                          context.l10n.correctPercent(progress.accuracy),
                           style: theme.textTheme.labelSmall?.copyWith(
                             color: AppColors.successColor,
                             fontWeight: FontWeight.w600,
@@ -914,13 +988,18 @@ class _HomeScreenState extends State<HomeScreen> {
                       if (dueCount > 0) ...[
                         const Spacer(),
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 1,
+                          ),
                           decoration: BoxDecoration(
-                            color: AppColors.warningColor.withValues(alpha: 0.12),
+                            color: AppColors.warningColor.withValues(
+                              alpha: 0.12,
+                            ),
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: Text(
-                            '$dueCount due',
+                            context.l10n.dueCountShort(dueCount),
                             style: const TextStyle(
                               color: AppColors.warningColor,
                               fontSize: 10,
@@ -934,13 +1013,16 @@ class _HomeScreenState extends State<HomeScreen> {
                 ] else if (dueCount > 0) ...[
                   const SizedBox(height: 6),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2,
+                    ),
                     decoration: BoxDecoration(
                       color: AppColors.warningColor.withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(6),
                     ),
                     child: Text(
-                      '$dueCount due today',
+                      context.l10n.dueToday(dueCount),
                       style: const TextStyle(
                         color: AppColors.warningColor,
                         fontSize: 10,
@@ -958,7 +1040,7 @@ class _HomeScreenState extends State<HomeScreen> {
             key: AppKeys.bookQuickActions(book.id),
             icon: const Icon(Icons.more_vert_rounded, size: 20),
             color: theme.colorScheme.onSurfaceVariant,
-            tooltip: 'Quick Actions',
+            tooltip: context.l10n.quickActions,
             onPressed: () => _showBookActionsSheet(book),
           ),
         ],
@@ -980,9 +1062,12 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text(
-                'Importing Package',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17),
+              Text(
+                context.l10n.importingPackage,
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 17,
+                ),
               ),
               const SizedBox(height: 16),
               if (_importProgress != null)

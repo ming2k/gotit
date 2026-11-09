@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/constants/app_keys.dart';
@@ -6,6 +7,7 @@ import '../../../data/database/app_database.dart';
 import '../../../data/repositories/settings_repository.dart';
 import '../../../domain/services/ai_provider_catalog.dart';
 import '../../../domain/services/package_service.dart';
+import '../../../l10n/l10n.dart';
 import 'ai_tutor_settings_screen.dart';
 import 'appearance_settings_screen.dart';
 import 'components/settings_widgets.dart';
@@ -19,10 +21,7 @@ import 'practice_settings_screen.dart';
 class SettingsScreen extends StatefulWidget {
   final PackageService packageService;
 
-  const SettingsScreen({
-    super.key,
-    required this.packageService,
-  });
+  const SettingsScreen({super.key, required this.packageService});
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -30,11 +29,23 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   int _bankCount = 0;
+  String _version = '';
 
   @override
   void initState() {
     super.initState();
     _loadStats();
+    _loadVersion();
+  }
+
+  Future<void> _loadVersion() async {
+    try {
+      final info = await PackageInfo.fromPlatform();
+      if (mounted) setState(() => _version = info.version);
+    } catch (_) {
+      // Platform metadata is unavailable in widget tests and some desktop
+      // sandboxes; the footer falls back to the pubspec version string.
+    }
   }
 
   Future<void> _loadStats() async {
@@ -47,19 +58,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   void _open(BuildContext context, Widget page) {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => page),
-    ).then((_) => _loadStats());
+    Navigator.of(context)
+        .push(MaterialPageRoute<void>(builder: (_) => page))
+        .then((_) => _loadStats());
   }
 
-  String _themeModeLabel(String mode) {
+  String _themeModeLabel(BuildContext context, String mode) {
     switch (mode) {
       case 'light':
-        return 'Light';
+        return context.l10n.light;
       case 'dark':
-        return 'Dark';
+        return context.l10n.dark;
       default:
-        return 'System';
+        return context.l10n.system;
     }
   }
 
@@ -73,7 +84,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Settings'),
+        title: Text(context.l10n.settings),
         scrolledUnderElevation: 0.5,
       ),
       body: Center(
@@ -87,7 +98,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
               // ── Preferences ──────────────────────────────────────────
               SettingsSection(
-                title: 'Preferences',
+                title: context.l10n.preferences,
                 child: SettingsCard(
                   child: Column(
                     children: [
@@ -97,9 +108,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           icon: Icons.palette_rounded,
                           color: Color(0xFF5856D6),
                         ),
-                        title: 'Appearance',
-                        value: _themeModeLabel(settings.themeMode),
-                        onTap: () => _open(context, const AppearanceSettingsScreen()),
+                        title: context.l10n.appearance,
+                        value: _themeModeLabel(context, settings.themeMode),
+                        onTap: () =>
+                            _open(context, const AppearanceSettingsScreen()),
                       ),
                       const SettingsDivider(),
                       SettingsNavTile(
@@ -108,9 +120,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           icon: Icons.edit_note_rounded,
                           color: Color(0xFFFF9500),
                         ),
-                        title: 'Practice & Feedback',
-                        value: '${settings.testQuestionCount} Qs',
-                        onTap: () => _open(context, const PracticeSettingsScreen()),
+                        title: context.l10n.practiceFeedback,
+                        value: context.l10n.testQuestionCountQs(
+                          settings.testQuestionCount,
+                        ),
+                        onTap: () =>
+                            _open(context, const PracticeSettingsScreen()),
                       ),
                     ],
                   ),
@@ -119,7 +134,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
               // ── AI Tutor ─────────────────────────────────────────────
               SettingsSection(
-                title: 'AI Tutor',
+                title: context.l10n.aiTutor,
                 child: SettingsCard(
                   child: SettingsNavTile(
                     key: AppKeys.settingsTileAiTutor,
@@ -130,7 +145,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     title: aiProvider.name,
                     value: settings.aiModel,
                     trailing: SettingsStatusPill(
-                      label: isKeyConfigured ? 'Ready' : 'No Key',
+                      label: isKeyConfigured
+                          ? context.l10n.ready
+                          : context.l10n.noKey,
                       isPositive: isKeyConfigured,
                     ),
                     onTap: () => _open(context, const AiTutorSettingsScreen()),
@@ -140,7 +157,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
               // ── Data ─────────────────────────────────────────────────
               SettingsSection(
-                title: 'Data',
+                title: context.l10n.data,
                 child: SettingsCard(
                   child: SettingsNavTile(
                     key: AppKeys.settingsTileData,
@@ -148,8 +165,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       icon: Icons.folder_zip_rounded,
                       color: Color(0xFF0D9488),
                     ),
-                    title: 'Data & Storage',
-                    value: _bankCount > 0 ? '$_bankCount Banks' : 'Manage',
+                    title: context.l10n.dataStorage,
+                    value: _bankCount > 0
+                        ? context.l10n.bankCount(_bankCount)
+                        : context.l10n.manage,
                     onTap: () => _open(
                       context,
                       DataSettingsScreen(packageService: widget.packageService),
@@ -215,7 +234,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Preferences & AI',
+                  context.l10n.preferencesAi,
                   style: theme.textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.bold,
                     fontSize: 16,
@@ -223,7 +242,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  'Customize your practice workflow and intelligence settings',
+                  context.l10n.customizePractice,
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                     fontSize: 12,
@@ -246,7 +265,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
             width: 30,
             height: 30,
             decoration: BoxDecoration(
-              color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+              color: theme.colorScheme.surfaceContainerHighest.withValues(
+                alpha: 0.5,
+              ),
               borderRadius: BorderRadius.circular(8),
             ),
             child: Icon(
@@ -257,7 +278,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           const SizedBox(height: 8),
           Text(
-            'GotIt · Version 1.0.0',
+            context.l10n.versionLabel(_version.isEmpty ? '1.0.0' : _version),
             style: theme.textTheme.bodySmall?.copyWith(
               fontWeight: FontWeight.w600,
               color: theme.colorScheme.onSurfaceVariant,
@@ -266,7 +287,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           const SizedBox(height: 2),
           Text(
-            'Crafted for focused, deliberate, and delightful learning',
+            context.l10n.craftedFor,
             style: theme.textTheme.bodySmall?.copyWith(
               color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
               fontSize: 11,

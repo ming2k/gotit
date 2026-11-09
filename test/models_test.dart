@@ -45,7 +45,11 @@ void main() {
     });
 
     test('Question supports multi-value answers and flashcard front/back', () {
-      const cloze = Question(bookId: 1, answer: ['live', 'data'], questionType: QuestionType.cloze);
+      const cloze = Question(
+        bookId: 1,
+        answer: ['live', 'data'],
+        questionType: QuestionType.cloze,
+      );
       expect(cloze.answerLabel, 'live, data');
       expect(cloze.isCorrectResponse(['live', 'data']), true);
       expect(cloze.isCorrectResponse(['live', 'wrong']), false);

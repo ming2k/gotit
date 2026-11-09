@@ -1,17 +1,53 @@
 import 'dart:async';
 import 'dart:convert';
+
 import 'package:http/http.dart' as http;
+
 import '../../data/models/chat_message.dart';
 import '../../data/models/question.dart';
 import '../../data/repositories/settings_repository.dart';
 import 'ai_provider_catalog.dart';
 
+class AiException implements Exception {
+  final String message;
+
+  const AiException(this.message);
+
+  @override
+  String toString() => message;
+}
+
+class AiConfigurationException extends AiException {
+  const AiConfigurationException(super.message);
+}
+
+class AiRequestException extends AiException {
+  final int? statusCode;
+
+  const AiRequestException(super.message, {this.statusCode});
+}
+
+class AiTimeoutException extends AiException {
+  const AiTimeoutException(super.message);
+}
+
+/// Streaming AI client with explicit ownership, timeouts, and cancellation.
+///
+/// A production instance creates one [http.Client] per request and closes it in
+/// a `finally` block. An injected client is reused (for tests) and is closed by
+/// [dispose].
 class AiService {
   final SettingsRepository _settings;
-  final http.Client _client;
+  final http.Client? _injectedClient;
+  final Duration connectTimeout;
+  final Duration idleTimeout;
 
-  AiService(this._settings, [http.Client? client])
-      : _client = client ?? http.Client();
+  AiService(
+    this._settings, {
+    http.Client? client,
+    this.connectTimeout = const Duration(seconds: 20),
+    this.idleTimeout = const Duration(seconds: 120),
+  }) : _injectedClient = client;
 
   bool get isConfigured => _settings.aiApiKey.trim().isNotEmpty;
 
@@ -20,7 +56,8 @@ class AiService {
     if (_settings.aiContextIncludeStem && question.content.isNotEmpty) {
       buffer.writeln('Question:');
       buffer.writeln(question.content);
-      if (question.parentContent != null && question.parentContent!.isNotEmpty) {
+      if (question.parentContent != null &&
+          question.parentContent!.isNotEmpty) {
         buffer.writeln('\nContext/Passage:');
         buffer.writeln(question.parentContent);
       }
@@ -28,8 +65,8 @@ class AiService {
 
     if (_settings.aiContextIncludeOptions && question.choices.isNotEmpty) {
       buffer.writeln('\nChoices:');
-      for (final c in question.choices) {
-        buffer.writeln('${c.key}: ${c.content}');
+      for (final choice in question.choices) {
+        buffer.writeln('${choice.key}: ${choice.content}');
       }
     }
 
@@ -58,16 +95,23 @@ class AiService {
     final context = buildQuestionContext(question);
 
     if (apiKey.isEmpty) {
-      throw Exception('API Key is not configured. Please configure it in Settings.');
+      throw const AiConfigurationException(
+        'API Key is not configured. Please configure it in Settings.',
+      );
     }
 
     String baseUrl = _settings.aiBaseUrl.trim();
     if (baseUrl.isEmpty) {
       baseUrl = providerDef.defaultBaseUrl;
     }
-    if (baseUrl.endsWith('/')) baseUrl = baseUrl.substring(0, baseUrl.length - 1);
+    if (baseUrl.endsWith('/')) {
+      baseUrl = baseUrl.substring(0, baseUrl.length - 1);
+    }
 
-    final endpoint = protocol.buildStreamEndpoint(baseUrl: baseUrl, model: model);
+    final endpoint = protocol.buildStreamEndpoint(
+      baseUrl: baseUrl,
+      model: model,
+    );
     final headers = protocol.buildHeaders(apiKey);
     final body = protocol.buildStreamRequestBody(
       model: model,
@@ -82,33 +126,54 @@ class AiService {
       ..headers.addAll(headers)
       ..body = body;
 
-    final streamedResponse = await _client.send(request);
-
-    if (streamedResponse.statusCode != 200) {
-      final errorText = await streamedResponse.stream.bytesToString();
-      String errorMsg = errorText;
+    final client = _injectedClient ?? http.Client();
+    try {
+      final http.StreamedResponse response;
       try {
-        final decoded = jsonDecode(errorText);
-        if (decoded is Map && decoded['error'] != null) {
-          final err = decoded['error'];
-          errorMsg = err is Map ? (err['message'] ?? errorText) : err.toString();
+        response = await client.send(request).timeout(connectTimeout);
+      } on TimeoutException {
+        throw const AiTimeoutException(
+          'The AI provider did not respond in time. Check your network and try again.',
+        );
+      } on http.ClientException catch (error) {
+        throw AiRequestException(_redact(error.message, apiKey));
+      }
+
+      if (response.statusCode != 200) {
+        final errorText = await response.stream.bytesToString().timeout(
+          const Duration(seconds: 15),
+        );
+        throw AiRequestException(
+          _providerError(response.statusCode, errorText, apiKey),
+          statusCode: response.statusCode,
+        );
+      }
+
+      final lineStream = response.stream
+          .transform(utf8.decoder)
+          .transform(const LineSplitter());
+
+      try {
+        await for (final line in lineStream.timeout(idleTimeout)) {
+          final trimmed = line.trim();
+          if (!trimmed.startsWith('data:')) continue;
+          final dataContent = trimmed.substring(5).trim();
+          if (dataContent == '[DONE]') break;
+
+          for (final text in protocol.parseSseDataChunk(dataContent)) {
+            yield text;
+          }
         }
-      } catch (_) {}
-      throw Exception('AI request failed (${streamedResponse.statusCode}): $errorMsg');
-    }
-
-    final lineStream = streamedResponse.stream
-        .transform(utf8.decoder)
-        .transform(const LineSplitter());
-
-    await for (final line in lineStream) {
-      final trimmed = line.trim();
-      if (!trimmed.startsWith('data:')) continue;
-      final dataContent = trimmed.substring(5).trim();
-      if (dataContent == '[DONE]') break;
-
-      for (final text in protocol.parseSseDataChunk(dataContent)) {
-        yield text;
+      } on TimeoutException {
+        throw const AiTimeoutException(
+          'The AI response stalled. The partial answer was kept so you can retry.',
+        );
+      } on http.ClientException catch (error) {
+        throw AiRequestException(_redact(error.message, apiKey));
+      }
+    } finally {
+      if (_injectedClient == null) {
+        client.close();
       }
     }
   }
@@ -130,11 +195,16 @@ class AiService {
       effectiveBaseUrl = providerDef.defaultBaseUrl;
     }
     if (effectiveBaseUrl.endsWith('/')) {
-      effectiveBaseUrl = effectiveBaseUrl.substring(0, effectiveBaseUrl.length - 1);
+      effectiveBaseUrl = effectiveBaseUrl.substring(
+        0,
+        effectiveBaseUrl.length - 1,
+      );
     }
 
     if (effectiveApiKey.isEmpty) {
-      throw Exception('API Key is empty. Please enter an API key.');
+      throw const AiConfigurationException(
+        'API Key is empty. Please enter an API key.',
+      );
     }
 
     final endpoint = effectiveProtocol.buildTestEndpoint(
@@ -144,31 +214,58 @@ class AiService {
     final headers = effectiveProtocol.buildHeaders(effectiveApiKey);
     final body = effectiveProtocol.buildTestRequestBody(effectiveModel);
 
+    final client = _injectedClient ?? http.Client();
     final stopwatch = Stopwatch()..start();
-    final response = await _client
-        .post(
-          Uri.parse(endpoint),
-          headers: headers,
-          body: body,
-        )
-        .timeout(const Duration(seconds: 15));
-    stopwatch.stop();
+    try {
+      final response = await client
+          .post(Uri.parse(endpoint), headers: headers, body: body)
+          .timeout(const Duration(seconds: 15));
+      stopwatch.stop();
 
-    if (response.statusCode != 200) {
-      String errorMsg = 'HTTP ${response.statusCode}';
-      try {
-        final decoded = jsonDecode(response.body);
-        if (decoded is Map && decoded['error'] != null) {
-          final err = decoded['error'];
-          errorMsg = err is Map ? (err['message'] ?? errorMsg) : err.toString();
-        }
-      } catch (_) {}
-      throw Exception(errorMsg);
+      if (response.statusCode != 200) {
+        throw AiRequestException(
+          _providerError(response.statusCode, response.body, effectiveApiKey),
+          statusCode: response.statusCode,
+        );
+      }
+      return '${stopwatch.elapsedMilliseconds}ms';
+    } on TimeoutException {
+      throw const AiTimeoutException(
+        'The connection test timed out. Check your network and endpoint.',
+      );
+    } on http.ClientException catch (error) {
+      throw AiRequestException(_redact(error.message, effectiveApiKey));
+    } finally {
+      if (_injectedClient == null) {
+        client.close();
+      }
     }
-    return '${stopwatch.elapsedMilliseconds}ms';
+  }
+
+  String _providerError(int statusCode, String body, String apiKey) {
+    var message = body;
+    try {
+      final decoded = jsonDecode(body);
+      if (decoded is Map && decoded['error'] != null) {
+        final error = decoded['error'];
+        message = error is Map
+            ? (error['message'] ?? body).toString()
+            : error.toString();
+      }
+    } catch (_) {}
+
+    if (message.length > 500) {
+      message = '${message.substring(0, 500)}…';
+    }
+    return _redact('AI request failed ($statusCode): $message', apiKey);
+  }
+
+  String _redact(String input, String apiKey) {
+    if (apiKey.isEmpty) return input;
+    return input.replaceAll(apiKey, '[redacted]');
   }
 
   void dispose() {
-    _client.close();
+    _injectedClient?.close();
   }
 }

@@ -36,13 +36,22 @@ GotIt separates **Provider** (service authority and credentials), **Protocol** (
    - For Google AI Studio: Choose from `gemini-2.5-flash`, `gemini-2.5-pro`, `gemini-3.8-flash`, `gemini-3.7-flash`, `gemini-2.0-flash`, `gemini-1.5-flash`, `gemini-1.5-pro`.
    - Or choose `Custom Model...` to enter any arbitrary model identifier (e.g. `deepseek-v3`, `claude-3-7-sonnet`). Model IDs with or without the `models/` prefix are automatically normalized.
 6. If the provider uses a custom host, verify or enter the **Custom Base URL** (e.g. `https://relay.example.com`). Do not append protocol paths; the service appends standard paths automatically.
-7. Enter your **API Key**. The key is sealed into platform hardware secure storage (`Android KeyStore` / `iOS Keychain`). For Google AI Studio, paste your `AIzaSy...` key generated from [Google AI Studio](https://aistudio.google.com/).
+7. Enter your **API Key**. The key is stored only in platform hardware secure storage (`Android KeyStore` / `iOS Keychain`) and is never written to preferences, logs, backups, or crash reports. Pre-production builds that stored keys in preferences must re-enter them once; legacy plaintext keys are deleted at startup. For Google AI Studio, paste your `AIzaSy...` key generated from [Google AI Studio](https://aistudio.google.com/).
 8. Tap **Test AI Gateway Connection** to verify latency and authentication.
 9. (Optional) Customize the **System Persona** or toggle prompt context inclusions (question stem, choices, answer, explanation).
 
 ---
 
-### 2.1 Google AI Studio Setup Details
+### 2.1 Credential Lifecycle
+
+- Each provider has an independent secure-store namespace (`ai.api_key.<providerId>`); switching providers never exposes another provider's key.
+- Android backups and device-to-device transfer are disabled for the application, and the iOS Keychain item is `first_unlock_this_device`, so credentials do not migrate through iCloud.
+- If secure storage is unavailable, saving or loading a key fails with an explicit error. The app never falls back to plaintext.
+- Clearing a key deletes it from the secure store immediately.
+
+See [ADR-0007](../adr/0007-secret-storage-and-credential-lifecycle.md) for the full decision.
+
+### 2.2 Google AI Studio Setup Details
 
 1. Visit [Google AI Studio](https://aistudio.google.com/) and sign in with your Google account.
 2. Click **Get API key** and generate a key for your project.

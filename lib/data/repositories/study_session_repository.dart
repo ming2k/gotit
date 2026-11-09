@@ -96,6 +96,8 @@ class StudySessionRepository {
     int totalQuestions, {
     bool? isCompleted,
     bool? isActive,
+    String? answersJson,
+    int? elapsedSeconds,
   }) async {
     if (sessionId <= 0) return;
     final db = await _db.database;
@@ -106,6 +108,8 @@ class StudySessionRepository {
     };
     if (isCompleted != null) values['isCompleted'] = isCompleted ? 1 : 0;
     if (isActive != null) values['isActive'] = isActive ? 1 : 0;
+    if (answersJson != null) values['answersJson'] = answersJson;
+    if (elapsedSeconds != null) values['elapsedSeconds'] = elapsedSeconds;
 
     await db.update(
       'study_sessions',
@@ -128,10 +132,6 @@ class StudySessionRepository {
 
   Future<void> clearBookSessions(int bookId) async {
     final db = await _db.database;
-    await db.delete(
-      'study_sessions',
-      where: 'bookId = ?',
-      whereArgs: [bookId],
-    );
+    await db.delete('study_sessions', where: 'bookId = ?', whereArgs: [bookId]);
   }
 }

@@ -1,4 +1,5 @@
 import 'package:sqflite/sqflite.dart';
+
 import '../database/app_database.dart';
 import '../models/user_answer.dart';
 
@@ -48,7 +49,11 @@ class UserAnswerRepository {
     return UserAnswer.fromMap(rows.first);
   }
 
-  Future<void> saveUserAnswer(int bookId, int questionId, UserAnswer answer) async {
+  Future<void> saveUserAnswer(
+    int bookId,
+    int questionId,
+    UserAnswer answer,
+  ) async {
     final db = await _db.database;
     final existing = await getUserAnswer(questionId);
 
@@ -103,11 +108,7 @@ class UserAnswerRepository {
 
   Future<void> clearBookProgress(int bookId) async {
     final db = await _db.database;
-    await db.delete(
-      'user_answers',
-      where: 'bookId = ?',
-      whereArgs: [bookId],
-    );
+    await db.delete('user_answers', where: 'bookId = ?', whereArgs: [bookId]);
   }
 
   Future<Map<int, BookProgressSummary>> getProgressSummaries(
@@ -116,17 +117,14 @@ class UserAnswerRepository {
     if (bookIds.isEmpty) return {};
     final db = await _db.database;
     final placeholders = List.filled(bookIds.length, '?').join(',');
-    final rows = await db.rawQuery(
-      '''
+    final rows = await db.rawQuery('''
       SELECT bookId,
              COUNT(*) as answeredCount,
              SUM(CASE WHEN isCorrect = 1 THEN 1 ELSE 0 END) as correctCount
       FROM user_answers
       WHERE bookId IN ($placeholders)
       GROUP BY bookId
-      ''',
-      bookIds,
-    );
+      ''', bookIds);
 
     final Map<int, BookProgressSummary> result = {};
     for (final row in rows) {

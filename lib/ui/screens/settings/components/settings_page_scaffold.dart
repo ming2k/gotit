@@ -18,10 +18,7 @@ class SettingsPageScaffold extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: Text(title),
-        scrolledUnderElevation: 0.5,
-      ),
+      appBar: AppBar(title: Text(title), scrolledUnderElevation: 0.5),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 680),

@@ -17,5 +17,4 @@ class AppColors {
 
   /// Semantic error color
   static const Color errorColor = Color(0xFFFF3B30);
-
 }

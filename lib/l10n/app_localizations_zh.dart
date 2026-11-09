@@ -1,0 +1,966 @@
+// ignore: unused_import
+import 'package:intl/intl.dart' as intl;
+
+import 'app_localizations.dart';
+
+// ignore_for_file: type=lint
+
+/// The translations for Chinese (`zh`).
+class AppLocalizationsZh extends AppLocalizations {
+  AppLocalizationsZh([String locale = 'zh']) : super(locale);
+
+  @override
+  String get confirm => '确认';
+
+  @override
+  String get cancel => '取消';
+
+  @override
+  String get create => '创建';
+
+  @override
+  String get delete => '删除';
+
+  @override
+  String get clear => '清除';
+
+  @override
+  String get resume => '继续';
+
+  @override
+  String get practice => '练习';
+
+  @override
+  String get test => '测试';
+
+  @override
+  String get preview => '预览';
+
+  @override
+  String get add => '添加';
+
+  @override
+  String get reset => '重置';
+
+  @override
+  String get submit => '提交';
+
+  @override
+  String get previous => '上一题';
+
+  @override
+  String get next => '下一题';
+
+  @override
+  String get reload => '重新加载';
+
+  @override
+  String get retry => '重试';
+
+  @override
+  String get backToBook => '返回题库';
+
+  @override
+  String get ready => '已配置';
+
+  @override
+  String get noKey => '未配置';
+
+  @override
+  String get manage => '管理';
+
+  @override
+  String get system => '跟随系统';
+
+  @override
+  String get light => '浅色';
+
+  @override
+  String get dark => '深色';
+
+  @override
+  String get english => 'English';
+
+  @override
+  String get chinese => '中文';
+
+  @override
+  String get explanation => '解析';
+
+  @override
+  String get explanationColon => '解析：';
+
+  @override
+  String get correct => '正确';
+
+  @override
+  String get wrong => '错误';
+
+  @override
+  String get unanswered => '未作答';
+
+  @override
+  String get total => '总计';
+
+  @override
+  String get completed => '已完成';
+
+  @override
+  String get active => '进行中';
+
+  @override
+  String get history => '历史记录';
+
+  @override
+  String get allQuestions => '全部题目';
+
+  @override
+  String get selectChapter => '选择章节';
+
+  @override
+  String get collections => '题集';
+
+  @override
+  String get sectionDisplayError => '此部分暂时无法显示。';
+
+  @override
+  String get navLibrary => '题库';
+
+  @override
+  String get navRecords => '记录';
+
+  @override
+  String get navCollections => '题集';
+
+  @override
+  String get navSettings => '设置';
+
+  @override
+  String get searchBooksHint => '搜索题库…';
+
+  @override
+  String get searchTooltip => '搜索';
+
+  @override
+  String get closeSearchTooltip => '关闭搜索';
+
+  @override
+  String get importPackageTooltip => '导入题库包';
+
+  @override
+  String get questionBanks => '题库';
+
+  @override
+  String dueCount(int count) {
+    return '$count 待复习';
+  }
+
+  @override
+  String get continueLearning => '继续学习';
+
+  @override
+  String questionOf(int current, int total) {
+    return '第 $current / $total 题';
+  }
+
+  @override
+  String percentComplete(int percent) {
+    return '已完成 $percent%';
+  }
+
+  @override
+  String resumeMode(Object mode) {
+    return '继续$mode';
+  }
+
+  @override
+  String answeredProgress(int total, int answered, int percent) {
+    return '$total 道题 • 已答 $answered 道（$percent%）';
+  }
+
+  @override
+  String questionsChapters(int questions, int chapters) {
+    return '$questions 道题 • $chapters 个章节';
+  }
+
+  @override
+  String correctPercent(int percent) {
+    return ' • 正确率 $percent%';
+  }
+
+  @override
+  String dueCountShort(int count) {
+    return '$count 待复习';
+  }
+
+  @override
+  String dueToday(int count) {
+    return '今日 $count 待复习';
+  }
+
+  @override
+  String get quickActions => '快捷操作';
+
+  @override
+  String get importingPackage => '正在导入题库包';
+
+  @override
+  String get deleteQuestionBank => '删除题库';
+
+  @override
+  String deleteBookAllProgress(String name) {
+    return '确定删除“$name”吗？所有学习进度都将丢失。';
+  }
+
+  @override
+  String deleteBookSimple(String name) {
+    return '确定删除“$name”吗？';
+  }
+
+  @override
+  String get loadDemoBanks => '加载 7 个内置示例题库';
+
+  @override
+  String get importFromFile => '从文件导入（.ezp）';
+
+  @override
+  String get readyToPractice => '开始学习';
+
+  @override
+  String get readyToPracticeMessage =>
+      '加载覆盖全部题型的 7 个内置示例题库即可立即体验，也可以导入自己的学习题库包。';
+
+  @override
+  String noResults(String query) {
+    return '未找到“$query”';
+  }
+
+  @override
+  String get tryDifferentSearch => '请尝试其他搜索关键词。';
+
+  @override
+  String importedSuccess(String name) {
+    return '已成功导入“$name”';
+  }
+
+  @override
+  String alreadyInLibrary(String name) {
+    return '“$name”已在题库中';
+  }
+
+  @override
+  String importFailed(String error) {
+    return '导入失败：$error';
+  }
+
+  @override
+  String demoLoaded(int count) {
+    return '已成功加载 $count 个示例题库！';
+  }
+
+  @override
+  String get selectingFile => '正在选择文件…';
+
+  @override
+  String get loadingDemoBanks => '正在加载示例题库…';
+
+  @override
+  String get viewDetailsChapters => '查看详情与章节';
+
+  @override
+  String get resumePractice => '继续练习';
+
+  @override
+  String get startPractice => '开始练习';
+
+  @override
+  String get simulatedTest => '模拟测试';
+
+  @override
+  String get simulatedTestSubtitle => '限时模拟考试，并生成评分报告';
+
+  @override
+  String get previewFlashcards => '预览闪卡';
+
+  @override
+  String get previewFlashcardsSubtitle => '自由浏览题目、公式与答案';
+
+  @override
+  String questionsChaptersInline(int questions, int chapters) {
+    return '共 $questions 道题 • $chapters 个章节';
+  }
+
+  @override
+  String get learningOverview => '学习概览';
+
+  @override
+  String get answered => '已答';
+
+  @override
+  String get accuracy => '正确率';
+
+  @override
+  String get marked => '已标记';
+
+  @override
+  String get collectionsLabel => '题集';
+
+  @override
+  String get noCustomCollections => '暂无自定义题集。';
+
+  @override
+  String get chaptersSections => '章节与分区';
+
+  @override
+  String get noChapters => '暂无章节。';
+
+  @override
+  String questionCount(int count) {
+    return '$count 道题';
+  }
+
+  @override
+  String get practiceAllChapter => '练习本章全部题目';
+
+  @override
+  String get clearStudyRecords => '清除学习记录';
+
+  @override
+  String get clearRecordsMessage => '确定清除该题库的全部答题记录和学习会话吗？此操作无法撤销。';
+
+  @override
+  String get clearRecords => '清除记录';
+
+  @override
+  String get deleteBook => '删除题库';
+
+  @override
+  String deleteBookAllData(String name) {
+    return '确定删除“$name”吗？所有数据将被永久删除。';
+  }
+
+  @override
+  String continueSession(String mode) {
+    return '继续$mode会话';
+  }
+
+  @override
+  String progressInline(int current, int total) {
+    return '进度：$current/$total';
+  }
+
+  @override
+  String get newCollection => '新建题集';
+
+  @override
+  String get collectionName => '题集名称';
+
+  @override
+  String get noCollectionsYet => '暂无题集';
+
+  @override
+  String get noCollectionsMessage => '可在题库详情或练习过程中创建题集。';
+
+  @override
+  String itemCount(int count) {
+    return '$count 项';
+  }
+
+  @override
+  String get collectionIsEmpty => '题集为空';
+
+  @override
+  String get collectionEmptyMessage => '请在练习时将题目加入此题集。';
+
+  @override
+  String get practiceCollection => '练习此题集';
+
+  @override
+  String get deleteCollection => '删除题集';
+
+  @override
+  String deleteCollectionMessage(String name) {
+    return '确定删除“$name”吗？';
+  }
+
+  @override
+  String answerLabel(String answer) {
+    return '答案：$answer';
+  }
+
+  @override
+  String get quiz => '练习';
+
+  @override
+  String get noQuestionsSection => '此分区暂无题目';
+
+  @override
+  String get noQuestionsMessage => '请尝试选择其他章节或模式。';
+
+  @override
+  String get bookmark => '收藏';
+
+  @override
+  String get chapters => '章节';
+
+  @override
+  String get overview => '总览';
+
+  @override
+  String get resetThisQuestion => '重置本题';
+
+  @override
+  String get resetAllQuestions => '重置全部题目';
+
+  @override
+  String get resetAllQuestionsTitle => '重置全部题目';
+
+  @override
+  String get resetAllQuestionsMessage => '确定清除本次会话中所有题目的作答吗？';
+
+  @override
+  String get showExplanationAnalysis => '显示解析与分析';
+
+  @override
+  String get aiTutor => 'AI 辅导';
+
+  @override
+  String get newCollectionName => '新题集名称…';
+
+  @override
+  String get noCollectionsCreate => '暂无题集。点击 + 创建一个。';
+
+  @override
+  String questionOverview(int total) {
+    return '题目总览（$total）';
+  }
+
+  @override
+  String correctCount(int count) {
+    return '正确（$count）';
+  }
+
+  @override
+  String wrongCount(int count) {
+    return '错误（$count）';
+  }
+
+  @override
+  String markedCount(int count) {
+    return '已标记（$count）';
+  }
+
+  @override
+  String pendingCount(int count) {
+    return '待作答（$count）';
+  }
+
+  @override
+  String get answerBack => '答案 / 背面';
+
+  @override
+  String get questionFront => '题目 / 正面';
+
+  @override
+  String get tapToFlip => '点击翻面查看答案';
+
+  @override
+  String get tapToFlipBack => '点击翻回正面';
+
+  @override
+  String get typeAnswerHint => '在此输入答案…';
+
+  @override
+  String answerForBlankHint(int index) {
+    return '第 $index 空答案…';
+  }
+
+  @override
+  String blank(int index) {
+    return '第 $index 空';
+  }
+
+  @override
+  String get yourAnswer => '你的答案';
+
+  @override
+  String get noAnswer => '（未作答）';
+
+  @override
+  String correctAnswer(String expected) {
+    return '正确答案：$expected';
+  }
+
+  @override
+  String get askAboutQuestion => '针对本题提问…';
+
+  @override
+  String get newSession => '新建会话';
+
+  @override
+  String get deleteCurrentSession => '删除当前会话';
+
+  @override
+  String session(int index) {
+    return '会话 $index';
+  }
+
+  @override
+  String get questionExplanation => '题目解析';
+
+  @override
+  String chat(int index) {
+    return '对话 $index';
+  }
+
+  @override
+  String failedToStartAiStream(String error) {
+    return 'AI 流式请求启动失败：$error';
+  }
+
+  @override
+  String aiError(String error) {
+    return '错误：$error';
+  }
+
+  @override
+  String stoppedSuffix(String text) {
+    return '$text（已停止）';
+  }
+
+  @override
+  String get submitAnswers => '提交答案';
+
+  @override
+  String get testResults => '测试结果';
+
+  @override
+  String get notEnoughQuestions => '题目不足，无法生成测试';
+
+  @override
+  String get submitTest => '提交测试';
+
+  @override
+  String submitTestMessage(int answered, int total) {
+    return '确定提交测试吗？你已作答 $answered / $total 题。';
+  }
+
+  @override
+  String get answerSaveFailed => '答案保存失败，请重试。';
+
+  @override
+  String get resultsSaveFailed => '测试结果保存失败，请重试。';
+
+  @override
+  String questionAnsweredCount(int count) {
+    return '已答 $count 题';
+  }
+
+  @override
+  String get excellentWork => '表现优秀！';
+
+  @override
+  String get passed => '已通过！';
+
+  @override
+  String get needsMorePractice => '需要更多练习';
+
+  @override
+  String timeSpent(String time) {
+    return '用时：$time';
+  }
+
+  @override
+  String get questionReview => '题目回顾';
+
+  @override
+  String notAnsweredAnswer(String answer) {
+    return '未作答 • 答案：$answer';
+  }
+
+  @override
+  String yourAnswerCorrect(String your, String correct) {
+    return '你的答案：$your • 正确答案：$correct';
+  }
+
+  @override
+  String get testTitle => '测试';
+
+  @override
+  String get studyRecords => '学习记录';
+
+  @override
+  String get noStudyHistory => '暂无学习记录';
+
+  @override
+  String get noStudyHistoryMessage => '开始练习后即可记录学习进度。';
+
+  @override
+  String questionBankHash(int id) {
+    return '题库 #$id';
+  }
+
+  @override
+  String sessionProgress(String mode, int current, int total, String relative) {
+    return '$mode • 进度：$current/$total • $relative';
+  }
+
+  @override
+  String get settings => '设置';
+
+  @override
+  String get preferences => '偏好设置';
+
+  @override
+  String get preferencesAi => '偏好与 AI';
+
+  @override
+  String get customizePractice => '自定义练习流程与智能设置';
+
+  @override
+  String get appearance => '外观';
+
+  @override
+  String get practiceFeedback => '练习与反馈';
+
+  @override
+  String get dataStorage => '数据与存储';
+
+  @override
+  String get data => '数据';
+
+  @override
+  String versionLabel(String version) {
+    return 'GotIt · 版本 $version';
+  }
+
+  @override
+  String get craftedFor => '为专注、刻意与愉悦的学习而打造';
+
+  @override
+  String bankCount(int count) {
+    return '$count 个题库';
+  }
+
+  @override
+  String testQuestionCountQs(int count) {
+    return '$count 题';
+  }
+
+  @override
+  String get theme => '主题';
+
+  @override
+  String get themeDescription => '可选择浅色、深色，或自动跟随系统外观。';
+
+  @override
+  String get language => '语言';
+
+  @override
+  String get languageDescription => '选择导航、控件与提示的显示语言。';
+
+  @override
+  String get studyQuizExperience => '学习与答题体验';
+
+  @override
+  String get studyQuizDescription => '答对后自动前进；连续答对时音调逐步升高；提交后显示作者解析。';
+
+  @override
+  String get autoAdvance => '自动前进';
+
+  @override
+  String get showExplanations => '显示解析';
+
+  @override
+  String get progressBar => '进度条';
+
+  @override
+  String get soundEffects => '音效';
+
+  @override
+  String get ascendingPitch => '连对升调';
+
+  @override
+  String get hapticFeedback => '触感反馈';
+
+  @override
+  String get confettiCelebration => '彩带庆祝';
+
+  @override
+  String get examTestMode => '考试与测试模式';
+
+  @override
+  String get examDescription => '开始模拟考试时从当前题库抽取的默认题目数量。';
+
+  @override
+  String get testQuestionCount => '测试题目数量';
+
+  @override
+  String items(int count) {
+    return '$count 道';
+  }
+
+  @override
+  String get aiTutorDescription =>
+      'API 密钥仅保存在平台硬件安全存储中（Android KeyStore / iOS Keychain）。支持 OpenAI Responses API、Google Gemini SSE 与标准 Chat Completions 协议。';
+
+  @override
+  String get gatewayModel => '网关与模型';
+
+  @override
+  String get providerGateway => '服务商网关';
+
+  @override
+  String get wireProtocol => '通信协议';
+
+  @override
+  String get modelSelection => '模型选择';
+
+  @override
+  String get customModel => '自定义模型…';
+
+  @override
+  String get customModelHint => '输入模型 ID（例如 deepseek-v3、gpt-4.5-preview）';
+
+  @override
+  String get customBaseUrl => '自定义 Base URL';
+
+  @override
+  String get apiKey => 'API 密钥';
+
+  @override
+  String get apiKeyHint => '输入服务商 API 密钥';
+
+  @override
+  String get systemPersona => '系统人设';
+
+  @override
+  String get systemPersonaDescription => '定义 AI 辅导的教学语气、讲解风格与推理深度。';
+
+  @override
+  String get systemPersonaHint => '指导辅导语气与讲解深度的指令…';
+
+  @override
+  String get tutorPromptContext => '辅导提示上下文';
+
+  @override
+  String get tutorPromptContextDescription => '指定向 AI 辅导提问时注入提示上下文的问题内容。';
+
+  @override
+  String get questionStem => '题干';
+
+  @override
+  String get answerChoices => '选项';
+
+  @override
+  String get correctAnswerLabel => '正确答案';
+
+  @override
+  String get officialExplanation => '官方解析';
+
+  @override
+  String get testAiGateway => '测试 AI 网关连接';
+
+  @override
+  String get testingConnection => '正在测试连接…';
+
+  @override
+  String connectedIn(String latency) {
+    return '连接成功，耗时 $latency';
+  }
+
+  @override
+  String get systemPromptRestored => '系统提示词已恢复默认。';
+
+  @override
+  String get reasoningThinkingMode => '推理 / 思考模式';
+
+  @override
+  String get effort => '强度：';
+
+  @override
+  String get sampleDataQa => '示例数据与质量验证';
+
+  @override
+  String get sampleDataDescription => '导入 7 个经过验证的题库，覆盖单选、判断、填空、完形、闪卡与阅读理解。';
+
+  @override
+  String get builtInDemoBanks => '内置示例题库';
+
+  @override
+  String get backupRestore => '备份与恢复';
+
+  @override
+  String get backupDescription =>
+      '导出完整的 .gotitbackup 归档，包含题库、进度、SRS 计划、题集、AI 历史与题库图片。应用不会上传归档，只会交给系统分享面板。';
+
+  @override
+  String get exportBackup => '导出题库备份';
+
+  @override
+  String get restoreBackup => '从备份恢复';
+
+  @override
+  String get storageMetrics => '存储统计';
+
+  @override
+  String get storageMetricsDescription => '本地 SQLite 数据库（quiz.db）中的实体数量。';
+
+  @override
+  String get dataManagement => '数据管理';
+
+  @override
+  String get dataManagementDescription => '永久清除所有已导入题库、学习会话与答题记录。此操作无法撤销。';
+
+  @override
+  String get clearAllDatabaseData => '清除全部数据库数据';
+
+  @override
+  String get resetAllData => '重置全部数据';
+
+  @override
+  String get resetAllDataMessage => '这将永久清除所有题库、学习会话、答题记录与题集。此操作无法撤销。';
+
+  @override
+  String get allDataReset => '全部数据库记录已重置。';
+
+  @override
+  String backupCreated(int banks, int questions) {
+    return '备份已创建：$banks 个题库，$questions 道题。';
+  }
+
+  @override
+  String backupFailed(String error) {
+    return '备份失败：$error';
+  }
+
+  @override
+  String get selectBackup => '选择 GotIt 备份';
+
+  @override
+  String get restoreLibraryBackup => '恢复题库备份';
+
+  @override
+  String get restoreMessage =>
+      '这将用备份内容替换全部题库、答题记录、SRS 计划、题集与 AI 对话。恢复完成前，当前数据仅作为回滚文件保留；完成后无法撤销。';
+
+  @override
+  String get restoreBackupConfirm => '恢复备份';
+
+  @override
+  String get validatingBackup => '正在校验备份…';
+
+  @override
+  String get restoreComplete => '恢复完成';
+
+  @override
+  String restoredSummary(int banks, int questions) {
+    return '已恢复 $banks 个题库与 $questions 道题。应用将重新加载恢复后的题库。';
+  }
+
+  @override
+  String restoreFailed(String error) {
+    return '恢复失败：$error';
+  }
+
+  @override
+  String get preparingBackup => '正在准备备份…';
+
+  @override
+  String get preparingDemo => '正在准备内置示例题库…';
+
+  @override
+  String get banks => '题库';
+
+  @override
+  String get questions => '题目';
+
+  @override
+  String get sessions => '会话';
+
+  @override
+  String get records => '记录';
+
+  @override
+  String get startupTitle => 'GotIt 无法安全启动';
+
+  @override
+  String get startupMessage => '本地题库未被修改。这通常意味着平台安全存储或数据库暂时不可用。';
+
+  @override
+  String get creatingSnapshot => '正在创建数据库快照…';
+
+  @override
+  String get hashingSnapshot => '正在计算数据库快照校验值…';
+
+  @override
+  String get packingArchive => '正在打包归档…';
+
+  @override
+  String get packingAssets => '正在打包资源…';
+
+  @override
+  String get backupComplete => '备份完成。';
+
+  @override
+  String get readingArchive => '正在读取备份归档…';
+
+  @override
+  String get validatingDatabase => '正在校验数据库…';
+
+  @override
+  String get installingBackup => '正在安装备份…';
+
+  @override
+  String get exporting => '正在导出题库备份…';
+
+  @override
+  String backupShareText(int banks, int questions) {
+    return 'GotIt 题库备份（$banks 个题库，$questions 道题）';
+  }
+
+  @override
+  String get dueTodayLabel => '今日待复习';
+
+  @override
+  String get importDemoBanks => '导入 7 个内置示例题库';
+
+  @override
+  String get readingPackage => '正在读取题库包…';
+
+  @override
+  String get loadingBuiltInPackage => '正在加载内置题库包…';
+
+  @override
+  String get verifyingPackage => '正在校验并解析题库包…';
+
+  @override
+  String get savingQuestions => '正在保存题目…';
+
+  @override
+  String get importComplete => '导入完成。';
+
+  @override
+  String get loadFailed => '内容加载失败。';
+
+  @override
+  String get tryAgain => '重试';
+
+  @override
+  String get aiKeyMissing => '尚未配置 AI API 密钥。请在“设置 → AI 辅导”中添加。';
+
+  @override
+  String get aiTimeout => 'AI 服务响应超时，请重试。';
+
+  @override
+  String get aiRequestFailed => 'AI 请求失败，请检查服务商配置与网络。';
+
+  @override
+  String get exportDiagnostics => '导出诊断日志';
+
+  @override
+  String get diagnosticsUnavailable => '暂无本地诊断日志。';
+
+  @override
+  String get diagnosticsExport => 'GotIt 诊断日志';
+}

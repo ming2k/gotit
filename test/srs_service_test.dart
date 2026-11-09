@@ -6,7 +6,11 @@ void main() {
   group('SrsService SM-2 Algorithm Tests', () {
     test('New card rating good moves to review with 1 day interval', () {
       final initial = SrsState(questionId: 1, bookId: 1);
-      final reviewed = SrsService.review(initial, SrsRating.good, nowMs: 1000000);
+      final reviewed = SrsService.review(
+        initial,
+        SrsRating.good,
+        nowMs: 1000000,
+      );
 
       expect(reviewed.repetitions, 1);
       expect(reviewed.intervalDays, 1);
@@ -22,7 +26,11 @@ void main() {
         intervalDays: 1,
         easeFactor: 2.5,
       );
-      final reviewed = SrsService.review(state1, SrsRating.good, nowMs: 1000000);
+      final reviewed = SrsService.review(
+        state1,
+        SrsRating.good,
+        nowMs: 1000000,
+      );
 
       expect(reviewed.repetitions, 2);
       expect(reviewed.intervalDays, 6);
@@ -37,7 +45,11 @@ void main() {
         intervalDays: 6,
         easeFactor: 2.5,
       );
-      final reviewed = SrsService.review(state2, SrsRating.good, nowMs: 1000000);
+      final reviewed = SrsService.review(
+        state2,
+        SrsRating.good,
+        nowMs: 1000000,
+      );
 
       expect(reviewed.repetitions, 3);
       expect(reviewed.intervalDays, 15); // (6 * 2.5).toInt()
@@ -52,7 +64,11 @@ void main() {
         easeFactor: 2.5,
         lapses: 0,
       );
-      final reviewed = SrsService.review(state, SrsRating.again, nowMs: 1000000);
+      final reviewed = SrsService.review(
+        state,
+        SrsRating.again,
+        nowMs: 1000000,
+      );
 
       expect(reviewed.repetitions, 0);
       expect(reviewed.lapses, 1);
@@ -63,11 +79,7 @@ void main() {
     });
 
     test('Ease factor clamps between 1.3 and 2.5', () {
-      final lowEaseState = SrsState(
-        questionId: 1,
-        bookId: 1,
-        easeFactor: 1.35,
-      );
+      final lowEaseState = SrsState(questionId: 1, bookId: 1, easeFactor: 1.35);
       final reviewedAgain = SrsService.review(lowEaseState, SrsRating.again);
       expect(reviewedAgain.easeFactor, 1.3);
 
@@ -82,9 +94,18 @@ void main() {
 
     test('Interval label formats human-readable intervals correctly', () {
       final state = SrsState(questionId: 1, bookId: 1);
-      expect(SrsService.intervalLabel(state, SrsRating.again, nowMs: 1000), '< 1 day');
-      expect(SrsService.intervalLabel(state, SrsRating.good, nowMs: 1000), '1 day');
-      expect(SrsService.intervalLabel(state, SrsRating.easy, nowMs: 1000), '4 days');
+      expect(
+        SrsService.intervalLabel(state, SrsRating.again, nowMs: 1000),
+        '< 1 day',
+      );
+      expect(
+        SrsService.intervalLabel(state, SrsRating.good, nowMs: 1000),
+        '1 day',
+      );
+      expect(
+        SrsService.intervalLabel(state, SrsRating.easy, nowMs: 1000),
+        '4 days',
+      );
     });
   });
 }

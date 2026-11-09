@@ -1,4 +1,5 @@
 import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_math_fork/flutter_math.dart';
@@ -63,7 +64,9 @@ class MarkdownView extends StatelessWidget {
       }
 
       // Display math $$...$$
-      if (trimmed.startsWith(r'$$') && trimmed.endsWith(r'$$') && trimmed.length > 4) {
+      if (trimmed.startsWith(r'$$') &&
+          trimmed.endsWith(r'$$') &&
+          trimmed.length > 4) {
         final formula = trimmed.substring(2, trimmed.length - 2).trim();
         widgets.add(
           Padding(
@@ -73,7 +76,8 @@ class MarkdownView extends StatelessWidget {
                 formula,
                 mathStyle: MathStyle.display,
                 textStyle: baseStyle.copyWith(color: textColor, fontSize: 18),
-                onErrorFallback: (err) => Text(trimmed, style: baseStyle.copyWith(color: textColor)),
+                onErrorFallback: (err) =>
+                    Text(trimmed, style: baseStyle.copyWith(color: textColor)),
               ),
             ),
           ),
@@ -83,13 +87,14 @@ class MarkdownView extends StatelessWidget {
 
       // Inline math and mixed text
       if (trimmed.contains(r'$')) {
-        final spans = _parseLatexSpans(trimmed, baseStyle.copyWith(color: textColor));
+        final spans = _parseLatexSpans(
+          trimmed,
+          baseStyle.copyWith(color: textColor),
+        );
         widgets.add(
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 2),
-            child: SelectableText.rich(
-              TextSpan(children: spans),
-            ),
+            child: SelectableText.rich(TextSpan(children: spans)),
           ),
         );
       } else {
@@ -124,14 +129,17 @@ class MarkdownView extends StatelessWidget {
 
     for (final match in regex.allMatches(text)) {
       if (match.start > lastMatchEnd) {
-        spans.add(TextSpan(
-          text: text.substring(lastMatchEnd, match.start),
-          style: baseTextStyle,
-        ));
+        spans.add(
+          TextSpan(
+            text: text.substring(lastMatchEnd, match.start),
+            style: baseTextStyle,
+          ),
+        );
       }
 
       final matchText = match.group(0)!;
-      final bool isBlock = matchText.startsWith(r'$$') && matchText.endsWith(r'$$');
+      final bool isBlock =
+          matchText.startsWith(r'$$') && matchText.endsWith(r'$$');
       final formula = isBlock
           ? matchText.substring(2, matchText.length - 2).trim()
           : matchText.substring(1, matchText.length - 1).trim();
@@ -151,10 +159,9 @@ class MarkdownView extends StatelessWidget {
     }
 
     if (lastMatchEnd < text.length) {
-      spans.add(TextSpan(
-        text: text.substring(lastMatchEnd),
-        style: baseTextStyle,
-      ));
+      spans.add(
+        TextSpan(text: text.substring(lastMatchEnd), style: baseTextStyle),
+      );
     }
 
     return spans;

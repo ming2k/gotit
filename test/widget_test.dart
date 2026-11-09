@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gotit/l10n/l10n.dart';
 import 'package:gotit/data/database/app_database.dart';
 import 'package:gotit/data/repositories/book_repository.dart';
 import 'package:gotit/data/repositories/collection_repository.dart';
 import 'package:gotit/data/repositories/settings_repository.dart';
+import 'package:gotit/data/security/secret_store.dart';
 import 'package:gotit/data/repositories/study_session_repository.dart';
 import 'package:gotit/domain/services/package_service.dart';
 import 'package:gotit/core/theme/app_theme.dart';
@@ -21,14 +23,14 @@ void main() {
   testWidgets('MainNavigationScreen smoke test', (WidgetTester tester) async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
-    final settingsRepo = SettingsRepository(prefs);
+    final settingsRepo = SettingsRepository(prefs, InMemorySecretStore());
 
     late Database db;
     await tester.runAsync(() async {
       db = await databaseFactory.openDatabase(
         inMemoryDatabasePath,
         options: OpenDatabaseOptions(
-          version: 22,
+          version: AppDatabase.schemaVersion,
           onCreate: (db, version) async {
             await AppDatabase.createSchema(db);
           },
@@ -45,10 +47,10 @@ void main() {
     await tester.runAsync(() async {
       await tester.pumpWidget(
         MultiProvider(
-          providers: [
-            ChangeNotifierProvider.value(value: settingsRepo),
-          ],
+          providers: [ChangeNotifierProvider.value(value: settingsRepo)],
           child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
             theme: AppTheme.lightTheme,
             home: MainNavigationScreen(
               bookRepository: bookRepo,
@@ -131,77 +133,79 @@ void main() {
     });
   });
 
-  testWidgets('System back button navigates within tab before switching to root tab',
-      (WidgetTester tester) async {
-    SharedPreferences.setMockInitialValues({});
-    final prefs = await SharedPreferences.getInstance();
-    final settingsRepo = SettingsRepository(prefs);
+  testWidgets(
+    'System back button navigates within tab before switching to root tab',
+    (WidgetTester tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final settingsRepo = SettingsRepository(prefs, InMemorySecretStore());
 
-    late Database db;
-    await tester.runAsync(() async {
-      db = await databaseFactory.openDatabase(
-        inMemoryDatabasePath,
-        options: OpenDatabaseOptions(
-          version: 22,
-          onCreate: (db, version) async {
-            await AppDatabase.createSchema(db);
-          },
-        ),
-      );
-      AppDatabase.setMockInstance(db);
-    });
+      late Database db;
+      await tester.runAsync(() async {
+        db = await databaseFactory.openDatabase(
+          inMemoryDatabasePath,
+          options: OpenDatabaseOptions(
+            version: AppDatabase.schemaVersion,
+            onCreate: (db, version) async {
+              await AppDatabase.createSchema(db);
+            },
+          ),
+        );
+        AppDatabase.setMockInstance(db);
+      });
 
-    final bookRepo = BookRepository(AppDatabase.instance);
-    final sessionRepo = StudySessionRepository(AppDatabase.instance);
-    final collectionRepo = CollectionRepository(AppDatabase.instance);
-    final packageService = PackageService();
+      final bookRepo = BookRepository(AppDatabase.instance);
+      final sessionRepo = StudySessionRepository(AppDatabase.instance);
+      final collectionRepo = CollectionRepository(AppDatabase.instance);
+      final packageService = PackageService();
 
-    await tester.runAsync(() async {
-      await tester.pumpWidget(
-        MultiProvider(
-          providers: [
-            ChangeNotifierProvider.value(value: settingsRepo),
-          ],
-          child: MaterialApp(
-            theme: AppTheme.lightTheme,
-            home: MainNavigationScreen(
-              bookRepository: bookRepo,
-              sessionRepository: sessionRepo,
-              collectionRepository: collectionRepo,
-              packageService: packageService,
+      await tester.runAsync(() async {
+        await tester.pumpWidget(
+          MultiProvider(
+            providers: [ChangeNotifierProvider.value(value: settingsRepo)],
+            child: MaterialApp(
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              theme: AppTheme.lightTheme,
+              home: MainNavigationScreen(
+                bookRepository: bookRepo,
+                sessionRepository: sessionRepo,
+                collectionRepository: collectionRepo,
+                packageService: packageService,
+              ),
             ),
           ),
-        ),
-      );
-      await Future.delayed(const Duration(milliseconds: 300));
-    });
-    await tester.pumpAndSettle();
+        );
+        await Future.delayed(const Duration(milliseconds: 300));
+      });
+      await tester.pumpAndSettle();
 
-    // Navigate to Settings tab
-    await tester.tap(find.text('Settings'));
-    await tester.pumpAndSettle();
+      // Navigate to Settings tab
+      await tester.tap(find.text('Settings'));
+      await tester.pumpAndSettle();
 
-    // Drill down to Appearance
-    await tester.tap(find.text('Appearance'));
-    await tester.pumpAndSettle();
-    expect(find.text('THEME'), findsOneWidget);
+      // Drill down to Appearance
+      await tester.tap(find.text('Appearance'));
+      await tester.pumpAndSettle();
+      expect(find.text('THEME'), findsOneWidget);
 
-    // First back action pops within Settings tab back to hub
-    final dynamic widgetsAppState = tester.state(find.byType(WidgetsApp));
-    await widgetsAppState.didPopRoute();
-    await tester.pumpAndSettle();
-    expect(find.text('THEME'), findsNothing);
-    expect(find.text('Preferences & AI'), findsOneWidget);
+      // First back action pops within Settings tab back to hub
+      final dynamic widgetsAppState = tester.state(find.byType(WidgetsApp));
+      await widgetsAppState.didPopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('THEME'), findsNothing);
+      expect(find.text('Preferences & AI'), findsOneWidget);
 
-    // Second back action switches to the initial tab (Library)
-    await widgetsAppState.didPopRoute();
-    await tester.pumpAndSettle();
-    expect(find.text('Preferences & AI'), findsNothing);
-    expect(find.text('Library'), findsWidgets);
+      // Second back action switches to the initial tab (Library)
+      await widgetsAppState.didPopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Preferences & AI'), findsNothing);
+      expect(find.text('Library'), findsWidgets);
 
-    await tester.runAsync(() async {
-      await Future.delayed(const Duration(milliseconds: 300));
-      await db.close();
-    });
-  });
+      await tester.runAsync(() async {
+        await Future.delayed(const Duration(milliseconds: 300));
+        await db.close();
+      });
+    },
+  );
 }

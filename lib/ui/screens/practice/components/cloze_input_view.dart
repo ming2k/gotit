@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+
 import '../../../../core/constants/app_keys.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../data/models/question.dart';
+import '../../../../l10n/l10n.dart';
 
 class ClozeInputView extends StatefulWidget {
   final Question question;
@@ -32,7 +34,9 @@ class _ClozeInputViewState extends State<ClozeInputView> {
   }
 
   void _initParts() {
-    _expectedParts = widget.question.answer.isEmpty ? const [''] : widget.question.answer;
+    _expectedParts = widget.question.answer.isEmpty
+        ? const ['']
+        : widget.question.answer;
     _controllers = List.generate(_expectedParts.length, (i) {
       final initial = i < widget.responses.length ? widget.responses[i] : '';
       return TextEditingController(text: initial);
@@ -91,8 +95,8 @@ class _ClozeInputViewState extends State<ClozeInputView> {
                   enabled: widget.onSubmit != null,
                   textInputAction: TextInputAction.done,
                   onSubmitted: (_) => _submit(),
-                  decoration: const InputDecoration(
-                    hintText: 'Type your answer here...',
+                  decoration: InputDecoration(
+                    hintText: context.l10n.typeAnswerHint,
                     border: InputBorder.none,
                   ),
                 ),
@@ -123,17 +127,23 @@ class _ClozeInputViewState extends State<ClozeInputView> {
                     width: 1.2,
                   ),
                 ),
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 4,
+                ),
                 child: Row(
                   children: [
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
                       decoration: BoxDecoration(
                         color: theme.colorScheme.surfaceContainerHighest,
                         borderRadius: BorderRadius.circular(6),
                       ),
                       child: Text(
-                        'Blank ${i + 1}',
+                        context.l10n.blank(i + 1),
                         style: theme.textTheme.labelSmall?.copyWith(
                           fontWeight: FontWeight.bold,
                         ),
@@ -154,7 +164,7 @@ class _ClozeInputViewState extends State<ClozeInputView> {
                           }
                         },
                         decoration: InputDecoration(
-                          hintText: 'Answer for blank ${i + 1}...',
+                          hintText: context.l10n.answerForBlankHint(i + 1),
                           border: InputBorder.none,
                           isDense: true,
                         ),
@@ -170,11 +180,13 @@ class _ClozeInputViewState extends State<ClozeInputView> {
             key: AppKeys.clozeSubmitButton,
             style: FilledButton.styleFrom(
               padding: const EdgeInsets.symmetric(vertical: 12),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
             ),
             onPressed: widget.onSubmit != null ? _submit : null,
             icon: const Icon(Icons.check_rounded),
-            label: const Text('Submit Answers'),
+            label: Text(context.l10n.submitAnswers),
           ),
         ],
       );
@@ -185,66 +197,81 @@ class _ClozeInputViewState extends State<ClozeInputView> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (int i = 0; i < _expectedParts.length; i++) ...[
-          Builder(builder: (context) {
-            final expected = _expectedParts[i].trim();
-            final answered = i < widget.responses.length ? widget.responses[i].trim() : '';
-            final isPartCorrect =
-                answered.isNotEmpty && answered.toLowerCase() == expected.toLowerCase();
+          Builder(
+            builder: (context) {
+              final expected = _expectedParts[i].trim();
+              final answered = i < widget.responses.length
+                  ? widget.responses[i].trim()
+                  : '';
+              final isPartCorrect =
+                  answered.isNotEmpty &&
+                  answered.toLowerCase() == expected.toLowerCase();
 
-            return Container(
-              margin: const EdgeInsets.only(bottom: 10),
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: isPartCorrect
-                    ? AppColors.successColor.withValues(alpha: 0.12)
-                    : AppColors.errorColor.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: isPartCorrect ? AppColors.successColor : AppColors.errorColor,
-                  width: 1.2,
+              return Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: isPartCorrect
+                      ? AppColors.successColor.withValues(alpha: 0.12)
+                      : AppColors.errorColor.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: isPartCorrect
+                        ? AppColors.successColor
+                        : AppColors.errorColor,
+                    width: 1.2,
+                  ),
                 ),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Icon(
-                        isPartCorrect ? Icons.check_circle_rounded : Icons.cancel_rounded,
-                        color: isPartCorrect ? AppColors.successColor : AppColors.errorColor,
-                        size: 20,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          isPartCorrect
+                              ? Icons.check_circle_rounded
+                              : Icons.cancel_rounded,
+                          color: isPartCorrect
+                              ? AppColors.successColor
+                              : AppColors.errorColor,
+                          size: 20,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          _expectedParts.length > 1
+                              ? context.l10n.blank(i + 1)
+                              : context.l10n.yourAnswer,
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            fontWeight: FontWeight.bold,
+                            color: isPartCorrect
+                                ? AppColors.successColor
+                                : AppColors.errorColor,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      answered.isEmpty ? context.l10n.noAnswer : answered,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
                       ),
-                      const SizedBox(width: 8),
+                    ),
+                    if (!isPartCorrect) ...[
+                      const SizedBox(height: 6),
                       Text(
-                        _expectedParts.length > 1 ? 'Blank ${i + 1}' : 'Your Answer',
-                        style: theme.textTheme.labelMedium?.copyWith(
+                        context.l10n.correctAnswer(expected),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: AppColors.successColor,
                           fontWeight: FontWeight.bold,
-                          color: isPartCorrect ? AppColors.successColor : AppColors.errorColor,
                         ),
                       ),
                     ],
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    answered.isEmpty ? '(No answer)' : answered,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  if (!isPartCorrect) ...[
-                    const SizedBox(height: 6),
-                    Text(
-                      'Correct: $expected',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: AppColors.successColor,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
                   ],
-                ],
-              ),
-            );
-          }),
+                ),
+              );
+            },
+          ),
         ],
       ],
     );

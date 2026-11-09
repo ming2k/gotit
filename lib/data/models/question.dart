@@ -1,13 +1,9 @@
 import 'dart:convert';
+
 import 'question_choice.dart';
 import 'question_type.dart';
 
-enum QuestionStatus {
-  unanswered,
-  correct,
-  wrong,
-  marked,
-}
+enum QuestionStatus { unanswered, correct, wrong, marked }
 
 class Question {
   final int id;
@@ -116,10 +112,7 @@ class Question {
     };
   }
 
-  factory Question.fromMap(
-    Map<String, dynamic> map, {
-    String? parentContent,
-  }) {
+  factory Question.fromMap(Map<String, dynamic> map, {String? parentContent}) {
     return Question(
       id: map['id'] as int? ?? 0,
       bookId: map['bookId'] as int? ?? 0,

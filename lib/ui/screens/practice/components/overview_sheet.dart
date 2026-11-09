@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+
 import '../../../../core/constants/app_keys.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../data/models/question.dart';
+import '../../../../l10n/l10n.dart';
 
 class OverviewSheet extends StatelessWidget {
   final int totalQuestions;
@@ -57,7 +59,9 @@ class OverviewSheet extends StatelessWidget {
               width: 36,
               height: 4,
               decoration: BoxDecoration(
-                color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.3),
+                color: theme.colorScheme.onSurfaceVariant.withValues(
+                  alpha: 0.3,
+                ),
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
@@ -67,7 +71,7 @@ class OverviewSheet extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(
-                    'Question Overview ($totalQuestions)',
+                    context.l10n.questionOverview(totalQuestions),
                     style: theme.textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.bold,
                     ),
@@ -86,10 +90,22 @@ class OverviewSheet extends StatelessWidget {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceAround,
                 children: [
-                  _legendItem(AppColors.successColor, 'Correct ($correctCount)'),
-                  _legendItem(AppColors.errorColor, 'Wrong ($wrongCount)'),
-                  _legendItem(AppColors.warningColor, 'Marked ($markedCount)'),
-                  _legendItem(theme.colorScheme.surfaceContainerHighest, 'Pending ($unansweredCount)'),
+                  _legendItem(
+                    AppColors.successColor,
+                    context.l10n.correctCount(correctCount),
+                  ),
+                  _legendItem(
+                    AppColors.errorColor,
+                    context.l10n.wrongCount(wrongCount),
+                  ),
+                  _legendItem(
+                    AppColors.warningColor,
+                    context.l10n.markedCount(markedCount),
+                  ),
+                  _legendItem(
+                    theme.colorScheme.surfaceContainerHighest,
+                    context.l10n.pendingCount(unansweredCount),
+                  ),
                 ],
               ),
             ),
@@ -151,7 +167,9 @@ class OverviewSheet extends StatelessWidget {
                         '${index + 1}',
                         style: TextStyle(
                           color: textCol,
-                          fontWeight: isCurrent ? FontWeight.bold : FontWeight.w500,
+                          fontWeight: isCurrent
+                              ? FontWeight.bold
+                              : FontWeight.w500,
                           fontSize: 14,
                         ),
                       ),
@@ -176,10 +194,7 @@ class OverviewSheet extends StatelessWidget {
           decoration: BoxDecoration(color: color, shape: BoxShape.circle),
         ),
         const SizedBox(width: 4),
-        Text(
-          label,
-          style: const TextStyle(fontSize: 11),
-        ),
+        Text(label, style: const TextStyle(fontSize: 11)),
       ],
     );
   }

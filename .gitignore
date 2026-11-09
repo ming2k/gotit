@@ -55,6 +55,11 @@ devtools_options.yaml
 # Local agent/tooling state
 .commandcode/
 
+# Release signing material must never enter version control.
+android/key.properties
+*.jks
+*.keystore
+
 # Environment and version managers (mise, direnv, dotenv)
 .mise.toml
 .mise.*.toml

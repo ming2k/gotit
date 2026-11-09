@@ -15,33 +15,35 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 Uint8List _buildArchive(Map<String, dynamic> files) {
   final archive = Archive();
   files.forEach((name, content) {
-    final bytes = content is String ? utf8.encode(content) : content as List<int>;
+    final bytes = content is String
+        ? utf8.encode(content)
+        : content as List<int>;
     archive.addFile(ArchiveFile(name, bytes.length, bytes));
   });
   return Uint8List.fromList(ZipEncoder().encode(archive));
 }
 
 Map<String, dynamic> _validData() => {
-      'format': 'ezp',
-      'version': 2,
-      'name': 'Sample Bank',
-      'nodes': [
+  'format': 'ezp',
+  'version': 2,
+  'name': 'Sample Bank',
+  'nodes': [
+    {
+      'title': 'Chapter 1',
+      'questions': [
         {
-          'title': 'Chapter 1',
-          'questions': [
-            {
-              'type': 'multiple_choice',
-              'content': 'Pick B',
-              'choices': [
-                {'key': 'A', 'content': 'no'},
-                {'key': 'B', 'content': 'yes'},
-              ],
-              'answer': 'B',
-            },
+          'type': 'multiple_choice',
+          'content': 'Pick B',
+          'choices': [
+            {'key': 'A', 'content': 'no'},
+            {'key': 'B', 'content': 'yes'},
           ],
+          'answer': 'B',
         },
       ],
-    };
+    },
+  ],
+};
 
 void main() {
   setUpAll(() {
@@ -151,8 +153,11 @@ void main() {
     });
 
     test('Rejects unknown fields', () async {
-      final data = Map<String, dynamic>.from(_validData())..['icon'] = 'science';
-      final file = await writePackage('unknown', {'data.json': jsonEncode(data)});
+      final data = Map<String, dynamic>.from(_validData())
+        ..['icon'] = 'science';
+      final file = await writePackage('unknown', {
+        'data.json': jsonEncode(data),
+      });
 
       final result = await service.importFile(file);
       expect(result.isFailure, isTrue);
@@ -171,17 +176,20 @@ void main() {
       expect(File('${tmp.path}/evil.txt').existsSync(), isFalse);
     });
 
-    test('Leaves no orphan directories when a package fails to validate', () async {
-      final data = Map<String, dynamic>.from(_validData())..['version'] = 99;
-      final file = await writePackage('bad', {
-        'data.json': jsonEncode(data),
-        'images/pic.txt': 'x',
-      });
+    test(
+      'Leaves no orphan directories when a package fails to validate',
+      () async {
+        final data = Map<String, dynamic>.from(_validData())..['version'] = 99;
+        final file = await writePackage('bad', {
+          'data.json': jsonEncode(data),
+          'images/pic.txt': 'x',
+        });
 
-      final result = await service.importFile(file);
-      expect(result.isFailure, isTrue);
-      expect(packageDirs(), isEmpty);
-    });
+        final result = await service.importFile(file);
+        expect(result.isFailure, isTrue);
+        expect(packageDirs(), isEmpty);
+      },
+    );
 
     test('Derives cloze answers from {{...}} markers', () async {
       final data = {
@@ -192,10 +200,7 @@ void main() {
           {
             'title': 'Grammar',
             'questions': [
-              {
-                'type': 'cloze',
-                'content': 'The {{cat}} sat on the {{mat}}.',
-              },
+              {'type': 'cloze', 'content': 'The {{cat}} sat on the {{mat}}.'},
             ],
           },
         ],
@@ -225,7 +230,10 @@ void main() {
           reason: '$asset failed: ${result.errorMessage}',
         );
       }
-      expect((await bookRepo.getBooks()).length, PackageService.demoPackageAssets.length);
+      expect(
+        (await bookRepo.getBooks()).length,
+        PackageService.demoPackageAssets.length,
+      );
     });
   });
 }

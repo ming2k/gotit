@@ -1,9 +1,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../security/secrets_storage.dart';
-import '../../domain/services/ai_provider_catalog.dart';
 import '../models/ai_connection_profile.dart';
+import '../security/secret_store.dart';
+import '../../domain/services/ai_provider_catalog.dart';
 
 class SettingsRepository extends ChangeNotifier {
   // Preference keys
@@ -21,7 +21,6 @@ class SettingsRepository extends ChangeNotifier {
   static const String keyAiProvider = 'ai_provider';
   static const String keyAiModel = 'ai_model';
   static const String keyAiProtocol = 'ai_protocol';
-  static const String keyAiApiKey = 'ai_api_key';
   static const String keyAiBaseUrl = 'ai_base_url';
   static const String keyAiProjectId = 'ai_project_id';
   static const String keyAiLocation = 'ai_location';
@@ -29,34 +28,55 @@ class SettingsRepository extends ChangeNotifier {
   static const String keyAiContextStem = 'ai_context_include_stem';
   static const String keyAiContextOptions = 'ai_context_include_options';
   static const String keyAiContextAnswer = 'ai_context_include_answer';
-  static const String keyAiContextExplanation = 'ai_context_include_explanation';
+  static const String keyAiContextExplanation =
+      'ai_context_include_explanation';
   static const String keyAiThinkingMode = 'ai_thinking_mode';
   static const String keyAiReasoningEffort = 'ai_reasoning_effort';
-  static const String keyAiConnectionProfiles = 'ai_connection_profiles';
+  static const String keyAiConnectionProfiles = 'ai_connection_profiles_v2';
+
+  static const String _legacyKeyAiApiKey = 'ai_api_key';
+  static const String _legacyKeyAiConnectionProfiles = 'ai_connection_profiles';
 
   static const String defaultSystemPrompt =
       'You are a helpful study assistant. Please explain questions and answers in a concise and clear manner.';
 
   final SharedPreferences _prefs;
+  final SecretStore _secretStore;
 
-  SettingsRepository(this._prefs);
+  /// In-memory cache of the active provider's key, loaded from [SecretStore].
+  String _aiApiKey = '';
 
-  static Future<SettingsRepository> create() async {
+  SettingsRepository(this._prefs, this._secretStore);
+
+  /// Builds the repository and performs the one-time clean break from the
+  /// pre-production plaintext credential format.
+  ///
+  /// Legacy keys are deleted, never migrated. A secure-storage failure
+  /// propagates so the application can show a retryable startup error instead
+  /// of silently operating without credentials.
+  static Future<SettingsRepository> create({SecretStore? secretStore}) async {
     final prefs = await SharedPreferences.getInstance();
-    final repo = SettingsRepository(prefs);
-    final secureKey = await SecretsStorage.readSecret(keyAiApiKey);
-    if (secureKey != null && secureKey.isNotEmpty) {
-      await prefs.setString(keyAiApiKey, secureKey);
-    }
+    await prefs.remove(_legacyKeyAiApiKey);
+    await prefs.remove(_legacyKeyAiConnectionProfiles);
+
+    final repo = SettingsRepository(
+      prefs,
+      secretStore ?? const FlutterSecureSecretStore(),
+    );
+    repo._aiApiKey =
+        await repo._secretStore.read(secretKeyFor(repo.aiProvider)) ?? '';
     return repo;
   }
+
+  static String secretKeyFor(String providerId) => 'ai.api_key.$providerId';
 
   // Getters
   String get themeMode => _prefs.getString(keyThemeMode) ?? 'system';
   String get locale => _prefs.getString(keyLocale) ?? 'system';
   bool get autoAdvance => _prefs.getBool(keyAutoAdvance) ?? true;
   bool get showAnalysis => _prefs.getBool(keyShowAnalysis) ?? true;
-  bool get showPracticeProgress => _prefs.getBool(keyShowPracticeProgress) ?? true;
+  bool get showPracticeProgress =>
+      _prefs.getBool(keyShowPracticeProgress) ?? true;
   bool get soundEffects => _prefs.getBool(keySoundEffects) ?? true;
   bool get hapticFeedback => _prefs.getBool(keyHapticFeedback) ?? true;
   bool get continuousFeedback => _prefs.getBool(keyContinuousFeedback) ?? true;
@@ -73,17 +93,22 @@ class SettingsRepository extends ChangeNotifier {
     return AiProviderCatalog.resolve(aiProvider).defaultProtocol;
   }
 
-  String get aiModel => _prefs.getString(keyAiModel) ?? 'gemini-3.8-flash-tiered';
-  String get aiApiKey => _prefs.getString(keyAiApiKey) ?? '';
+  String get aiModel =>
+      _prefs.getString(keyAiModel) ?? 'gemini-3.8-flash-tiered';
+  String get aiApiKey => _aiApiKey;
   String get aiBaseUrl => _prefs.getString(keyAiBaseUrl) ?? '';
   String get aiProjectId => _prefs.getString(keyAiProjectId) ?? '';
   String get aiLocation => _prefs.getString(keyAiLocation) ?? '';
-  String get aiSystemPrompt => _prefs.getString(keyAiSystemPrompt) ?? defaultSystemPrompt;
+  String get aiSystemPrompt =>
+      _prefs.getString(keyAiSystemPrompt) ?? defaultSystemPrompt;
   bool get aiContextIncludeStem => _prefs.getBool(keyAiContextStem) ?? true;
-  bool get aiContextIncludeOptions => _prefs.getBool(keyAiContextOptions) ?? true;
+  bool get aiContextIncludeOptions =>
+      _prefs.getBool(keyAiContextOptions) ?? true;
   bool get aiContextIncludeAnswer => _prefs.getBool(keyAiContextAnswer) ?? true;
-  bool get aiContextIncludeExplanation => _prefs.getBool(keyAiContextExplanation) ?? true;
-  String get aiThinkingMode => _prefs.getString(keyAiThinkingMode) ?? 'disabled';
+  bool get aiContextIncludeExplanation =>
+      _prefs.getBool(keyAiContextExplanation) ?? true;
+  String get aiThinkingMode =>
+      _prefs.getString(keyAiThinkingMode) ?? 'disabled';
   String get aiReasoningEffort => _prefs.getString(keyAiReasoningEffort) ?? '';
 
   Map<String, AiConnectionProfile> get aiConnectionProfiles {
@@ -95,7 +120,6 @@ class SettingsRepository extends ChangeNotifier {
     final profiles = aiConnectionProfiles;
     return profiles[aiProvider] ??
         AiConnectionProfile(
-          apiKey: aiApiKey,
           baseUrl: aiBaseUrl,
           protocol: aiProtocol.id,
           selectedModel: aiModel,
@@ -158,43 +182,45 @@ class SettingsRepository extends ChangeNotifier {
   }
 
   Future<void> switchProvider(String newProvider) async {
-    // 1. Save current provider's active profile
-    await _saveCurrentProfile();
-
     final def = AiProviderCatalog.resolve(newProvider);
     final normalizedId = def.id;
-    await _prefs.setString(keyAiProvider, normalizedId);
 
-    // 2. Load the target provider's saved profile if available
+    // Load the target credential before mutating the active provider so a
+    // secure-storage failure leaves the current configuration intact.
+    final targetKey = await _secretStore.read(secretKeyFor(normalizedId)) ?? '';
+
+    // Persist the current provider's non-secret connection metadata.
+    await _saveCurrentProfile();
+
     final profiles = aiConnectionProfiles;
     final savedProfile = profiles[normalizedId];
 
-    if (savedProfile != null) {
-      final apiKey = savedProfile.apiKey;
-      final baseUrl = savedProfile.baseUrl.isNotEmpty ? savedProfile.baseUrl : def.defaultBaseUrl;
-      final protoStr = savedProfile.protocol.isNotEmpty ? savedProfile.protocol : def.defaultProtocol.id;
-      final model = savedProfile.selectedModel.isNotEmpty ? savedProfile.selectedModel : def.presetModels.first.id;
+    final baseUrl = savedProfile?.baseUrl.isNotEmpty == true
+        ? savedProfile!.baseUrl
+        : def.defaultBaseUrl;
+    final protocol = savedProfile?.protocol.isNotEmpty == true
+        ? savedProfile!.protocol
+        : def.defaultProtocol.id;
+    final model = savedProfile?.selectedModel.isNotEmpty == true
+        ? savedProfile!.selectedModel
+        : def.presetModels.first.id;
 
-      await _prefs.setString(keyAiApiKey, apiKey);
-      await SecretsStorage.writeSecret(keyAiApiKey, apiKey);
-      await _prefs.setString(keyAiBaseUrl, baseUrl);
-      await _prefs.setString(keyAiProtocol, protoStr);
-      await _prefs.setString(keyAiModel, model);
-      await _prefs.setString(keyAiProjectId, savedProfile.projectId);
-      await _prefs.setString(keyAiLocation, savedProfile.location);
-      await _prefs.setString(keyAiThinkingMode, savedProfile.thinkingMode);
-      await _prefs.setString(keyAiReasoningEffort, savedProfile.reasoningEffort);
-    } else {
-      // First time selecting this provider: apply defaults
-      await _prefs.setString(keyAiApiKey, '');
-      await SecretsStorage.writeSecret(keyAiApiKey, '');
-      await _prefs.setString(keyAiBaseUrl, def.defaultBaseUrl);
-      await _prefs.setString(keyAiProtocol, def.defaultProtocol.id);
-      await _prefs.setString(keyAiModel, def.presetModels.first.id);
-      await _prefs.setString(keyAiThinkingMode, 'disabled');
-      await _prefs.setString(keyAiReasoningEffort, '');
-    }
+    await _prefs.setString(keyAiProvider, normalizedId);
+    await _prefs.setString(keyAiBaseUrl, baseUrl);
+    await _prefs.setString(keyAiProtocol, protocol);
+    await _prefs.setString(keyAiModel, model);
+    await _prefs.setString(keyAiProjectId, savedProfile?.projectId ?? '');
+    await _prefs.setString(keyAiLocation, savedProfile?.location ?? '');
+    await _prefs.setString(
+      keyAiThinkingMode,
+      savedProfile?.thinkingMode ?? 'disabled',
+    );
+    await _prefs.setString(
+      keyAiReasoningEffort,
+      savedProfile?.reasoningEffort ?? '',
+    );
 
+    _aiApiKey = targetKey;
     notifyListeners();
   }
 
@@ -215,9 +241,14 @@ class SettingsRepository extends ChangeNotifier {
   }
 
   Future<void> setAiApiKey(String value) async {
-    await _prefs.setString(keyAiApiKey, value);
-    await SecretsStorage.writeSecret(keyAiApiKey, value);
-    await _saveCurrentProfile(apiKey: value);
+    final secretKey = secretKeyFor(aiProvider);
+    if (value.isEmpty) {
+      await _secretStore.delete(secretKey);
+    } else {
+      await _secretStore.write(secretKey, value);
+    }
+    _aiApiKey = value;
+    await _saveCurrentProfile();
     notifyListeners();
   }
 
@@ -277,7 +308,6 @@ class SettingsRepository extends ChangeNotifier {
   }
 
   Future<void> _saveCurrentProfile({
-    String? apiKey,
     String? baseUrl,
     String? protocol,
     String? selectedModel,
@@ -288,7 +318,6 @@ class SettingsRepository extends ChangeNotifier {
   }) async {
     final current = getActiveAiProfile();
     final updated = current.copyWith(
-      apiKey: apiKey,
       baseUrl: baseUrl,
       protocol: protocol,
       selectedModel: selectedModel,
@@ -297,7 +326,9 @@ class SettingsRepository extends ChangeNotifier {
       thinkingMode: thinkingMode,
       reasoningEffort: reasoningEffort,
     );
-    final profiles = Map<String, AiConnectionProfile>.from(aiConnectionProfiles);
+    final profiles = Map<String, AiConnectionProfile>.from(
+      aiConnectionProfiles,
+    );
     profiles[aiProvider] = updated;
     await _prefs.setString(
       keyAiConnectionProfiles,

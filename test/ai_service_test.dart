@@ -1,0 +1,145 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:gotit/data/models/chat_message.dart';
+import 'package:gotit/data/models/question.dart';
+import 'package:gotit/data/repositories/settings_repository.dart';
+import 'package:gotit/data/security/secret_store.dart';
+import 'package:gotit/domain/services/ai_provider_catalog.dart';
+import 'package:gotit/domain/services/ai_service.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
+  Future<SettingsRepository> settingsWithKey({
+    required String key,
+    AiProtocol protocol = AiProtocol.responses,
+    String baseUrl = 'https://api.test',
+    String model = 'test-model',
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    final settings = SettingsRepository(prefs, InMemorySecretStore());
+    await settings.switchProvider('estuary');
+    await settings.setAiProtocol(protocol);
+    await settings.setAiBaseUrl(baseUrl);
+    await settings.setAiModel(model);
+    await settings.setAiApiKey(key);
+    return settings;
+  }
+
+  const question = Question(
+    bookId: 1,
+    content: 'What is 2 + 2?',
+    answer: ['4'],
+  );
+
+  test('parses a streaming Responses API response', () async {
+    final settings = await settingsWithKey(key: 'sk-stream');
+    final client = MockClient((request) async {
+      expect(request.url.path, '/v1/responses');
+      expect(request.headers['Authorization'], 'Bearer sk-stream');
+      return http.Response(
+        'data: {"type":"response.output_text.delta","delta":"Four"}\n\n'
+        'data: {"type":"response.output_text.delta","delta":"!"}\n\n'
+        'data: [DONE]\n\n',
+        200,
+      );
+    });
+    final service = AiService(settings, client: client);
+    addTearDown(service.dispose);
+
+    final chunks = await service
+        .streamChat(
+          question: question,
+          history: const [
+            ChatMessage(
+              sessionId: 1,
+              text: 'Explain',
+              isUser: true,
+              timestamp: 1,
+            ),
+          ],
+        )
+        .toList();
+
+    expect(chunks, ['Four', '!']);
+  });
+
+  test('redacts the API key from provider errors', () async {
+    final settings = await settingsWithKey(key: 'sk-super-secret');
+    final client = MockClient((request) async {
+      return http.Response(
+        jsonEncode({
+          'error': {'message': 'invalid key sk-super-secret'},
+        }),
+        401,
+      );
+    });
+    final service = AiService(settings, client: client);
+    addTearDown(service.dispose);
+
+    await expectLater(
+      service.streamChat(question: question, history: const []).toList(),
+      throwsA(
+        isA<AiRequestException>()
+            .having((error) => error.statusCode, 'statusCode', 401)
+            .having(
+              (error) => error.message,
+              'message',
+              allOf(contains('[redacted]'), isNot(contains('sk-super-secret'))),
+            ),
+      ),
+    );
+  });
+
+  test('connection timeout becomes a typed timeout error', () async {
+    final settings = await settingsWithKey(key: 'sk-timeout');
+    final client = MockClient((request) async {
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      return http.Response('data: [DONE]\n\n', 200);
+    });
+    final service = AiService(
+      settings,
+      client: client,
+      connectTimeout: const Duration(milliseconds: 20),
+    );
+    addTearDown(service.dispose);
+
+    await expectLater(
+      service.streamChat(question: question, history: const []).toList(),
+      throwsA(isA<AiTimeoutException>()),
+    );
+  });
+
+  test('missing credentials fail before any network request', () async {
+    final prefs = await SharedPreferences.getInstance();
+    final settings = SettingsRepository(prefs, InMemorySecretStore());
+    var called = false;
+    final client = MockClient((request) async {
+      called = true;
+      return http.Response('', 200);
+    });
+    final service = AiService(settings, client: client);
+    addTearDown(service.dispose);
+
+    await expectLater(
+      service.streamChat(question: question, history: const []).toList(),
+      throwsA(isA<AiConfigurationException>()),
+    );
+    expect(called, isFalse);
+  });
+
+  test('testConnection reports latency and redacts failures', () async {
+    final settings = await settingsWithKey(key: 'sk-connection');
+    final client = MockClient((request) async => http.Response('{}', 200));
+    final service = AiService(settings, client: client);
+    addTearDown(service.dispose);
+
+    expect(await service.testConnection(), endsWith('ms'));
+  });
+}

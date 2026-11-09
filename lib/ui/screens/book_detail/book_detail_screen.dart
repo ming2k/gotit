@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../../core/constants/app_keys.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../data/models/book.dart';
@@ -14,7 +15,10 @@ import '../../../data/repositories/node_repository.dart';
 import '../../../data/repositories/srs_repository.dart';
 import '../../../data/repositories/study_session_repository.dart';
 import '../../../data/repositories/user_answer_repository.dart';
+import '../../../domain/services/package_service.dart';
+import '../../../l10n/l10n.dart';
 import '../../common/confirmation_dialog.dart';
+import '../../common/error_state.dart';
 import '../../common/metric_card.dart';
 import '../../common/mnemora_card.dart';
 import '../practice/practice_screen.dart';
@@ -24,11 +28,7 @@ class BookDetailScreen extends StatefulWidget {
   final int bookId;
   final VoidCallback? onUpdated;
 
-  const BookDetailScreen({
-    super.key,
-    required this.bookId,
-    this.onUpdated,
-  });
+  const BookDetailScreen({super.key, required this.bookId, this.onUpdated});
 
   @override
   State<BookDetailScreen> createState() => _BookDetailScreenState();
@@ -42,6 +42,7 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
   final SrsRepository _srsRepo = SrsRepository();
   final UserAnswerRepository _answerRepo = UserAnswerRepository();
   final ChatRepository _chatRepo = ChatRepository();
+  final PackageService _packageService = PackageService();
 
   Book? _book;
   List<Node> _nodes = [];
@@ -50,6 +51,7 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
   SrsStats _srsStats = const SrsStats();
   Map<int, UserAnswer> _answers = {};
   bool _isLoading = true;
+  String? _loadError;
 
   @override
   void initState() {
@@ -58,29 +60,42 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
   }
 
   Future<void> _loadData() async {
-    setState(() => _isLoading = true);
-    final book = await _bookRepo.getBookById(widget.bookId);
-    if (book == null) {
-      if (mounted) Navigator.of(context).pop();
-      return;
-    }
-
-    final nodes = await _nodeRepo.getNodes(widget.bookId);
-    final collections = await _collectionRepo.getCollectionsByBook(widget.bookId);
-    final sessions = await _sessionRepo.getSessionsByBook(widget.bookId);
-    final stats = await _srsRepo.getSrsStats(widget.bookId);
-    final answers = await _answerRepo.getUserAnswers(widget.bookId);
-
-    if (!mounted) return;
     setState(() {
-      _book = book;
-      _nodes = nodes;
-      _collections = collections;
-      _sessions = sessions;
-      _srsStats = stats;
-      _answers = answers;
-      _isLoading = false;
+      _isLoading = true;
+      _loadError = null;
     });
+    try {
+      final book = await _bookRepo.getBookById(widget.bookId);
+      if (book == null) {
+        if (mounted) Navigator.of(context).pop();
+        return;
+      }
+
+      final nodes = await _nodeRepo.getNodes(widget.bookId);
+      final collections = await _collectionRepo.getCollectionsByBook(
+        widget.bookId,
+      );
+      final sessions = await _sessionRepo.getSessionsByBook(widget.bookId);
+      final stats = await _srsRepo.getSrsStats(widget.bookId);
+      final answers = await _answerRepo.getUserAnswers(widget.bookId);
+
+      if (!mounted) return;
+      setState(() {
+        _book = book;
+        _nodes = nodes;
+        _collections = collections;
+        _sessions = sessions;
+        _srsStats = stats;
+        _answers = answers;
+        _isLoading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _loadError = '$error';
+      });
+    }
   }
 
   Future<void> _createCollection() async {
@@ -88,23 +103,23 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
     final name = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('New Collection'),
+        title: Text(context.l10n.newCollection),
         content: TextField(
           controller: controller,
           autofocus: true,
-          decoration: const InputDecoration(
-            hintText: 'Collection name',
+          decoration: InputDecoration(
+            hintText: context.l10n.collectionName,
             border: OutlineInputBorder(),
           ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Cancel'),
+            child: Text(context.l10n.cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.of(ctx).pop(controller.text.trim()),
-            child: const Text('Create'),
+            child: Text(context.l10n.create),
           ),
         ],
       ),
@@ -113,11 +128,7 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
     if (name != null && name.isNotEmpty) {
       final now = DateTime.now().millisecondsSinceEpoch;
       await _collectionRepo.insertCollection(
-        Collection(
-          bookId: widget.bookId,
-          name: name,
-          createdAt: now,
-        ),
+        Collection(bookId: widget.bookId, name: name, createdAt: now),
       );
       _loadData();
     }
@@ -126,9 +137,9 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
   Future<void> _clearRecords() async {
     final confirmed = await ConfirmationDialog.show(
       context: context,
-      title: 'Clear Study Records',
-      message: 'Are you sure you want to clear all answer records and sessions for this book? This cannot be undone.',
-      confirmText: 'Clear',
+      title: context.l10n.clearStudyRecords,
+      message: context.l10n.clearRecordsMessage,
+      confirmText: context.l10n.clear,
       isDestructive: true,
     );
 
@@ -145,14 +156,16 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
   Future<void> _deleteBook() async {
     final confirmed = await ConfirmationDialog.show(
       context: context,
-      title: 'Delete Question Bank',
-      message: 'Are you sure you want to delete "${_book?.displayName}"? All data will be permanently deleted.',
-      confirmText: 'Delete',
+      title: context.l10n.deleteQuestionBank,
+      message: context.l10n.deleteBookAllData(_book?.displayName ?? ''),
+      confirmText: context.l10n.delete,
       isDestructive: true,
     );
 
     if (confirmed) {
+      final contentHash = _book?.contentHash ?? '';
       await _bookRepo.deleteBook(widget.bookId);
+      await _packageService.deletePackage(contentHash);
       widget.onUpdated?.call();
       if (mounted) Navigator.of(context).pop();
     }
@@ -162,19 +175,30 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
-    if (_isLoading || _book == null) {
-      return const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
+    if (_loadError != null) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('GotIt')),
+        body: ErrorState(onRetry: _loadData),
       );
+    }
+
+    if (_isLoading || _book == null) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
     final book = _book!;
     final totalQuestions = book.totalQuestions;
     final answeredCount = _answers.length;
-    final correctCount = _answers.values.where((a) => a.isCorrect == true).length;
-    final wrongCount = _answers.values.where((a) => a.isCorrect == false).length;
+    final correctCount = _answers.values
+        .where((a) => a.isCorrect == true)
+        .length;
+    final wrongCount = _answers.values
+        .where((a) => a.isCorrect == false)
+        .length;
     final markedCount = _answers.values.where((a) => a.isMarked).length;
-    final accuracy = answeredCount > 0 ? (correctCount / answeredCount * 100).round() : 0;
+    final accuracy = answeredCount > 0
+        ? (correctCount / answeredCount * 100).round()
+        : 0;
 
     return Scaffold(
       appBar: AppBar(
@@ -187,13 +211,16 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
               if (val == 'delete') _deleteBook();
             },
             itemBuilder: (ctx) => [
-              const PopupMenuItem(
+              PopupMenuItem(
                 value: 'clear',
-                child: Text('Clear Records'),
+                child: Text(context.l10n.clearRecords),
               ),
-              const PopupMenuItem(
+              PopupMenuItem(
                 value: 'delete',
-                child: Text('Delete Book', style: TextStyle(color: AppColors.errorColor)),
+                child: Text(
+                  context.l10n.deleteBook,
+                  style: const TextStyle(color: AppColors.errorColor),
+                ),
               ),
             ],
           ),
@@ -213,7 +240,8 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                     fontWeight: FontWeight.bold,
                   ),
                 ),
-                if (book.description != null && book.description!.isNotEmpty) ...[
+                if (book.description != null &&
+                    book.description!.isNotEmpty) ...[
                   const SizedBox(height: 6),
                   Text(
                     book.description!,
@@ -224,7 +252,10 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                 ],
                 const SizedBox(height: 10),
                 Text(
-                  'Total $totalQuestions Questions • ${book.totalNodes} Chapters',
+                  context.l10n.questionsChaptersInline(
+                    totalQuestions,
+                    book.totalNodes,
+                  ),
                   style: theme.textTheme.labelMedium?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
@@ -244,17 +275,24 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                     key: AppKeys.bookDetailPracticeButton,
                     style: FilledButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 12),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                     ),
                     onPressed: () {
-                      Navigator.of(context, rootNavigator: true).push(
-                        MaterialPageRoute(
-                          builder: (_) => PracticeScreen(bookId: book.id, mode: 'Practice'),
-                        ),
-                      ).then((_) => _loadData());
+                      Navigator.of(context, rootNavigator: true)
+                          .push(
+                            MaterialPageRoute(
+                              builder: (_) => PracticeScreen(
+                                bookId: book.id,
+                                mode: 'Practice',
+                              ),
+                            ),
+                          )
+                          .then((_) => _loadData());
                     },
                     icon: const Icon(Icons.play_arrow_rounded),
-                    label: const Text('Practice'),
+                    label: Text(context.l10n.practice),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -263,17 +301,21 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                     key: AppKeys.bookDetailTestButton,
                     style: OutlinedButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 12),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                     ),
                     onPressed: () {
-                      Navigator.of(context, rootNavigator: true).push(
-                        MaterialPageRoute(
-                          builder: (_) => TestScreen(bookId: book.id),
-                        ),
-                      ).then((_) => _loadData());
+                      Navigator.of(context, rootNavigator: true)
+                          .push(
+                            MaterialPageRoute(
+                              builder: (_) => TestScreen(bookId: book.id),
+                            ),
+                          )
+                          .then((_) => _loadData());
                     },
                     icon: const Icon(Icons.timer_rounded, size: 18),
-                    label: const Text('Test'),
+                    label: Text(context.l10n.test),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -282,17 +324,24 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                     key: AppKeys.bookDetailPreviewButton,
                     style: OutlinedButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 12),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                     ),
                     onPressed: () {
-                      Navigator.of(context, rootNavigator: true).push(
-                        MaterialPageRoute(
-                          builder: (_) => PracticeScreen(bookId: book.id, mode: 'Preview'),
-                        ),
-                      ).then((_) => _loadData());
+                      Navigator.of(context, rootNavigator: true)
+                          .push(
+                            MaterialPageRoute(
+                              builder: (_) => PracticeScreen(
+                                bookId: book.id,
+                                mode: 'Preview',
+                              ),
+                            ),
+                          )
+                          .then((_) => _loadData());
                     },
                     icon: const Icon(Icons.visibility_rounded, size: 18),
-                    label: const Text('Preview'),
+                    label: Text(context.l10n.preview),
                   ),
                 ),
               ],
@@ -301,42 +350,63 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
 
           // Active session resume banner
           if (_sessions.any((s) => s.isActive)) ...[
-            Builder(builder: (context) {
-              final active = _sessions.firstWhere((s) => s.isActive);
-              return Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                child: Card(
-                  color: theme.colorScheme.primaryContainer.withValues(alpha: 0.5),
-                  child: ListTile(
-                    leading: const Icon(Icons.history_toggle_off_rounded),
-                    title: Text('Continue ${active.mode} Session'),
-                    subtitle: Text('Progress: ${active.currentIndex + 1}/${active.totalQuestions}'),
-                    trailing: FilledButton.tonal(
-                      key: AppKeys.bookDetailResumeButton,
-                      onPressed: () {
-                        Navigator.of(context, rootNavigator: true).push(
-                          MaterialPageRoute(
-                            builder: (_) => PracticeScreen(
-                              bookId: book.id,
-                              mode: active.mode,
-                            ),
-                          ),
-                        ).then((_) => _loadData());
-                      },
-                      child: const Text('Resume'),
+            Builder(
+              builder: (context) {
+                final active = _sessions.firstWhere((s) => s.isActive);
+                return Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 4,
+                  ),
+                  child: Card(
+                    color: theme.colorScheme.primaryContainer.withValues(
+                      alpha: 0.5,
+                    ),
+                    child: ListTile(
+                      leading: const Icon(Icons.history_toggle_off_rounded),
+                      title: Text(context.l10n.continueSession(active.mode)),
+                      subtitle: Text(
+                        context.l10n.progressInline(
+                          active.currentIndex + 1,
+                          active.totalQuestions,
+                        ),
+                      ),
+                      trailing: FilledButton.tonal(
+                        key: AppKeys.bookDetailResumeButton,
+                        onPressed: () {
+                          Navigator.of(context, rootNavigator: true)
+                              .push(
+                                MaterialPageRoute(
+                                  builder: (_) => PracticeScreen(
+                                    bookId: book.id,
+                                    mode: active.mode,
+                                  ),
+                                ),
+                              )
+                              .then((_) => _loadData());
+                        },
+                        child: Text(context.l10n.resume),
+                      ),
                     ),
                   ),
-                ),
-              );
-            }),
+                );
+              },
+            ),
           ],
 
           // Learning Stats Section
           Padding(
-            padding: const EdgeInsets.only(left: 20, right: 20, top: 16, bottom: 8),
+            padding: const EdgeInsets.only(
+              left: 20,
+              right: 20,
+              top: 16,
+              bottom: 8,
+            ),
             child: Text(
-              'Learning Overview',
-              style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+              context.l10n.learningOverview,
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.bold,
+              ),
             ),
           ),
           Padding(
@@ -349,25 +419,54 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
               mainAxisSpacing: 8,
               childAspectRatio: 1.4,
               children: [
-                MetricCard(label: 'Answered', value: '$answeredCount'),
-                MetricCard(label: 'Accuracy', value: '$accuracy%', valueColor: AppColors.seedColor),
-                MetricCard(label: 'Marked', value: '$markedCount', valueColor: AppColors.warningColor),
-                MetricCard(label: 'Correct', value: '$correctCount', valueColor: AppColors.successColor),
-                MetricCard(label: 'Wrong', value: '$wrongCount', valueColor: AppColors.errorColor),
-                MetricCard(label: 'Due Today', value: '${_srsStats.dueToday}'),
+                MetricCard(
+                  label: context.l10n.answered,
+                  value: '$answeredCount',
+                ),
+                MetricCard(
+                  label: context.l10n.accuracy,
+                  value: '$accuracy%',
+                  valueColor: AppColors.seedColor,
+                ),
+                MetricCard(
+                  label: context.l10n.marked,
+                  value: '$markedCount',
+                  valueColor: AppColors.warningColor,
+                ),
+                MetricCard(
+                  label: context.l10n.correct,
+                  value: '$correctCount',
+                  valueColor: AppColors.successColor,
+                ),
+                MetricCard(
+                  label: context.l10n.wrong,
+                  value: '$wrongCount',
+                  valueColor: AppColors.errorColor,
+                ),
+                MetricCard(
+                  label: context.l10n.dueTodayLabel,
+                  value: '${_srsStats.dueToday}',
+                ),
               ],
             ),
           ),
 
           // Collections Section
           Padding(
-            padding: const EdgeInsets.only(left: 20, right: 20, top: 20, bottom: 8),
+            padding: const EdgeInsets.only(
+              left: 20,
+              right: 20,
+              top: 20,
+              bottom: 8,
+            ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  'Collections',
-                  style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                  context.l10n.collectionsLabel,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
                 IconButton(
                   icon: const Icon(Icons.add_rounded, size: 22),
@@ -384,18 +483,23 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                 runSpacing: 8,
                 children: _collections.map((c) {
                   return ActionChip(
-                    avatar: const Icon(Icons.bookmark_outline_rounded, size: 16),
+                    avatar: const Icon(
+                      Icons.bookmark_outline_rounded,
+                      size: 16,
+                    ),
                     label: Text(c.name),
                     onPressed: () {
-                      Navigator.of(context, rootNavigator: true).push(
-                        MaterialPageRoute(
-                          builder: (_) => PracticeScreen(
-                            bookId: book.id,
-                            collectionId: c.id,
-                            mode: 'Practice',
-                          ),
-                        ),
-                      ).then((_) => _loadData());
+                      Navigator.of(context, rootNavigator: true)
+                          .push(
+                            MaterialPageRoute(
+                              builder: (_) => PracticeScreen(
+                                bookId: book.id,
+                                collectionId: c.id,
+                                mode: 'Practice',
+                              ),
+                            ),
+                          )
+                          .then((_) => _loadData());
                     },
                   );
                 }).toList(),
@@ -405,24 +509,31 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
               child: Text(
-                'No custom collections yet.',
+                context.l10n.noCustomCollections,
                 style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
               ),
             ),
 
           // Chapter / Node Tree Section
           Padding(
-            padding: const EdgeInsets.only(left: 20, right: 20, top: 20, bottom: 8),
+            padding: const EdgeInsets.only(
+              left: 20,
+              right: 20,
+              top: 20,
+              bottom: 8,
+            ),
             child: Text(
-              'Chapters & Sections',
-              style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+              context.l10n.chaptersSections,
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.bold,
+              ),
             ),
           ),
           if (_nodes.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
               child: Text(
-                'No chapters available.',
+                context.l10n.noChapters,
                 style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
               ),
             )
@@ -453,20 +564,25 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
         } else {
           return ListTile(
             key: AppKeys.bookDetailNodeTile(node.id),
-            contentPadding: EdgeInsets.only(left: 16.0 + (depth * 16.0), right: 16),
+            contentPadding: EdgeInsets.only(
+              left: 16.0 + (depth * 16.0),
+              right: 16,
+            ),
             title: Text(node.displayTitle),
-            subtitle: Text('${node.questionCount} questions'),
+            subtitle: Text(context.l10n.questionCount(node.questionCount)),
             trailing: const Icon(Icons.chevron_right_rounded, size: 20),
             onTap: () {
-              Navigator.of(context, rootNavigator: true).push(
-                MaterialPageRoute(
-                  builder: (_) => PracticeScreen(
-                    bookId: widget.bookId,
-                    nodeId: node.id,
-                    mode: 'Practice',
-                  ),
-                ),
-              ).then((_) => _loadData());
+              Navigator.of(context, rootNavigator: true)
+                  .push(
+                    MaterialPageRoute(
+                      builder: (_) => PracticeScreen(
+                        bookId: widget.bookId,
+                        nodeId: node.id,
+                        mode: 'Practice',
+                      ),
+                    ),
+                  )
+                  .then((_) => _loadData());
             },
           );
         }
@@ -480,7 +596,8 @@ class _ChapterNodeExpansionTile extends StatefulWidget {
   final int depth;
   final int bookId;
   final VoidCallback onRefresh;
-  final Widget Function(List<Node> nodes, int depth, String? parentId) buildSubtree;
+  final Widget Function(List<Node> nodes, int depth, String? parentId)
+  buildSubtree;
 
   const _ChapterNodeExpansionTile({
     super.key,
@@ -492,7 +609,8 @@ class _ChapterNodeExpansionTile extends StatefulWidget {
   });
 
   @override
-  State<_ChapterNodeExpansionTile> createState() => _ChapterNodeExpansionTileState();
+  State<_ChapterNodeExpansionTile> createState() =>
+      _ChapterNodeExpansionTileState();
 }
 
 class _ChapterNodeExpansionTileState extends State<_ChapterNodeExpansionTile> {
@@ -519,7 +637,7 @@ class _ChapterNodeExpansionTileState extends State<_ChapterNodeExpansionTile> {
         ),
       ),
       subtitle: Text(
-        '${node.questionCount} questions',
+        context.l10n.questionCount(node.questionCount),
         style: theme.textTheme.bodySmall?.copyWith(
           color: theme.colorScheme.onSurfaceVariant,
         ),
@@ -549,18 +667,23 @@ class _ChapterNodeExpansionTileState extends State<_ChapterNodeExpansionTile> {
               child: InkWell(
                 key: AppKeys.bookDetailNodePracticeAll(node.id),
                 onTap: () {
-                  Navigator.of(context, rootNavigator: true).push(
-                    MaterialPageRoute(
-                      builder: (_) => PracticeScreen(
-                        bookId: widget.bookId,
-                        nodeId: node.id,
-                        mode: 'Practice',
-                      ),
-                    ),
-                  ).then((_) => widget.onRefresh());
+                  Navigator.of(context, rootNavigator: true)
+                      .push(
+                        MaterialPageRoute(
+                          builder: (_) => PracticeScreen(
+                            bookId: widget.bookId,
+                            nodeId: node.id,
+                            mode: 'Practice',
+                          ),
+                        ),
+                      )
+                      .then((_) => widget.onRefresh());
                 },
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 11,
+                  ),
                   child: Row(
                     children: [
                       Icon(
@@ -571,7 +694,7 @@ class _ChapterNodeExpansionTileState extends State<_ChapterNodeExpansionTile> {
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
-                          'Practice All Chapter Questions',
+                          context.l10n.practiceAllChapter,
                           style: theme.textTheme.bodyMedium?.copyWith(
                             color: theme.colorScheme.primary,
                             fontWeight: FontWeight.w600,
@@ -579,13 +702,18 @@ class _ChapterNodeExpansionTileState extends State<_ChapterNodeExpansionTile> {
                         ),
                       ),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
                         decoration: BoxDecoration(
-                          color: theme.colorScheme.primary.withValues(alpha: 0.12),
+                          color: theme.colorScheme.primary.withValues(
+                            alpha: 0.12,
+                          ),
                           borderRadius: BorderRadius.circular(10),
                         ),
                         child: Text(
-                          '${node.questionCount} Qs',
+                          context.l10n.testQuestionCountQs(node.questionCount),
                           style: theme.textTheme.labelSmall?.copyWith(
                             color: theme.colorScheme.primary,
                             fontWeight: FontWeight.bold,

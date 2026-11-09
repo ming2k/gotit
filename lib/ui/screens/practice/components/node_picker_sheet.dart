@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+
 import '../../../../core/constants/app_keys.dart';
 import '../../../../data/models/node.dart';
+import '../../../../l10n/l10n.dart';
 
 class NodePickerSheet extends StatelessWidget {
   final List<Node> nodes;
@@ -41,7 +43,9 @@ class NodePickerSheet extends StatelessWidget {
               width: 36,
               height: 4,
               decoration: BoxDecoration(
-                color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.3),
+                color: theme.colorScheme.onSurfaceVariant.withValues(
+                  alpha: 0.3,
+                ),
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
@@ -51,7 +55,7 @@ class NodePickerSheet extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(
-                    'Select Chapter',
+                    context.l10n.selectChapter,
                     style: theme.textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.bold,
                     ),
@@ -71,9 +75,12 @@ class NodePickerSheet extends StatelessWidget {
                 children: [
                   ListTile(
                     key: AppKeys.nodePickerAllTile,
-                    title: const Text('All Questions'),
+                    title: Text(context.l10n.allQuestions),
                     trailing: currentPartitionId == 'all'
-                        ? Icon(Icons.check_rounded, color: theme.colorScheme.primary)
+                        ? Icon(
+                            Icons.check_rounded,
+                            color: theme.colorScheme.primary,
+                          )
                         : null,
                     onTap: () {
                       onNodeSelected('all');
@@ -91,12 +98,19 @@ class NodePickerSheet extends StatelessWidget {
                       title: Text(
                         node.displayTitle,
                         style: TextStyle(
-                          fontWeight: node.depth == 0 ? FontWeight.bold : FontWeight.normal,
+                          fontWeight: node.depth == 0
+                              ? FontWeight.bold
+                              : FontWeight.normal,
                         ),
                       ),
-                      subtitle: Text('${node.questionCount} questions'),
+                      subtitle: Text(
+                        context.l10n.questionCount(node.questionCount),
+                      ),
                       trailing: currentPartitionId == node.id
-                          ? Icon(Icons.check_rounded, color: theme.colorScheme.primary)
+                          ? Icon(
+                              Icons.check_rounded,
+                              color: theme.colorScheme.primary,
+                            )
                           : null,
                       onTap: () {
                         onNodeSelected(node.id);

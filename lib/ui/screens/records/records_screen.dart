@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../../core/constants/app_keys.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/formatters.dart';
@@ -6,6 +7,8 @@ import '../../../data/models/book.dart';
 import '../../../data/models/study_session.dart';
 import '../../../data/repositories/book_repository.dart';
 import '../../../data/repositories/study_session_repository.dart';
+import '../../../l10n/l10n.dart';
+import '../../common/error_state.dart';
 import '../../common/empty_state.dart';
 import '../../common/metric_card.dart';
 import '../practice/practice_screen.dart';
@@ -28,6 +31,7 @@ class _RecordsScreenState extends State<RecordsScreen> {
   List<StudySession> _sessions = [];
   Map<int, Book> _bookMap = {};
   bool _isLoading = true;
+  String? _loadError;
 
   @override
   void initState() {
@@ -36,27 +40,43 @@ class _RecordsScreenState extends State<RecordsScreen> {
   }
 
   Future<void> _loadData() async {
-    setState(() => _isLoading = true);
-    final sessions = await widget.sessionRepository.getAllSessions();
-    final books = await widget.bookRepository.getBooks();
-    final bookMap = {for (final b in books) b.id: b};
-
-    if (!mounted) return;
     setState(() {
-      _sessions = sessions;
-      _bookMap = bookMap;
-      _isLoading = false;
+      _isLoading = true;
+      _loadError = null;
     });
+    try {
+      final sessions = await widget.sessionRepository.getAllSessions();
+      final books = await widget.bookRepository.getBooks();
+      final bookMap = {for (final b in books) b.id: b};
+
+      if (!mounted) return;
+      setState(() {
+        _sessions = sessions;
+        _bookMap = bookMap;
+        _isLoading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _loadError = '$error';
+      });
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
-    if (_isLoading) {
-      return const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
+    if (_loadError != null) {
+      return Scaffold(
+        appBar: AppBar(title: Text(context.l10n.studyRecords)),
+        body: ErrorState(onRetry: _loadData),
       );
+    }
+
+    if (_isLoading) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
     final totalSessions = _sessions.length;
@@ -64,23 +84,26 @@ class _RecordsScreenState extends State<RecordsScreen> {
     final activeSessions = _sessions.where((s) => s.isActive).length;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Study Records')),
+      appBar: AppBar(title: Text(context.l10n.studyRecords)),
       body: RefreshIndicator(
         onRefresh: _loadData,
         child: _sessions.isEmpty
-            ? const EmptyState(
+            ? EmptyState(
                 icon: Icons.history_rounded,
-                title: 'No study history yet',
-                message: 'Start practicing to record your study progress.',
+                title: context.l10n.noStudyHistory,
+                message: context.l10n.noStudyHistoryMessage,
               )
             : ListView(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 12,
+                ),
                 children: [
                   Row(
                     children: [
                       Expanded(
                         child: MetricCard(
-                          label: 'Total',
+                          label: context.l10n.total,
                           value: '$totalSessions',
                           icon: Icons.timer_rounded,
                         ),
@@ -88,7 +111,7 @@ class _RecordsScreenState extends State<RecordsScreen> {
                       const SizedBox(width: 8),
                       Expanded(
                         child: MetricCard(
-                          label: 'Completed',
+                          label: context.l10n.completed,
                           value: '$completedSessions',
                           valueColor: AppColors.successColor,
                           icon: Icons.check_circle_outline_rounded,
@@ -97,7 +120,7 @@ class _RecordsScreenState extends State<RecordsScreen> {
                       const SizedBox(width: 8),
                       Expanded(
                         child: MetricCard(
-                          label: 'Active',
+                          label: context.l10n.active,
                           value: '$activeSessions',
                           valueColor: AppColors.seedColor,
                           icon: Icons.play_arrow_rounded,
@@ -107,7 +130,7 @@ class _RecordsScreenState extends State<RecordsScreen> {
                   ),
                   const SizedBox(height: 20),
                   Text(
-                    'History',
+                    context.l10n.history,
                     style: theme.textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.bold,
                     ),
@@ -115,7 +138,9 @@ class _RecordsScreenState extends State<RecordsScreen> {
                   const SizedBox(height: 8),
                   ..._sessions.map((s) {
                     final book = _bookMap[s.bookId];
-                    final bookName = book?.displayName ?? 'Question Bank #${s.bookId}';
+                    final bookName =
+                        book?.displayName ??
+                        context.l10n.questionBankHash(s.bookId);
 
                     return Card(
                       key: AppKeys.recordItem(s.id),
@@ -146,7 +171,12 @@ class _RecordsScreenState extends State<RecordsScreen> {
                           overflow: TextOverflow.ellipsis,
                         ),
                         subtitle: Text(
-                          '${s.mode} • Progress: ${s.currentIndex + 1}/${s.totalQuestions} • ${Formatters.formatRelativeDate(s.lastActiveTime)}',
+                          context.l10n.sessionProgress(
+                            s.mode,
+                            s.currentIndex + 1,
+                            s.totalQuestions,
+                            Formatters.formatRelativeDate(s.lastActiveTime),
+                          ),
                           style: TextStyle(
                             color: theme.colorScheme.onSurfaceVariant,
                             fontSize: 12,
@@ -162,18 +192,24 @@ class _RecordsScreenState extends State<RecordsScreen> {
                                   ),
                                 ),
                                 onPressed: () {
-                                  Navigator.of(context, rootNavigator: true).push(
-                                    MaterialPageRoute(
-                                      builder: (_) => PracticeScreen(
-                                        bookId: s.bookId,
-                                        mode: s.mode,
-                                      ),
-                                    ),
-                                  ).then((_) => _loadData());
+                                  Navigator.of(context, rootNavigator: true)
+                                      .push(
+                                        MaterialPageRoute(
+                                          builder: (_) => PracticeScreen(
+                                            bookId: s.bookId,
+                                            mode: s.mode,
+                                          ),
+                                        ),
+                                      )
+                                      .then((_) => _loadData());
                                 },
-                                child: const Text('Resume'),
+                                child: Text(context.l10n.resume),
                               )
-                            : const Icon(Icons.check_rounded, color: Colors.grey, size: 20),
+                            : const Icon(
+                                Icons.check_rounded,
+                                color: Colors.grey,
+                                size: 20,
+                              ),
                       ),
                     );
                   }),

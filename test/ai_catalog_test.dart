@@ -1,8 +1,10 @@
 import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gotit/data/models/ai_connection_profile.dart';
 import 'package:gotit/data/models/chat_message.dart';
 import 'package:gotit/data/repositories/settings_repository.dart';
+import 'package:gotit/data/security/secret_store.dart';
 import 'package:gotit/domain/services/ai_provider_catalog.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -18,10 +20,22 @@ void main() {
       expect(providers.length, 5);
 
       final ids = providers.map((p) => p.id).toList();
-      expect(ids, ['estuary', 'deepseek', 'google-ai-studio', 'openai', 'custom']);
+      expect(ids, [
+        'estuary',
+        'deepseek',
+        'google-ai-studio',
+        'openai',
+        'custom',
+      ]);
 
       final names = providers.map((p) => p.name).toList();
-      expect(names, ['Estuary', 'DeepSeek', 'Google AI Studio', 'OpenAI', 'Custom Gateway']);
+      expect(names, [
+        'Estuary',
+        'DeepSeek',
+        'Google AI Studio',
+        'OpenAI',
+        'Custom Gateway',
+      ]);
     });
 
     test('Google AI Studio provider supports Native Gemini SSE and OpenAI compatibility', () {
@@ -30,11 +44,17 @@ void main() {
       expect(google.supportsMultipleProtocols, true);
       expect(google.supportedProtocols, [AiProtocol.gemini, AiProtocol.openai]);
       expect(google.defaultProtocol, AiProtocol.gemini);
-      expect(google.defaultBaseUrl, 'https://generativelanguage.googleapis.com');
+      expect(
+        google.defaultBaseUrl,
+        'https://generativelanguage.googleapis.com',
+      );
       expect(google.usesCustomHost, false);
 
       // Provider ID alias resolution
-      expect(AiProviderCatalog.resolve('google-aistudio').id, 'google-ai-studio');
+      expect(
+        AiProviderCatalog.resolve('google-aistudio').id,
+        'google-ai-studio',
+      );
       expect(AiProviderCatalog.resolve('google-gemini').id, 'google-ai-studio');
       expect(AiProviderCatalog.resolve('gemini').id, 'google-ai-studio');
       expect(AiProviderCatalog.resolve('aistudio').id, 'google-ai-studio');
@@ -43,7 +63,10 @@ void main() {
     test('Estuary supports Responses and Gemini native protocols', () {
       final estuary = AiProviderCatalog.resolve('estuary');
       expect(estuary.supportsMultipleProtocols, true);
-      expect(estuary.supportedProtocols, [AiProtocol.responses, AiProtocol.gemini]);
+      expect(estuary.supportedProtocols, [
+        AiProtocol.responses,
+        AiProtocol.gemini,
+      ]);
       expect(estuary.defaultProtocol, AiProtocol.responses);
       expect(estuary.usesCustomHost, true);
       expect(estuary.defaultBaseUrl, 'https://ai.hihusky.com');
@@ -92,68 +115,98 @@ void main() {
       expect(AiProtocol.fromId('invalid'), AiProtocol.gemini);
     });
 
-    test('Modern OpenAI Responses API protocol formats endpoints and payloads', () {
-      // 1. Endpoint formatting with and without trailing /v1
-      final responsesUrl = AiProtocol.responses.buildStreamEndpoint(
-        baseUrl: 'https://api.deepseek.com',
-        model: 'deepseek-chat',
-      );
-      expect(responsesUrl, 'https://api.deepseek.com/v1/responses');
+    test(
+      'Modern OpenAI Responses API protocol formats endpoints and payloads',
+      () {
+        // 1. Endpoint formatting with and without trailing /v1
+        final responsesUrl = AiProtocol.responses.buildStreamEndpoint(
+          baseUrl: 'https://api.deepseek.com',
+          model: 'deepseek-chat',
+        );
+        expect(responsesUrl, 'https://api.deepseek.com/v1/responses');
 
-      final responsesUrlWithV1 = AiProtocol.responses.buildStreamEndpoint(
-        baseUrl: 'https://api.deepseek.com/v1',
-        model: 'deepseek-chat',
-      );
-      expect(responsesUrlWithV1, 'https://api.deepseek.com/v1/responses');
+        final responsesUrlWithV1 = AiProtocol.responses.buildStreamEndpoint(
+          baseUrl: 'https://api.deepseek.com/v1',
+          model: 'deepseek-chat',
+        );
+        expect(responsesUrlWithV1, 'https://api.deepseek.com/v1/responses');
 
-      final testUrl = AiProtocol.responses.buildTestEndpoint(
-        baseUrl: 'https://api.deepseek.com',
-        model: 'deepseek-chat',
-      );
-      expect(testUrl, 'https://api.deepseek.com/v1/responses');
+        final testUrl = AiProtocol.responses.buildTestEndpoint(
+          baseUrl: 'https://api.deepseek.com',
+          model: 'deepseek-chat',
+        );
+        expect(testUrl, 'https://api.deepseek.com/v1/responses');
 
-      // 2. Auth headers
-      final headers = AiProtocol.responses.buildHeaders('deepseek-key-123');
-      expect(headers['Authorization'], 'Bearer deepseek-key-123');
-      expect(headers['Content-Type'], 'application/json');
+        // 2. Auth headers
+        final headers = AiProtocol.responses.buildHeaders('deepseek-key-123');
+        expect(headers['Authorization'], 'Bearer deepseek-key-123');
+        expect(headers['Content-Type'], 'application/json');
 
-      // 3. Streaming request body structure with reasoning effort
-      final body = AiProtocol.responses.buildStreamRequestBody(
-        model: 'deepseek-reasoner',
-        systemPrompt: 'You are an AI study assistant.',
-        context: 'Question: What is 2+2?',
-        history: [
-          ChatMessage(sessionId: 1, text: 'Hello', isUser: true, timestamp: 0),
-          ChatMessage(sessionId: 1, text: 'Hi! How can I help?', isUser: false, timestamp: 1),
-          ChatMessage(sessionId: 1, text: 'Explain choice A', isUser: true, timestamp: 2),
-        ],
-        thinkingMode: 'enabled',
-        reasoningEffort: 'high',
-      );
-      final decoded = jsonDecode(body) as Map<String, dynamic>;
-      expect(decoded['model'], 'deepseek-reasoner');
-      expect(decoded['stream'], true);
-      expect((decoded['instructions'] as String).contains('You are an AI study assistant.'), true);
-      expect((decoded['instructions'] as String).contains('Study Context:\nQuestion: What is 2+2?'), true);
-      final inputList = decoded['input'] as List;
-      expect(inputList.length, 3);
-      expect(inputList[0]['role'], 'user');
-      expect(inputList[0]['content'], 'Hello');
-      expect(inputList[1]['role'], 'assistant');
-      expect(inputList[1]['content'], 'Hi! How can I help?');
-      expect(inputList[2]['role'], 'user');
-      expect(inputList[2]['content'], 'Explain choice A');
-      // Native reasoning payload
-      expect(decoded['reasoning'], {'effort': 'high'});
+        // 3. Streaming request body structure with reasoning effort
+        final body = AiProtocol.responses.buildStreamRequestBody(
+          model: 'deepseek-reasoner',
+          systemPrompt: 'You are an AI study assistant.',
+          context: 'Question: What is 2+2?',
+          history: [
+            ChatMessage(
+              sessionId: 1,
+              text: 'Hello',
+              isUser: true,
+              timestamp: 0,
+            ),
+            ChatMessage(
+              sessionId: 1,
+              text: 'Hi! How can I help?',
+              isUser: false,
+              timestamp: 1,
+            ),
+            ChatMessage(
+              sessionId: 1,
+              text: 'Explain choice A',
+              isUser: true,
+              timestamp: 2,
+            ),
+          ],
+          thinkingMode: 'enabled',
+          reasoningEffort: 'high',
+        );
+        final decoded = jsonDecode(body) as Map<String, dynamic>;
+        expect(decoded['model'], 'deepseek-reasoner');
+        expect(decoded['stream'], true);
+        expect(
+          (decoded['instructions'] as String).contains(
+            'You are an AI study assistant.',
+          ),
+          true,
+        );
+        expect(
+          (decoded['instructions'] as String).contains(
+            'Study Context:\nQuestion: What is 2+2?',
+          ),
+          true,
+        );
+        final inputList = decoded['input'] as List;
+        expect(inputList.length, 3);
+        expect(inputList[0]['role'], 'user');
+        expect(inputList[0]['content'], 'Hello');
+        expect(inputList[1]['role'], 'assistant');
+        expect(inputList[1]['content'], 'Hi! How can I help?');
+        expect(inputList[2]['role'], 'user');
+        expect(inputList[2]['content'], 'Explain choice A');
+        // Native reasoning payload
+        expect(decoded['reasoning'], {'effort': 'high'});
 
-      // 4. Test request body
-      final testBody = AiProtocol.responses.buildTestRequestBody('deepseek-chat');
-      final decodedTest = jsonDecode(testBody) as Map<String, dynamic>;
-      expect(decodedTest['model'], 'deepseek-chat');
-      expect(decodedTest['input'], 'Ping! Reply with "OK"');
-      expect(decodedTest['max_output_tokens'], 128);
-      expect(decodedTest['stream'], false);
-    });
+        // 4. Test request body
+        final testBody = AiProtocol.responses.buildTestRequestBody(
+          'deepseek-chat',
+        );
+        final decodedTest = jsonDecode(testBody) as Map<String, dynamic>;
+        expect(decodedTest['model'], 'deepseek-chat');
+        expect(decodedTest['input'], 'Ping! Reply with "OK"');
+        expect(decodedTest['max_output_tokens'], 128);
+        expect(decodedTest['stream'], false);
+      },
+    );
 
     test('Responses API SSE parser handles text, reasoning, and structured delta events', () {
       // Standard output_text delta
@@ -165,11 +218,15 @@ void main() {
       expect(AiProtocol.responses.parseSseDataChunk(chunk2), ['world']);
 
       // Reasoning delta
-      final chunk3 = '{"type":"response.reasoning_text.delta","delta":"Let us analyze step by step."}';
-      expect(AiProtocol.responses.parseSseDataChunk(chunk3), ['Let us analyze step by step.']);
+      final chunk3 =
+          '{"type":"response.reasoning_text.delta","delta":"Let us analyze step by step."}';
+      expect(AiProtocol.responses.parseSseDataChunk(chunk3), [
+        'Let us analyze step by step.',
+      ]);
 
       // Content part delta object
-      final chunk4 = '{"type":"response.content_part.delta","delta":{"type":"text","text":"!"}}';
+      final chunk4 =
+          '{"type":"response.content_part.delta","delta":{"type":"text","text":"!"}}';
       expect(AiProtocol.responses.parseSseDataChunk(chunk4), ['!']);
 
       // Direct delta object
@@ -177,9 +234,20 @@ void main() {
       expect(AiProtocol.responses.parseSseDataChunk(chunk5), ['direct text']);
 
       // Non-text lifecycle events return empty list
-      expect(AiProtocol.responses.parseSseDataChunk('{"type":"response.created"}'), isEmpty);
-      expect(AiProtocol.responses.parseSseDataChunk('{"type":"response.output_item.added"}'), isEmpty);
-      expect(AiProtocol.responses.parseSseDataChunk('{"type":"response.completed"}'), isEmpty);
+      expect(
+        AiProtocol.responses.parseSseDataChunk('{"type":"response.created"}'),
+        isEmpty,
+      );
+      expect(
+        AiProtocol.responses.parseSseDataChunk(
+          '{"type":"response.output_item.added"}',
+        ),
+        isEmpty,
+      );
+      expect(
+        AiProtocol.responses.parseSseDataChunk('{"type":"response.completed"}'),
+        isEmpty,
+      );
       expect(AiProtocol.responses.parseSseDataChunk('invalid json'), isEmpty);
     });
 
@@ -201,7 +269,9 @@ void main() {
         model: 'gemini-2.5-flash',
         systemPrompt: 'System prompt',
         context: 'Context data',
-        history: [ChatMessage(sessionId: 1, text: 'Hello', isUser: true, timestamp: 0)],
+        history: [
+          ChatMessage(sessionId: 1, text: 'Hello', isUser: true, timestamp: 0),
+        ],
       );
       expect(geminiBody.contains('contents'), true);
 
@@ -219,7 +289,9 @@ void main() {
         model: 'gpt-4o',
         systemPrompt: 'System prompt',
         context: 'Context data',
-        history: [ChatMessage(sessionId: 1, text: 'Hello', isUser: true, timestamp: 0)],
+        history: [
+          ChatMessage(sessionId: 1, text: 'Hello', isUser: true, timestamp: 0),
+        ],
       );
       expect(openAiBody.contains('messages'), true);
       expect(openAiBody.contains('"stream":true'), true);
@@ -271,9 +343,24 @@ void main() {
         systemPrompt: 'You are an expert tutor.',
         context: 'Question: Solve x + 2 = 5.',
         history: [
-          ChatMessage(sessionId: 1, text: 'First user prompt', isUser: true, timestamp: 1),
-          ChatMessage(sessionId: 1, text: 'Second user prompt consecutive', isUser: true, timestamp: 2),
-          ChatMessage(sessionId: 1, text: 'Model response', isUser: false, timestamp: 3),
+          ChatMessage(
+            sessionId: 1,
+            text: 'First user prompt',
+            isUser: true,
+            timestamp: 1,
+          ),
+          ChatMessage(
+            sessionId: 1,
+            text: 'Second user prompt consecutive',
+            isUser: true,
+            timestamp: 2,
+          ),
+          ChatMessage(
+            sessionId: 1,
+            text: 'Model response',
+            isUser: false,
+            timestamp: 3,
+          ),
         ],
         thinkingMode: 'enabled',
         reasoningEffort: 'high',
@@ -286,7 +373,10 @@ void main() {
       final sysParts = decoded['system_instruction']['parts'] as List;
       final sysText = sysParts.first['text'] as String;
       expect(sysText.contains('You are an expert tutor.'), true);
-      expect(sysText.contains('Study Context:\nQuestion: Solve x + 2 = 5.'), true);
+      expect(
+        sysText.contains('Study Context:\nQuestion: Solve x + 2 = 5.'),
+        true,
+      );
 
       // 2. Strict alternating contents: consecutive user turns are merged
       final contents = decoded['contents'] as List;
@@ -308,7 +398,10 @@ void main() {
       expect(decoded.containsKey('safetySettings'), true);
       final safetySettings = decoded['safetySettings'] as List;
       expect(safetySettings.length, 4);
-      expect(safetySettings.every((s) => s['threshold'] == 'BLOCK_ONLY_HIGH'), true);
+      expect(
+        safetySettings.every((s) => s['threshold'] == 'BLOCK_ONLY_HIGH'),
+        true,
+      );
     });
 
     test('Google AI Studio Gemini SSE parser handles normal text, thoughts, errors, and safety blocks', () {
@@ -323,7 +416,7 @@ void main() {
               ],
               'role': 'model',
             },
-          }
+          },
         ],
       });
       final parsed = AiProtocol.gemini.parseSseDataChunk(chunkWithThought);
@@ -335,16 +428,16 @@ void main() {
           'code': 429,
           'message': 'Resource has been exhausted',
           'status': 'RESOURCE_EXHAUSTED',
-        }
+        },
       });
       final errorParsed = AiProtocol.gemini.parseSseDataChunk(errorChunk);
-      expect(errorParsed, ['\n[Google AI Studio Error: Resource has been exhausted]']);
+      expect(errorParsed, [
+        '\n[Google AI Studio Error: Resource has been exhausted]',
+      ]);
 
       // 3. Prompt feedback block reason
       final blockedChunk = jsonEncode({
-        'promptFeedback': {
-          'blockReason': 'SAFETY',
-        }
+        'promptFeedback': {'blockReason': 'SAFETY'},
       });
       final blockedParsed = AiProtocol.gemini.parseSseDataChunk(blockedChunk);
       expect(blockedParsed, ['\n[Response blocked by safety filter: SAFETY]']);
@@ -352,18 +445,19 @@ void main() {
       // 4. Abnormal finishReason with no text
       final finishReasonChunk = jsonEncode({
         'candidates': [
-          {
-            'finishReason': 'SAFETY',
-            'index': 0,
-          }
-        ]
+          {'finishReason': 'SAFETY', 'index': 0},
+        ],
       });
-      final finishParsed = AiProtocol.gemini.parseSseDataChunk(finishReasonChunk);
+      final finishParsed = AiProtocol.gemini.parseSseDataChunk(
+        finishReasonChunk,
+      );
       expect(finishParsed, ['\n[Generation ended: SAFETY]']);
     });
 
     test('Model IDs with models/ prefix are normalized across all request builders', () {
-      final geminiBody = AiProtocol.gemini.buildTestRequestBody('models/gemini-2.5-flash');
+      final geminiBody = AiProtocol.gemini.buildTestRequestBody(
+        'models/gemini-2.5-flash',
+      );
       expect(geminiBody.contains('contents'), true);
 
       final openAiBody = AiProtocol.openai.buildStreamRequestBody(
@@ -381,7 +475,8 @@ void main() {
         context: '',
         history: [],
       );
-      final decodedResponses = jsonDecode(responsesBody) as Map<String, dynamic>;
+      final decodedResponses =
+          jsonDecode(responsesBody) as Map<String, dynamic>;
       expect(decodedResponses['model'], 'gemini-2.5-flash');
     });
   });
@@ -392,7 +487,7 @@ void main() {
     setUp(() async {
       SharedPreferences.setMockInitialValues({});
       final prefs = await SharedPreferences.getInstance();
-      settings = SettingsRepository(prefs);
+      settings = SettingsRepository(prefs, InMemorySecretStore());
     });
 
     test('Provider credentials belong to Provider, not Model', () async {
@@ -467,19 +562,16 @@ void main() {
     test('Profile serialization uses pure provider keying', () {
       final profiles = {
         'estuary': const AiConnectionProfile(
-          apiKey: 'key-estuary',
           baseUrl: 'https://ai.hihusky.com',
           protocol: 'responses',
           selectedModel: 'gemini-3.8-flash',
         ),
         'deepseek': const AiConnectionProfile(
-          apiKey: 'key-deepseek',
           baseUrl: 'https://api.deepseek.com',
           protocol: 'responses',
           selectedModel: 'deepseek-chat',
         ),
         'openai': const AiConnectionProfile(
-          apiKey: 'key-openai',
           protocol: 'responses',
           selectedModel: 'gpt-4o',
         ),
@@ -489,11 +581,11 @@ void main() {
       final decoded = AiConnectionProfile.parseProfilesJson(encoded);
 
       expect(decoded.length, 3);
-      expect(decoded['estuary']?.apiKey, 'key-estuary');
+      expect(encoded, isNot(contains('apiKey')));
+      expect(encoded, isNot(contains('key-estuary')));
       expect(decoded['estuary']?.protocol, 'responses');
-      expect(decoded['deepseek']?.apiKey, 'key-deepseek');
+      expect(decoded['estuary']?.baseUrl, 'https://ai.hihusky.com');
       expect(decoded['deepseek']?.protocol, 'responses');
-      expect(decoded['openai']?.apiKey, 'key-openai');
       expect(decoded['openai']?.selectedModel, 'gpt-4o');
     });
   });

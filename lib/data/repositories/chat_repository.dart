@@ -17,7 +17,10 @@ class ChatRepository {
     return rows.map((r) => ChatSession.fromMap(r)).toList();
   }
 
-  Future<ChatSession> createSession(int questionId, [String title = 'New Chat']) async {
+  Future<ChatSession> createSession(
+    int questionId, [
+    String title = 'New Chat',
+  ]) async {
     final db = await _db.database;
     final now = DateTime.now().millisecondsSinceEpoch;
     final session = ChatSession(
@@ -32,12 +35,23 @@ class ChatRepository {
   Future<void> deleteSession(int sessionId) async {
     final db = await _db.database;
     await db.transaction((txn) async {
-      await txn.delete('ai_chat_history', where: 'sessionId = ?', whereArgs: [sessionId]);
-      await txn.delete('ai_chat_sessions', where: 'id = ?', whereArgs: [sessionId]);
+      await txn.delete(
+        'ai_chat_history',
+        where: 'sessionId = ?',
+        whereArgs: [sessionId],
+      );
+      await txn.delete(
+        'ai_chat_sessions',
+        where: 'id = ?',
+        whereArgs: [sessionId],
+      );
     });
   }
 
-  Future<void> updateScrollPosition(int sessionId, ChatScrollPosition position) async {
+  Future<void> updateScrollPosition(
+    int sessionId,
+    ChatScrollPosition position,
+  ) async {
     final db = await _db.database;
     await db.update(
       'ai_chat_sessions',
@@ -82,17 +96,23 @@ class ChatRepository {
 
   Future<void> clearBookChats(int bookId) async {
     final db = await _db.database;
-    await db.rawDelete('''
+    await db.rawDelete(
+      '''
       DELETE FROM ai_chat_history WHERE sessionId IN (
         SELECT id FROM ai_chat_sessions WHERE questionId IN (
           SELECT id FROM questions WHERE bookId = ?
         )
       )
-    ''', [bookId]);
-    await db.rawDelete('''
+    ''',
+      [bookId],
+    );
+    await db.rawDelete(
+      '''
       DELETE FROM ai_chat_sessions WHERE questionId IN (
         SELECT id FROM questions WHERE bookId = ?
       )
-    ''', [bookId]);
+    ''',
+      [bookId],
+    );
   }
 }

@@ -1,24 +1,22 @@
 import 'dart:convert';
+
 import '../../data/models/chat_message.dart';
 
 enum AiProtocol {
   gemini(
     id: 'gemini',
     display: 'Google AI Studio (Native SSE)',
-    endpointHint:
-        'Official Google AI Studio native protocol. Requests: {Base URL}/v1beta/models/...:streamGenerateContent',
+    endpointHint: 'Official Google AI Studio native protocol. Requests: {Base URL}/v1beta/models/...:streamGenerateContent',
   ),
   responses(
     id: 'responses',
     display: 'OpenAI (Responses API)',
-    endpointHint:
-        'Modern OpenAI Responses API protocol. Requests: {Base URL}/v1/responses',
+    endpointHint: 'Modern OpenAI Responses API protocol. Requests: {Base URL}/v1/responses',
   ),
   openai(
     id: 'openai',
     display: 'OpenAI (Chat Completions)',
-    endpointHint:
-        'OpenAI Chat Completions protocol. Requests: {Base URL}/v1/chat/completions or Google AI Studio /v1beta/openai/chat/completions',
+    endpointHint: 'OpenAI Chat Completions protocol. Requests: {Base URL}/v1/chat/completions or Google AI Studio /v1beta/openai/chat/completions',
   );
 
   final String id;
@@ -37,15 +35,16 @@ enum AiProtocol {
     return AiProtocol.gemini;
   }
 
-  String buildStreamEndpoint({
-    required String baseUrl,
-    required String model,
-  }) {
+  String buildStreamEndpoint({required String baseUrl, required String model}) {
     final cleanModel = model.startsWith('models/') ? model.substring(7) : model;
     switch (this) {
       case AiProtocol.gemini:
-        final host = baseUrl.isNotEmpty ? baseUrl : 'https://generativelanguage.googleapis.com';
-        final cleanHost = host.endsWith('/') ? host.substring(0, host.length - 1) : host;
+        final host = baseUrl.isNotEmpty
+            ? baseUrl
+            : 'https://generativelanguage.googleapis.com';
+        final cleanHost = host.endsWith('/')
+            ? host.substring(0, host.length - 1)
+            : host;
         if (cleanHost.endsWith('/v1beta')) {
           return '$cleanHost/models/$cleanModel:streamGenerateContent?alt=sse';
         }
@@ -53,7 +52,9 @@ enum AiProtocol {
 
       case AiProtocol.responses:
         final host = baseUrl.isNotEmpty ? baseUrl : 'https://api.openai.com';
-        final cleanHost = host.endsWith('/') ? host.substring(0, host.length - 1) : host;
+        final cleanHost = host.endsWith('/')
+            ? host.substring(0, host.length - 1)
+            : host;
         if (cleanHost.endsWith('/v1')) {
           return '$cleanHost/responses';
         }
@@ -61,11 +62,17 @@ enum AiProtocol {
 
       case AiProtocol.openai:
         final host = baseUrl.isNotEmpty ? baseUrl : 'https://api.openai.com';
-        final cleanHost = host.endsWith('/') ? host.substring(0, host.length - 1) : host;
+        final cleanHost = host.endsWith('/')
+            ? host.substring(0, host.length - 1)
+            : host;
         if (cleanHost.contains('generativelanguage.googleapis.com')) {
           if (cleanHost.endsWith('/chat/completions')) return cleanHost;
-          if (cleanHost.endsWith('/openai')) return '$cleanHost/chat/completions';
-          if (cleanHost.endsWith('/v1beta')) return '$cleanHost/openai/chat/completions';
+          if (cleanHost.endsWith('/openai')) {
+            return '$cleanHost/chat/completions';
+          }
+          if (cleanHost.endsWith('/v1beta')) {
+            return '$cleanHost/openai/chat/completions';
+          }
           return '$cleanHost/v1beta/openai/chat/completions';
         }
         if (cleanHost.endsWith('/chat/completions')) {
@@ -78,15 +85,16 @@ enum AiProtocol {
     }
   }
 
-  String buildTestEndpoint({
-    required String baseUrl,
-    required String model,
-  }) {
+  String buildTestEndpoint({required String baseUrl, required String model}) {
     final cleanModel = model.startsWith('models/') ? model.substring(7) : model;
     switch (this) {
       case AiProtocol.gemini:
-        final host = baseUrl.isNotEmpty ? baseUrl : 'https://generativelanguage.googleapis.com';
-        final cleanHost = host.endsWith('/') ? host.substring(0, host.length - 1) : host;
+        final host = baseUrl.isNotEmpty
+            ? baseUrl
+            : 'https://generativelanguage.googleapis.com';
+        final cleanHost = host.endsWith('/')
+            ? host.substring(0, host.length - 1)
+            : host;
         if (cleanHost.endsWith('/v1beta')) {
           return '$cleanHost/models/$cleanModel:generateContent';
         }
@@ -94,7 +102,9 @@ enum AiProtocol {
 
       case AiProtocol.responses:
         final host = baseUrl.isNotEmpty ? baseUrl : 'https://api.openai.com';
-        final cleanHost = host.endsWith('/') ? host.substring(0, host.length - 1) : host;
+        final cleanHost = host.endsWith('/')
+            ? host.substring(0, host.length - 1)
+            : host;
         if (cleanHost.endsWith('/v1')) {
           return '$cleanHost/responses';
         }
@@ -102,11 +112,17 @@ enum AiProtocol {
 
       case AiProtocol.openai:
         final host = baseUrl.isNotEmpty ? baseUrl : 'https://api.openai.com';
-        final cleanHost = host.endsWith('/') ? host.substring(0, host.length - 1) : host;
+        final cleanHost = host.endsWith('/')
+            ? host.substring(0, host.length - 1)
+            : host;
         if (cleanHost.contains('generativelanguage.googleapis.com')) {
           if (cleanHost.endsWith('/chat/completions')) return cleanHost;
-          if (cleanHost.endsWith('/openai')) return '$cleanHost/chat/completions';
-          if (cleanHost.endsWith('/v1beta')) return '$cleanHost/openai/chat/completions';
+          if (cleanHost.endsWith('/openai')) {
+            return '$cleanHost/chat/completions';
+          }
+          if (cleanHost.endsWith('/v1beta')) {
+            return '$cleanHost/openai/chat/completions';
+          }
           return '$cleanHost/v1beta/openai/chat/completions';
         }
         if (cleanHost.endsWith('/chat/completions')) {
@@ -121,10 +137,7 @@ enum AiProtocol {
 
   Map<String, String> buildHeaders(String apiKey) {
     if (this == AiProtocol.gemini) {
-      return {
-        'x-goog-api-key': apiKey,
-        'Content-Type': 'application/json',
-      };
+      return {'x-goog-api-key': apiKey, 'Content-Type': 'application/json'};
     } else {
       return {
         'Authorization': 'Bearer $apiKey',
@@ -166,7 +179,7 @@ enum AiProtocol {
             contents.add({
               'role': role,
               'parts': <dynamic>[
-                {'text': text}
+                {'text': text},
               ],
             });
           }
@@ -177,14 +190,14 @@ enum AiProtocol {
           contents.add({
             'role': 'user',
             'parts': <dynamic>[
-              {'text': 'Please assist me with this question.'}
+              {'text': 'Please assist me with this question.'},
             ],
           });
         } else if (contents.first['role'] != 'user') {
           contents.insert(0, {
             'role': 'user',
             'parts': <dynamic>[
-              {'text': 'Hello'}
+              {'text': 'Hello'},
             ],
           });
         }
@@ -195,7 +208,7 @@ enum AiProtocol {
         if (instructionParts.isNotEmpty) {
           map['system_instruction'] = {
             'parts': [
-              {'text': instructionParts.join('\n\n')}
+              {'text': instructionParts.join('\n\n')},
             ],
           };
         }
@@ -209,22 +222,36 @@ enum AiProtocol {
             'thinkingConfig': {
               'thinkingBudget': budget,
               'includeThoughts': false,
-            }
+            },
           };
         }
 
         // Standard safety settings to avoid false-positive blocking on educational exam questions
         map['safetySettings'] = [
-          {'category': 'HARM_CATEGORY_HARASSMENT', 'threshold': 'BLOCK_ONLY_HIGH'},
-          {'category': 'HARM_CATEGORY_HATE_SPEECH', 'threshold': 'BLOCK_ONLY_HIGH'},
-          {'category': 'HARM_CATEGORY_SEXUALLY_EXPLICIT', 'threshold': 'BLOCK_ONLY_HIGH'},
-          {'category': 'HARM_CATEGORY_DANGEROUS_CONTENT', 'threshold': 'BLOCK_ONLY_HIGH'},
+          {
+            'category': 'HARM_CATEGORY_HARASSMENT',
+            'threshold': 'BLOCK_ONLY_HIGH',
+          },
+          {
+            'category': 'HARM_CATEGORY_HATE_SPEECH',
+            'threshold': 'BLOCK_ONLY_HIGH',
+          },
+          {
+            'category': 'HARM_CATEGORY_SEXUALLY_EXPLICIT',
+            'threshold': 'BLOCK_ONLY_HIGH',
+          },
+          {
+            'category': 'HARM_CATEGORY_DANGEROUS_CONTENT',
+            'threshold': 'BLOCK_ONLY_HIGH',
+          },
         ];
 
         return jsonEncode(map);
 
       case AiProtocol.responses:
-        final cleanModel = model.startsWith('models/') ? model.substring(7) : model;
+        final cleanModel = model.startsWith('models/')
+            ? model.substring(7)
+            : model;
         final instructions = context.isNotEmpty
             ? 'System Instructions:\n$systemPrompt\n\nStudy Context:\n$context'
             : systemPrompt;
@@ -251,7 +278,8 @@ enum AiProtocol {
           'stream': true,
         };
 
-        final isReasoningModel = cleanModel.toLowerCase().contains('reasoner') ||
+        final isReasoningModel =
+            cleanModel.toLowerCase().contains('reasoner') ||
             cleanModel.toLowerCase().contains('o1') ||
             cleanModel.toLowerCase().contains('o3');
 
@@ -265,15 +293,14 @@ enum AiProtocol {
         return jsonEncode(requestPayload);
 
       case AiProtocol.openai:
-        final cleanModel = model.startsWith('models/') ? model.substring(7) : model;
+        final cleanModel = model.startsWith('models/')
+            ? model.substring(7)
+            : model;
         final systemContent = context.isNotEmpty
             ? '$systemPrompt\n\nStudy Context:\n$context'
             : systemPrompt;
         final messages = <Map<String, String>>[
-          {
-            'role': 'system',
-            'content': systemContent,
-          },
+          {'role': 'system', 'content': systemContent},
         ];
 
         for (final m in history) {
@@ -306,11 +333,11 @@ enum AiProtocol {
             {
               'role': 'user',
               'parts': [
-                {'text': 'Ping! Reply with "OK"'}
-              ]
-            }
+                {'text': 'Ping! Reply with "OK"'},
+              ],
+            },
           ],
-          'generationConfig': {'maxOutputTokens': 10}
+          'generationConfig': {'maxOutputTokens': 10},
         });
 
       case AiProtocol.responses:
@@ -325,7 +352,7 @@ enum AiProtocol {
         return jsonEncode({
           'model': cleanModel,
           'messages': [
-            {'role': 'user', 'content': 'Ping! Reply with "OK"'}
+            {'role': 'user', 'content': 'Ping! Reply with "OK"'},
           ],
           'max_tokens': 10,
           'stream': false,
@@ -342,14 +369,19 @@ enum AiProtocol {
           // Check for mid-stream error payloads
           if (decoded.containsKey('error') && decoded['error'] != null) {
             final err = decoded['error'];
-            final msg = err is Map ? (err['message'] ?? err.toString()) : err.toString();
+            final msg = err is Map
+                ? (err['message'] ?? err.toString())
+                : err.toString();
             return ['\n[Google AI Studio Error: $msg]'];
           }
 
           // Check for prompt feedback blocking
-          final promptFeedback = decoded['promptFeedback'] as Map<String, dynamic>?;
+          final promptFeedback =
+              decoded['promptFeedback'] as Map<String, dynamic>?;
           if (promptFeedback != null && promptFeedback['blockReason'] != null) {
-            return ['\n[Response blocked by safety filter: ${promptFeedback['blockReason']}]'];
+            return [
+              '\n[Response blocked by safety filter: ${promptFeedback['blockReason']}]',
+            ];
           }
 
           final candidates = decoded['candidates'] as List?;
@@ -498,13 +530,28 @@ class AiProviderCatalog {
       defaultProtocol: AiProtocol.responses,
       defaultBaseUrl: 'https://ai.hihusky.com',
       usesCustomHost: true,
-      baseUrlHint:
-          'Estuary gateway endpoint. Supports native Gemini SSE and modern Responses API.',
+      baseUrlHint: 'Estuary gateway endpoint. Supports native Gemini SSE and modern Responses API.',
       presetModels: [
-        AiModelDef(id: 'gemini-3.8-flash-tiered', display: 'Gemini 3.8 Flash (Tiered)', isReasoning: true),
-        AiModelDef(id: 'gemini-3.8-flash', display: 'Gemini 3.8 Flash', isReasoning: true),
-        AiModelDef(id: 'gemini-3.7-flash-tiered', display: 'Gemini 3.7 Flash (Tiered)', isReasoning: true),
-        AiModelDef(id: 'gemini-3.7-flash', display: 'Gemini 3.7 Flash', isReasoning: true),
+        AiModelDef(
+          id: 'gemini-3.8-flash-tiered',
+          display: 'Gemini 3.8 Flash (Tiered)',
+          isReasoning: true,
+        ),
+        AiModelDef(
+          id: 'gemini-3.8-flash',
+          display: 'Gemini 3.8 Flash',
+          isReasoning: true,
+        ),
+        AiModelDef(
+          id: 'gemini-3.7-flash-tiered',
+          display: 'Gemini 3.7 Flash (Tiered)',
+          isReasoning: true,
+        ),
+        AiModelDef(
+          id: 'gemini-3.7-flash',
+          display: 'Gemini 3.7 Flash',
+          isReasoning: true,
+        ),
         AiModelDef(id: 'gemini-2.5-flash', display: 'Gemini 2.5 Flash'),
         AiModelDef(id: 'gemini-2.5-pro', display: 'Gemini 2.5 Pro'),
         AiModelDef(id: 'gemini-2.0-flash', display: 'Gemini 2.0 Flash'),
@@ -517,11 +564,14 @@ class AiProviderCatalog {
       defaultProtocol: AiProtocol.responses,
       defaultBaseUrl: 'https://api.deepseek.com',
       usesCustomHost: false,
-      baseUrlHint:
-          'Official DeepSeek API endpoint (https://api.deepseek.com). Modern Responses API protocol.',
+      baseUrlHint: 'Official DeepSeek API endpoint (https://api.deepseek.com). Modern Responses API protocol.',
       presetModels: [
         AiModelDef(id: 'deepseek-chat', display: 'DeepSeek Chat (V3 / Flash)'),
-        AiModelDef(id: 'deepseek-reasoner', display: 'DeepSeek Reasoner (R1 / Pro)', isReasoning: true),
+        AiModelDef(
+          id: 'deepseek-reasoner',
+          display: 'DeepSeek Reasoner (R1 / Pro)',
+          isReasoning: true,
+        ),
       ],
     ),
     AiProviderDef(
@@ -531,13 +581,28 @@ class AiProviderCatalog {
       defaultProtocol: AiProtocol.gemini,
       defaultBaseUrl: 'https://generativelanguage.googleapis.com',
       usesCustomHost: false,
-      baseUrlHint:
-          'Official Google AI Studio endpoint (https://generativelanguage.googleapis.com). Supports native Gemini SSE and OpenAI-compatible endpoint (/v1beta/openai).',
+      baseUrlHint: 'Official Google AI Studio endpoint (https://generativelanguage.googleapis.com). Supports native Gemini SSE and OpenAI-compatible endpoint (/v1beta/openai).',
       presetModels: [
-        AiModelDef(id: 'gemini-2.5-flash', display: 'Gemini 2.5 Flash', isReasoning: true),
-        AiModelDef(id: 'gemini-2.5-pro', display: 'Gemini 2.5 Pro', isReasoning: true),
-        AiModelDef(id: 'gemini-3.8-flash', display: 'Gemini 3.8 Flash', isReasoning: true),
-        AiModelDef(id: 'gemini-3.7-flash', display: 'Gemini 3.7 Flash', isReasoning: true),
+        AiModelDef(
+          id: 'gemini-2.5-flash',
+          display: 'Gemini 2.5 Flash',
+          isReasoning: true,
+        ),
+        AiModelDef(
+          id: 'gemini-2.5-pro',
+          display: 'Gemini 2.5 Pro',
+          isReasoning: true,
+        ),
+        AiModelDef(
+          id: 'gemini-3.8-flash',
+          display: 'Gemini 3.8 Flash',
+          isReasoning: true,
+        ),
+        AiModelDef(
+          id: 'gemini-3.7-flash',
+          display: 'Gemini 3.7 Flash',
+          isReasoning: true,
+        ),
         AiModelDef(id: 'gemini-2.0-flash', display: 'Gemini 2.0 Flash'),
         AiModelDef(id: 'gemini-1.5-flash', display: 'Gemini 1.5 Flash'),
         AiModelDef(id: 'gemini-1.5-pro', display: 'Gemini 1.5 Pro'),
@@ -550,8 +615,7 @@ class AiProviderCatalog {
       defaultProtocol: AiProtocol.responses,
       defaultBaseUrl: 'https://api.openai.com',
       usesCustomHost: false,
-      baseUrlHint:
-          'Official OpenAI API (https://api.openai.com). Modern Responses API protocol.',
+      baseUrlHint: 'Official OpenAI API (https://api.openai.com). Modern Responses API protocol.',
       presetModels: [
         AiModelDef(id: 'gpt-4o', display: 'GPT-4o'),
         AiModelDef(id: 'gpt-4o-mini', display: 'GPT-4o mini'),
@@ -562,17 +626,28 @@ class AiProviderCatalog {
     AiProviderDef(
       id: 'custom',
       name: 'Custom Gateway',
-      supportedProtocols: [AiProtocol.responses, AiProtocol.gemini, AiProtocol.openai],
+      supportedProtocols: [
+        AiProtocol.responses,
+        AiProtocol.gemini,
+        AiProtocol.openai,
+      ],
       defaultProtocol: AiProtocol.responses,
       defaultBaseUrl: '',
       usesCustomHost: true,
-      baseUrlHint:
-          'Custom reverse proxy or relay. Supports modern Responses API, native Gemini SSE, or standard OpenAI chat completions.',
+      baseUrlHint: 'Custom reverse proxy or relay. Supports modern Responses API, native Gemini SSE, or standard OpenAI chat completions.',
       presetModels: [
         AiModelDef(id: 'deepseek-chat', display: 'DeepSeek Chat'),
-        AiModelDef(id: 'deepseek-reasoner', display: 'DeepSeek Reasoner', isReasoning: true),
+        AiModelDef(
+          id: 'deepseek-reasoner',
+          display: 'DeepSeek Reasoner',
+          isReasoning: true,
+        ),
         AiModelDef(id: 'gpt-4o', display: 'GPT-4o'),
-        AiModelDef(id: 'gemini-2.5-flash', display: 'Gemini 2.5 Flash', isReasoning: true),
+        AiModelDef(
+          id: 'gemini-2.5-flash',
+          display: 'Gemini 2.5 Flash',
+          isReasoning: true,
+        ),
       ],
     ),
   ];

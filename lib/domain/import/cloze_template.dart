@@ -33,7 +33,8 @@ class ClozeTemplate {
 
   int get blankCount => answers.length;
 
-  bool get isDefined => answers.isNotEmpty && answers.every((a) => a.isNotEmpty);
+  bool get isDefined =>
+      answers.isNotEmpty && answers.every((a) => a.isNotEmpty);
 
   /// The stem with every blank rendered as a neutral placeholder, safe to show
   /// to the reader without leaking the answers.

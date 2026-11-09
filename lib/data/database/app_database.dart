@@ -1,15 +1,61 @@
+import 'dart:io';
+
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
+
+typedef SchemaMigration = Future<void> Function(DatabaseExecutor db);
+
+/// Executes ordered, append-only schema migrations.
+///
+/// The migrator is intentionally independent of [AppDatabase] so that migration
+/// chains can be unit-tested without opening the production database.
+class SchemaMigrator {
+  final Map<int, SchemaMigration> migrations;
+
+  const SchemaMigrator(this.migrations);
+
+  Future<void> migrate(Database db, int fromVersion, int toVersion) async {
+    if (toVersion < fromVersion) {
+      throw UnsupportedError(
+        'Database downgrade from v$fromVersion to v$toVersion is not supported. '
+        'Install a build with a schema version >= $fromVersion.',
+      );
+    }
+    for (var target = fromVersion + 1; target <= toVersion; target++) {
+      final migration = migrations[target];
+      if (migration == null) {
+        throw StateError('Missing database migration for schema v$target.');
+      }
+      await migration(db);
+    }
+  }
+}
 
 class AppDatabase {
   static const String databaseName = 'quiz.db';
 
-  /// Canonical schema version. Bumping this triggers a full [resetSchema]
-  /// (this app deliberately ships a clean break with no data migration).
-  static const int schemaVersion = 22;
+  /// First production schema.
+  ///
+  /// The pre-production v22 schema was intentionally discarded. There is no
+  /// compatibility path from v22: this is a clean production baseline. Every
+  /// future schema change must add an entry to [migrations] and a migration
+  /// test; it must never reset user data.
+  static const int schemaVersion = 1;
+
+  /// Append-only migration registry, keyed by the version being introduced.
+  ///
+  /// Example:
+  /// ```dart
+  /// const Map<int, SchemaMigration> migrations = {
+  ///   2: _migrateToV2,
+  /// };
+  /// ```
+  static const Map<int, SchemaMigration> migrations = {};
+
+  static const SchemaMigrator _migrator = SchemaMigrator(migrations);
 
   /// Dropped child-first so foreign-key cascades never fire during a reset.
-  static const List<String> _tablesInDropOrder = [
+  static const List<String> tablesInDropOrder = [
     'ai_chat_history',
     'ai_chat_sessions',
     'collection_items',
@@ -23,17 +69,75 @@ class AppDatabase {
   ];
 
   static AppDatabase? _instance;
+  static bool _usingMock = false;
   Database? _db;
 
   AppDatabase._();
 
   static AppDatabase get instance => _instance ??= AppDatabase._();
 
-  /// Allows supplying an existing or mock database (e.g., in unit tests)
+  /// Allows supplying an existing or mock database (e.g., in unit tests).
   static void setMockInstance(Database mockDb) {
     final appDb = AppDatabase._();
     appDb._db = mockDb;
     _instance = appDb;
+    _usingMock = true;
+  }
+
+  /// Clears the singleton so the next access re-opens the real database.
+  ///
+  /// Used by backup restore and by tests; it must never be called while another
+  /// screen holds an operation in flight.
+  static Future<void> closeInstance() async {
+    final current = _instance;
+    _instance = null;
+    if (current != null && !_usingMock) {
+      await current._db?.close();
+      current._db = null;
+    }
+    _usingMock = false;
+  }
+
+  /// Deletes the known pre-production v22 database once, before any screen
+  /// tries to open it. Any other version is left untouched: a future production
+  /// downgrade must fail rather than silently destroy user data.
+  static Future<bool> discardPreProductionDatabase({String? path}) async {
+    final databaseFile = File(path ?? await databasePath());
+    if (!await databaseFile.exists()) return false;
+
+    var version = -1;
+    try {
+      final probe = await openDatabase(
+        databaseFile.path,
+        options: OpenDatabaseOptions(readOnly: true, singleInstance: false),
+      );
+      try {
+        final rows = await probe.rawQuery('PRAGMA user_version;');
+        version = rows.isEmpty
+            ? -1
+            : (rows.first.values.first as num?)?.toInt() ?? -1;
+      } finally {
+        await probe.close();
+      }
+    } catch (_) {
+      return false;
+    }
+
+    if (version != 22) return false;
+    for (final suffix in const ['', '-wal', '-shm']) {
+      final file = File('${databaseFile.path}$suffix');
+      if (await file.exists()) {
+        try {
+          await file.delete();
+        } catch (_) {}
+      }
+    }
+    return true;
+  }
+
+  static Future<String> databasePath() async {
+    final databasesPath = await getDatabasesPath();
+    return p.join(databasesPath, databaseName);
   }
 
   Future<Database> get database async {
@@ -43,38 +147,42 @@ class AppDatabase {
   }
 
   Future<Database> _initDatabase() async {
-    final databasesPath = await getDatabasesPath();
-    final path = p.join(databasesPath, databaseName);
+    final path = await databasePath();
 
-    return await openDatabase(
+    return openDatabase(
       path,
       version: schemaVersion,
-      onConfigure: (db) async {
-        await db.execute('PRAGMA foreign_keys = ON;');
-        await db.execute('PRAGMA busy_timeout = 5000;');
-      },
+      onConfigure: configureConnection,
       onCreate: (db, version) async {
         await createSchema(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
-        await resetSchema(db);
+        await _migrator.migrate(db, oldVersion, newVersion);
       },
       onDowngrade: (db, oldVersion, newVersion) async {
-        await resetSchema(db);
+        throw UnsupportedError(
+          'Database downgrade from v$oldVersion to v$newVersion is not supported. '
+          'Reinstall the application only after exporting a backup with the '
+          'matching build.',
+        );
       },
     );
   }
 
-  /// Drops every table and rebuilds the canonical schema. Used both for
-  /// version changes and for a full user-initiated reset.
-  static Future<void> resetSchema(DatabaseExecutor db) async {
-    for (final table in _tablesInDropOrder) {
-      await db.execute('DROP TABLE IF EXISTS $table;');
-    }
-    await db.delete('sqlite_sequence');
-    await createSchema(db);
+  /// Applies the connection-level invariants required by the schema.
+  ///
+  /// WAL is mandatory: it keeps readers from blocking the write path and makes
+  /// the snapshot used by backup export consistent.
+  static Future<void> configureConnection(Database db) async {
+    await db.execute('PRAGMA foreign_keys = ON;');
+    await db.execute('PRAGMA busy_timeout = 5000;');
+    await db.rawQuery('PRAGMA journal_mode = WAL;');
   }
 
+  /// Creates the canonical baseline schema.
+  ///
+  /// Every statement is idempotent so this is safe to call from tests and from
+  /// [onCreate] after a clean install.
   static Future<void> createSchema(DatabaseExecutor db) async {
     // 1. books
     await db.execute('''
@@ -106,8 +214,12 @@ class AppDatabase {
         FOREIGN KEY(parentId) REFERENCES nodes(id) ON UPDATE NO ACTION ON DELETE CASCADE
       );
     ''');
-    await db.execute('CREATE INDEX IF NOT EXISTS index_nodes_bookId ON nodes (bookId);');
-    await db.execute('CREATE INDEX IF NOT EXISTS index_nodes_parentId ON nodes (parentId);');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS index_nodes_bookId ON nodes (bookId);',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS index_nodes_parentId ON nodes (parentId);',
+    );
 
     // 3. questions
     await db.execute('''
@@ -130,9 +242,15 @@ class AppDatabase {
         FOREIGN KEY(parentId) REFERENCES questions(id) ON UPDATE NO ACTION ON DELETE CASCADE
       );
     ''');
-    await db.execute('CREATE INDEX IF NOT EXISTS index_questions_bookId ON questions (bookId);');
-    await db.execute('CREATE INDEX IF NOT EXISTS index_questions_nodeId ON questions (nodeId);');
-    await db.execute('CREATE INDEX IF NOT EXISTS index_questions_parentId ON questions (parentId);');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS index_questions_bookId ON questions (bookId);',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS index_questions_nodeId ON questions (nodeId);',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS index_questions_parentId ON questions (parentId);',
+    );
 
     // 4. user_answers
     await db.execute('''
@@ -148,7 +266,9 @@ class AppDatabase {
         FOREIGN KEY(bookId) REFERENCES books(id) ON UPDATE NO ACTION ON DELETE CASCADE
       );
     ''');
-    await db.execute('CREATE INDEX IF NOT EXISTS index_user_answers_bookId ON user_answers (bookId);');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS index_user_answers_bookId ON user_answers (bookId);',
+    );
 
     // 5. srs_reviews
     await db.execute('''
@@ -166,8 +286,12 @@ class AppDatabase {
         FOREIGN KEY(bookId) REFERENCES books(id) ON UPDATE NO ACTION ON DELETE CASCADE
       );
     ''');
-    await db.execute('CREATE INDEX IF NOT EXISTS index_srs_reviews_bookId ON srs_reviews (bookId);');
-    await db.execute('CREATE INDEX IF NOT EXISTS index_srs_reviews_dueDate ON srs_reviews (dueDate);');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS index_srs_reviews_bookId ON srs_reviews (bookId);',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS index_srs_reviews_dueDate ON srs_reviews (dueDate);',
+    );
 
     // 6. ai_chat_sessions
     await db.execute('''
@@ -182,7 +306,9 @@ class AppDatabase {
         FOREIGN KEY(questionId) REFERENCES questions(id) ON UPDATE NO ACTION ON DELETE CASCADE
       );
     ''');
-    await db.execute('CREATE INDEX IF NOT EXISTS index_ai_chat_sessions_questionId ON ai_chat_sessions (questionId);');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS index_ai_chat_sessions_questionId ON ai_chat_sessions (questionId);',
+    );
 
     // 7. ai_chat_history
     await db.execute('''
@@ -196,7 +322,9 @@ class AppDatabase {
         FOREIGN KEY(sessionId) REFERENCES ai_chat_sessions(id) ON UPDATE NO ACTION ON DELETE CASCADE
       );
     ''');
-    await db.execute('CREATE INDEX IF NOT EXISTS index_ai_chat_history_sessionId ON ai_chat_history (sessionId);');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS index_ai_chat_history_sessionId ON ai_chat_history (sessionId);',
+    );
 
     // 8. collections (bookId NULL => global collection)
     await db.execute('''
@@ -214,8 +342,12 @@ class AppDatabase {
         FOREIGN KEY(bookId) REFERENCES books(id) ON UPDATE NO ACTION ON DELETE CASCADE
       );
     ''');
-    await db.execute('CREATE INDEX IF NOT EXISTS index_collections_bookId ON collections (bookId);');
-    await db.execute('CREATE INDEX IF NOT EXISTS index_collections_kind ON collections (kind);');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS index_collections_bookId ON collections (bookId);',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS index_collections_kind ON collections (kind);',
+    );
 
     // 9. collection_items
     await db.execute('''
@@ -229,9 +361,15 @@ class AppDatabase {
         FOREIGN KEY(questionId) REFERENCES questions(id) ON UPDATE NO ACTION ON DELETE CASCADE
       );
     ''');
-    await db.execute('CREATE INDEX IF NOT EXISTS index_collection_items_collectionId ON collection_items (collectionId);');
-    await db.execute('CREATE INDEX IF NOT EXISTS index_collection_items_questionId ON collection_items (questionId);');
-    await db.execute('CREATE UNIQUE INDEX IF NOT EXISTS index_collection_items_collectionId_questionId ON collection_items (collectionId, questionId);');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS index_collection_items_collectionId ON collection_items (collectionId);',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS index_collection_items_questionId ON collection_items (questionId);',
+    );
+    await db.execute(
+      'CREATE UNIQUE INDEX IF NOT EXISTS index_collection_items_collectionId_questionId ON collection_items (collectionId, questionId);',
+    );
 
     // 10. study_sessions
     await db.execute('''
@@ -246,22 +384,45 @@ class AppDatabase {
         isCompleted INTEGER NOT NULL,
         isActive INTEGER NOT NULL,
         answersJson TEXT,
+        elapsedSeconds INTEGER NOT NULL DEFAULT 0,
         collectionId INTEGER,
         nodeId TEXT,
         FOREIGN KEY(bookId) REFERENCES books(id) ON UPDATE NO ACTION ON DELETE CASCADE
       );
     ''');
-    await db.execute('CREATE INDEX IF NOT EXISTS index_study_sessions_bookId_mode_isActive ON study_sessions (bookId, mode, isActive);');
-    await db.execute('CREATE INDEX IF NOT EXISTS index_study_sessions_bookId_startTime ON study_sessions (bookId, startTime);');
-    await db.execute('CREATE UNIQUE INDEX IF NOT EXISTS index_study_sessions_active ON study_sessions (bookId, mode) WHERE isActive = 1;');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS index_study_sessions_bookId_mode_isActive ON study_sessions (bookId, mode, isActive);',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS index_study_sessions_bookId_startTime ON study_sessions (bookId, startTime);',
+    );
+    await db.execute(
+      'CREATE UNIQUE INDEX IF NOT EXISTS index_study_sessions_active ON study_sessions (bookId, mode) WHERE isActive = 1;',
+    );
   }
 
   Future<Map<String, int>> getDatabaseStats() async {
     final db = await database;
-    final booksCount = Sqflite.firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM books')) ?? 0;
-    final questionsCount = Sqflite.firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM questions')) ?? 0;
-    final sessionsCount = Sqflite.firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM study_sessions')) ?? 0;
-    final answersCount = Sqflite.firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM user_answers')) ?? 0;
+    final booksCount =
+        Sqflite.firstIntValue(
+          await db.rawQuery('SELECT COUNT(*) FROM books'),
+        ) ??
+        0;
+    final questionsCount =
+        Sqflite.firstIntValue(
+          await db.rawQuery('SELECT COUNT(*) FROM questions'),
+        ) ??
+        0;
+    final sessionsCount =
+        Sqflite.firstIntValue(
+          await db.rawQuery('SELECT COUNT(*) FROM study_sessions'),
+        ) ??
+        0;
+    final answersCount =
+        Sqflite.firstIntValue(
+          await db.rawQuery('SELECT COUNT(*) FROM user_answers'),
+        ) ??
+        0;
     return {
       'books': booksCount,
       'questions': questionsCount,
@@ -270,12 +431,12 @@ class AppDatabase {
     };
   }
 
-  /// Removes every row and resets identity sequences. On-disk package assets
-  /// are owned by `PackageService` and cleaned up separately by the caller.
+  /// Removes every row while preserving the schema. Used by the explicit
+  /// user-initiated "Reset All Data" action, never by an upgrade.
   Future<void> clearAll() async {
     final db = await database;
     await db.transaction((txn) async {
-      for (final table in _tablesInDropOrder) {
+      for (final table in tablesInDropOrder) {
         await txn.delete(table);
       }
       await txn.delete('sqlite_sequence');

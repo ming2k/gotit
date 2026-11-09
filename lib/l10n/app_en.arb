@@ -1,0 +1,696 @@
+{
+  "confirm": "Confirm",
+  "cancel": "Cancel",
+  "create": "Create",
+  "delete": "Delete",
+  "clear": "Clear",
+  "resume": "Resume",
+  "practice": "Practice",
+  "test": "Test",
+  "preview": "Preview",
+  "add": "Add",
+  "reset": "Reset",
+  "submit": "Submit",
+  "previous": "Previous",
+  "next": "Next",
+  "reload": "Reload",
+  "retry": "Retry",
+  "backToBook": "Back to Book",
+  "ready": "Ready",
+  "noKey": "No Key",
+  "manage": "Manage",
+  "system": "System",
+  "light": "Light",
+  "dark": "Dark",
+  "english": "English",
+  "chinese": "中文",
+  "explanation": "Explanation",
+  "explanationColon": "Explanation:",
+  "correct": "Correct",
+  "wrong": "Wrong",
+  "unanswered": "Unanswered",
+  "total": "Total",
+  "completed": "Completed",
+  "active": "Active",
+  "history": "History",
+  "allQuestions": "All Questions",
+  "selectChapter": "Select Chapter",
+  "collections": "Collections",
+  "sectionDisplayError": "This section could not be displayed.",
+  "navLibrary": "Library",
+  "navRecords": "Records",
+  "navCollections": "Collections",
+  "navSettings": "Settings",
+  "searchBooksHint": "Search books...",
+  "searchTooltip": "Search",
+  "closeSearchTooltip": "Close search",
+  "importPackageTooltip": "Import Package",
+  "questionBanks": "Question Banks",
+  "dueCount": "{count} due",
+  "@dueCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "continueLearning": "CONTINUE LEARNING",
+  "questionOf": "Question {current} of {total}",
+  "@questionOf": {
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "percentComplete": "{percent}% complete",
+  "@percentComplete": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "resumeMode": "Resume {mode}",
+  "answeredProgress": "{total} questions • {answered} answered ({percent}%)",
+  "@answeredProgress": {
+    "placeholders": {
+      "total": {
+        "type": "int"
+      },
+      "answered": {
+        "type": "int"
+      },
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "questionsChapters": "{questions} questions • {chapters} chapters",
+  "@questionsChapters": {
+    "placeholders": {
+      "questions": {
+        "type": "int"
+      },
+      "chapters": {
+        "type": "int"
+      }
+    }
+  },
+  "correctPercent": " • {percent}% correct",
+  "@correctPercent": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "dueCountShort": "{count} due",
+  "@dueCountShort": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "dueToday": "{count} due today",
+  "@dueToday": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "quickActions": "Quick Actions",
+  "importingPackage": "Importing Package",
+  "deleteQuestionBank": "Delete Question Bank",
+  "deleteBookAllProgress": "Are you sure you want to delete \"{name}\"? All progress will be lost.",
+  "@deleteBookAllProgress": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "deleteBookSimple": "Are you sure you want to delete \"{name}\"?",
+  "@deleteBookSimple": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "loadDemoBanks": "Load 7 Built-in Demo Banks",
+  "importFromFile": "Import from File (.ezp)",
+  "readyToPractice": "Ready to Practice",
+  "readyToPracticeMessage": "Load 7 built-in sample question banks covering all question types to test immediately, or import your own study packages.",
+  "noResults": "No results for \"{query}\"",
+  "@noResults": {
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "tryDifferentSearch": "Try a different search keyword.",
+  "importedSuccess": "Imported \"{name}\" successfully",
+  "@importedSuccess": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "alreadyInLibrary": "\"{name}\" is already in your library",
+  "@alreadyInLibrary": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "importFailed": "Import failed: {error}",
+  "@importFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "demoLoaded": "Successfully loaded {count} demo question banks!",
+  "@demoLoaded": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "selectingFile": "Selecting file...",
+  "loadingDemoBanks": "Loading sample question banks...",
+  "viewDetailsChapters": "View Details & Chapters",
+  "resumePractice": "Resume Practice",
+  "startPractice": "Start Practice",
+  "simulatedTest": "Simulated Test",
+  "simulatedTestSubtitle": "Timed mock exam with scored assessment report",
+  "previewFlashcards": "Preview Flashcards",
+  "previewFlashcardsSubtitle": "Browse questions, formulations, and answers freely",
+  "questionsChaptersInline": "Total {questions} Questions • {chapters} Chapters",
+  "@questionsChaptersInline": {
+    "placeholders": {
+      "questions": {
+        "type": "int"
+      },
+      "chapters": {
+        "type": "int"
+      }
+    }
+  },
+  "learningOverview": "Learning Overview",
+  "answered": "Answered",
+  "accuracy": "Accuracy",
+  "marked": "Marked",
+  "collectionsLabel": "Collections",
+  "noCustomCollections": "No custom collections yet.",
+  "chaptersSections": "Chapters & Sections",
+  "noChapters": "No chapters available.",
+  "questionCount": "{count} questions",
+  "@questionCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "practiceAllChapter": "Practice All Chapter Questions",
+  "clearStudyRecords": "Clear Study Records",
+  "clearRecordsMessage": "Are you sure you want to clear all answer records and sessions for this book? This cannot be undone.",
+  "clearRecords": "Clear Records",
+  "deleteBook": "Delete Book",
+  "deleteBookAllData": "Are you sure you want to delete \"{name}\"? All data will be permanently deleted.",
+  "@deleteBookAllData": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "continueSession": "Continue {mode} Session",
+  "@continueSession": {
+    "placeholders": {
+      "mode": {
+        "type": "String"
+      }
+    }
+  },
+  "progressInline": "Progress: {current}/{total}",
+  "@progressInline": {
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "newCollection": "New Collection",
+  "collectionName": "Collection name",
+  "noCollectionsYet": "No collections yet",
+  "noCollectionsMessage": "Create collections from question bank details or while practicing.",
+  "itemCount": "{count} items",
+  "@itemCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "collectionIsEmpty": "Collection is empty",
+  "collectionEmptyMessage": "Add questions to this collection while practicing.",
+  "practiceCollection": "Practice Collection",
+  "deleteCollection": "Delete Collection",
+  "deleteCollectionMessage": "Are you sure you want to delete \"{name}\"?",
+  "@deleteCollectionMessage": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "answerLabel": "Answer: {answer}",
+  "@answerLabel": {
+    "placeholders": {
+      "answer": {
+        "type": "String"
+      }
+    }
+  },
+  "quiz": "Quiz",
+  "noQuestionsSection": "No questions in this section",
+  "noQuestionsMessage": "Try selecting a different chapter or mode.",
+  "bookmark": "Bookmark",
+  "chapters": "Chapters",
+  "overview": "Overview",
+  "resetThisQuestion": "Reset this question",
+  "resetAllQuestions": "Reset all questions",
+  "resetAllQuestionsTitle": "Reset All Questions",
+  "resetAllQuestionsMessage": "Are you sure you want to clear your answers for all questions in this session?",
+  "showExplanationAnalysis": "Show Explanation & Analysis",
+  "aiTutor": "AI Tutor",
+  "newCollectionName": "New collection name...",
+  "noCollectionsCreate": "No collections yet. Tap + to create one.",
+  "questionOverview": "Question Overview ({total})",
+  "@questionOverview": {
+    "placeholders": {
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "correctCount": "Correct ({count})",
+  "@correctCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "wrongCount": "Wrong ({count})",
+  "@wrongCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "markedCount": "Marked ({count})",
+  "@markedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "pendingCount": "Pending ({count})",
+  "@pendingCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "answerBack": "ANSWER / BACK",
+  "questionFront": "QUESTION / FRONT",
+  "tapToFlip": "Tap to flip and reveal answer",
+  "tapToFlipBack": "Tap to flip back",
+  "typeAnswerHint": "Type your answer here...",
+  "answerForBlankHint": "Answer for blank {index}...",
+  "@answerForBlankHint": {
+    "placeholders": {
+      "index": {
+        "type": "int"
+      }
+    }
+  },
+  "blank": "Blank {index}",
+  "@blank": {
+    "placeholders": {
+      "index": {
+        "type": "int"
+      }
+    }
+  },
+  "yourAnswer": "Your Answer",
+  "noAnswer": "(No answer)",
+  "correctAnswer": "Correct: {expected}",
+  "@correctAnswer": {
+    "placeholders": {
+      "expected": {
+        "type": "String"
+      }
+    }
+  },
+  "askAboutQuestion": "Ask about this question...",
+  "newSession": "New Session",
+  "deleteCurrentSession": "Delete Current Session",
+  "session": "Session {index}",
+  "@session": {
+    "placeholders": {
+      "index": {
+        "type": "int"
+      }
+    }
+  },
+  "questionExplanation": "Question Explanation",
+  "chat": "Chat {index}",
+  "@chat": {
+    "placeholders": {
+      "index": {
+        "type": "int"
+      }
+    }
+  },
+  "failedToStartAiStream": "Failed to start AI stream: {error}",
+  "@failedToStartAiStream": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "aiError": "Error: {error}",
+  "@aiError": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "stoppedSuffix": "{text} (Stopped)",
+  "@stoppedSuffix": {
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "submitAnswers": "Submit Answers",
+  "testResults": "Test Results",
+  "notEnoughQuestions": "Not enough questions to generate test",
+  "submitTest": "Submit Test",
+  "submitTestMessage": "Are you ready to submit your test? You have answered {answered} of {total} questions.",
+  "@submitTestMessage": {
+    "placeholders": {
+      "answered": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "answerSaveFailed": "Answer could not be saved. Please retry.",
+  "resultsSaveFailed": "Test results could not be saved. Please retry.",
+  "questionAnsweredCount": "{count} answered",
+  "@questionAnsweredCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "excellentWork": "Excellent work!",
+  "passed": "Passed!",
+  "needsMorePractice": "Needs more practice",
+  "timeSpent": "Time spent: {time}",
+  "@timeSpent": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "questionReview": "Question Review",
+  "notAnsweredAnswer": "Not answered • Answer: {answer}",
+  "@notAnsweredAnswer": {
+    "placeholders": {
+      "answer": {
+        "type": "String"
+      }
+    }
+  },
+  "yourAnswerCorrect": "Your answer: {your} • Correct: {correct}",
+  "@yourAnswerCorrect": {
+    "placeholders": {
+      "your": {
+        "type": "String"
+      },
+      "correct": {
+        "type": "String"
+      }
+    }
+  },
+  "testTitle": "Test",
+  "studyRecords": "Study Records",
+  "noStudyHistory": "No study history yet",
+  "noStudyHistoryMessage": "Start practicing to record your study progress.",
+  "questionBankHash": "Question Bank #{id}",
+  "@questionBankHash": {
+    "placeholders": {
+      "id": {
+        "type": "int"
+      }
+    }
+  },
+  "sessionProgress": "{mode} • Progress: {current}/{total} • {relative}",
+  "@sessionProgress": {
+    "placeholders": {
+      "mode": {
+        "type": "String"
+      },
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "relative": {
+        "type": "String"
+      }
+    }
+  },
+  "settings": "Settings",
+  "preferences": "Preferences",
+  "preferencesAi": "Preferences & AI",
+  "customizePractice": "Customize your practice workflow and intelligence settings",
+  "appearance": "Appearance",
+  "practiceFeedback": "Practice & Feedback",
+  "dataStorage": "Data & Storage",
+  "data": "Data",
+  "versionLabel": "GotIt · Version {version}",
+  "@versionLabel": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "craftedFor": "Crafted for focused, deliberate, and delightful learning",
+  "bankCount": "{count} Banks",
+  "@bankCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "testQuestionCountQs": "{count} Qs",
+  "@testQuestionCountQs": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "theme": "Theme",
+  "themeDescription": "Choose between Light, Dark, or automatically match your system appearance.",
+  "language": "Language",
+  "languageDescription": "Choose your preferred display language for navigation, controls, and prompts.",
+  "studyQuizExperience": "Study & Quiz Experience",
+  "studyQuizDescription": "Auto Advance proceeds immediately on correct answers. Ascending Pitch elevates chime frequency during consecutive streaks. Explanations reveal author notes upon submission.",
+  "autoAdvance": "Auto Advance",
+  "showExplanations": "Show Explanations",
+  "progressBar": "Progress Bar",
+  "soundEffects": "Sound Effects",
+  "ascendingPitch": "Ascending Pitch Streak",
+  "hapticFeedback": "Haptic Feedback",
+  "confettiCelebration": "Confetti Celebration",
+  "examTestMode": "Exam & Test Mode",
+  "examDescription": "Default number of questions sampled from the active bank when starting a mock examination.",
+  "testQuestionCount": "Test Question Count",
+  "items": "{count} items",
+  "@items": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "aiTutorDescription": "API keys are sealed into platform hardware secure storage (Android KeyStore / iOS Keychain). Providers connect via modern OpenAI Responses API, Google Gemini SSE, or standard Chat Completions.",
+  "gatewayModel": "Gateway & Model",
+  "providerGateway": "Provider Gateway",
+  "wireProtocol": "Wire Protocol",
+  "modelSelection": "Model Selection",
+  "customModel": "Custom Model...",
+  "customModelHint": "Enter model ID (e.g. deepseek-v3, gpt-4.5-preview)",
+  "customBaseUrl": "Custom Base URL",
+  "apiKey": "API Key",
+  "apiKeyHint": "Enter provider API key",
+  "systemPersona": "System Persona",
+  "systemPersonaDescription": "Defines the AI tutor pedagogical tone, explanation style, and reasoning depth.",
+  "systemPersonaHint": "Instructions guiding tutor tone and explanation depth...",
+  "tutorPromptContext": "Tutor Prompt Context Inclusions",
+  "tutorPromptContextDescription": "Specifies which question components from the active bank are injected into the prompt context when asking the AI tutor for an explanation.",
+  "questionStem": "Question Stem",
+  "answerChoices": "Answer Choices",
+  "correctAnswerLabel": "Correct Answer",
+  "officialExplanation": "Official Explanation",
+  "testAiGateway": "Test AI Gateway Connection",
+  "testingConnection": "Testing Connection...",
+  "connectedIn": "Connected in {latency}",
+  "@connectedIn": {
+    "placeholders": {
+      "latency": {
+        "type": "String"
+      }
+    }
+  },
+  "systemPromptRestored": "System prompt restored to default.",
+  "reasoningThinkingMode": "Reasoning / Thinking Mode",
+  "effort": "Effort:",
+  "sampleDataQa": "Sample Data & QA",
+  "sampleDataDescription": "Seeds 7 verified question banks covering Multiple Choice, True/False, Fill in Blank, Cloze, Flashcards, and Reading Passage.",
+  "builtInDemoBanks": "Built-in Demo Banks",
+  "backupRestore": "Backup & Restore",
+  "backupDescription": "Exports a complete .gotitbackup archive containing your library, progress, SRS schedule, collections, AI history, and package images. The app never uploads this archive; it is handed to your share sheet.",
+  "exportBackup": "Export Library Backup",
+  "restoreBackup": "Restore from Backup",
+  "storageMetrics": "Storage Metrics",
+  "storageMetricsDescription": "Relational entity counts recorded in local SQLite database (quiz.db).",
+  "dataManagement": "Data Management",
+  "dataManagementDescription": "Permanently wipes all imported question banks, sessions, and answer history. This action cannot be undone.",
+  "clearAllDatabaseData": "Clear All Database Data",
+  "resetAllData": "Reset All Data",
+  "resetAllDataMessage": "This will permanently erase all question banks, study sessions, answer history, and collections. This action cannot be undone.",
+  "allDataReset": "All database records have been reset.",
+  "backupCreated": "Backup created: {banks} banks, {questions} questions.",
+  "@backupCreated": {
+    "placeholders": {
+      "banks": {
+        "type": "int"
+      },
+      "questions": {
+        "type": "int"
+      }
+    }
+  },
+  "backupFailed": "Backup failed: {error}",
+  "@backupFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "selectBackup": "Select a GotIt backup",
+  "restoreLibraryBackup": "Restore Library Backup",
+  "restoreMessage": "This replaces every question bank, answer record, SRS schedule, collection, and AI conversation with the contents of the backup. The current data is kept as a rollback file only until the restore finishes. This cannot be undone afterwards.",
+  "restoreBackupConfirm": "Restore Backup",
+  "validatingBackup": "Validating backup...",
+  "restoreComplete": "Restore complete",
+  "restoredSummary": "Restored {banks} banks and {questions} questions. The application will reload the restored library.",
+  "@restoredSummary": {
+    "placeholders": {
+      "banks": {
+        "type": "int"
+      },
+      "questions": {
+        "type": "int"
+      }
+    }
+  },
+  "restoreFailed": "Restore failed: {error}",
+  "@restoreFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "preparingBackup": "Preparing backup...",
+  "preparingDemo": "Preparing built-in demo packages...",
+  "banks": "Banks",
+  "questions": "Questions",
+  "sessions": "Sessions",
+  "records": "Records",
+  "startupTitle": "GotIt could not start safely",
+  "startupMessage": "Your local library was not modified. This usually means the platform secure store or database is temporarily unavailable.",
+  "creatingSnapshot": "Creating database snapshot...",
+  "hashingSnapshot": "Hashing database snapshot...",
+  "packingArchive": "Packing archive...",
+  "packingAssets": "Packing assets...",
+  "backupComplete": "Backup complete.",
+  "readingArchive": "Reading backup archive...",
+  "validatingDatabase": "Validating database...",
+  "installingBackup": "Installing backup...",
+  "exporting": "Exporting library backup...",
+  "backupShareText": "GotIt library backup ({banks} banks, {questions} questions)",
+  "@backupShareText": {
+    "placeholders": {
+      "banks": {
+        "type": "int"
+      },
+      "questions": {
+        "type": "int"
+      }
+    }
+  },
+  "dueTodayLabel": "Due Today",
+  "importDemoBanks": "Import 7 Built-in Demo Banks",
+  "readingPackage": "Reading package...",
+  "loadingBuiltInPackage": "Loading built-in package...",
+  "verifyingPackage": "Verifying and parsing package...",
+  "savingQuestions": "Saving questions...",
+  "importComplete": "Import complete.",
+  "loadFailed": "Could not load this content.",
+  "tryAgain": "Try Again",
+  "aiKeyMissing": "AI API key is not configured. Add it in Settings → AI Tutor.",
+  "aiTimeout": "The AI provider did not respond in time. Try again.",
+  "aiRequestFailed": "The AI request failed. Check your provider configuration and network.",
+  "exportDiagnostics": "Export Diagnostics",
+  "diagnosticsUnavailable": "No local diagnostics are available yet.",
+  "diagnosticsExport": "GotIt diagnostics"
+}

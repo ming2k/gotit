@@ -112,10 +112,7 @@ class CollectionSummary {
   final Collection collection;
   final int itemCount;
 
-  const CollectionSummary({
-    required this.collection,
-    required this.itemCount,
-  });
+  const CollectionSummary({required this.collection, required this.itemCount});
 }
 
 class CollectionItem {

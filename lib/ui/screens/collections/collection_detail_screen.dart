@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+
 import '../../../core/constants/app_keys.dart';
 import '../../../data/models/collection.dart';
 import '../../../data/models/question.dart';
 import '../../../data/repositories/book_repository.dart';
 import '../../../data/repositories/collection_repository.dart';
+import '../../../l10n/l10n.dart';
 import '../../../domain/services/package_service.dart';
 import '../../common/empty_state.dart';
 import '../../common/markdown_view.dart';
@@ -41,11 +43,14 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
       return;
     }
 
-    final questions = await _collectionRepo.getQuestionsByCollection(widget.collectionId);
+    final questions = await _collectionRepo.getQuestionsByCollection(
+      widget.collectionId,
+    );
 
     final book = await _bookRepo.getBookById(col.bookId);
-    final imageBasePath =
-        book == null ? null : await _packageService.getPackageImagePath(book.contentHash);
+    final imageBasePath = book == null
+        ? null
+        : await _packageService.getPackageImagePath(book.contentHash);
 
     if (!mounted) return;
     setState(() {
@@ -66,50 +71,51 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
     final theme = Theme.of(context);
 
     if (_isLoading) {
-      return const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
-      );
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
     final col = _collection!;
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(col.name),
-      ),
+      appBar: AppBar(title: Text(col.name)),
       body: _questions.isEmpty
-          ? const EmptyState(
+          ? EmptyState(
               icon: Icons.bookmark_border_rounded,
-              title: 'Collection is empty',
-              message: 'Add questions to this collection while practicing.',
+              title: context.l10n.collectionIsEmpty,
+              message: context.l10n.collectionEmptyMessage,
             )
           : Column(
               children: [
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
                   color: theme.colorScheme.surfaceContainerLow,
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        '${_questions.length} Questions',
+                        context.l10n.questionCount(_questions.length),
                         style: const TextStyle(fontWeight: FontWeight.bold),
                       ),
                       FilledButton.icon(
                         key: AppKeys.collectionDetailPracticeButton,
                         onPressed: () {
-                          Navigator.of(context, rootNavigator: true).push(
-                            MaterialPageRoute(
-                              builder: (_) => PracticeScreen(
-                                bookId: col.bookId,
-                                collectionId: col.id,
-                                mode: 'Practice',
-                              ),
-                            ),
-                          ).then((_) => _loadData());
+                          Navigator.of(context, rootNavigator: true)
+                              .push(
+                                MaterialPageRoute(
+                                  builder: (_) => PracticeScreen(
+                                    bookId: col.bookId,
+                                    collectionId: col.id,
+                                    mode: 'Practice',
+                                  ),
+                                ),
+                              )
+                              .then((_) => _loadData());
                         },
                         icon: const Icon(Icons.play_arrow_rounded, size: 18),
-                        label: const Text('Practice Collection'),
+                        label: Text(context.l10n.practiceCollection),
                       ),
                     ],
                   ),
@@ -118,7 +124,8 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
                   child: ListView.separated(
                     padding: const EdgeInsets.all(16),
                     itemCount: _questions.length,
-                    separatorBuilder: (context, index) => const SizedBox(height: 10),
+                    separatorBuilder: (context, index) =>
+                        const SizedBox(height: 10),
                     itemBuilder: (context, index) {
                       final q = _questions[index];
 
@@ -133,7 +140,10 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
                                 children: [
                                   CircleAvatar(
                                     radius: 12,
-                                    child: Text('${index + 1}', style: const TextStyle(fontSize: 11)),
+                                    child: Text(
+                                      '${index + 1}',
+                                      style: const TextStyle(fontSize: 11),
+                                    ),
                                   ),
                                   const SizedBox(width: 8),
                                   Text(
@@ -146,17 +156,23 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
                                   const Spacer(),
                                   IconButton(
                                     key: AppKeys.collectionQuestionRemove(q.id),
-                                    icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                                    icon: const Icon(
+                                      Icons.delete_outline_rounded,
+                                      size: 18,
+                                    ),
                                     onPressed: () => _removeQuestion(q.id),
                                   ),
                                 ],
                               ),
                               const SizedBox(height: 8),
-                              MarkdownView(data: q.content, imageBasePath: _imageBasePath),
+                              MarkdownView(
+                                data: q.content,
+                                imageBasePath: _imageBasePath,
+                              ),
                               if (q.hasAnswer) ...[
                                 const SizedBox(height: 8),
                                 Text(
-                                  'Answer: ${q.answerLabel}',
+                                  context.l10n.answerLabel(q.answerLabel),
                                   style: TextStyle(
                                     color: theme.colorScheme.primary,
                                     fontWeight: FontWeight.bold,

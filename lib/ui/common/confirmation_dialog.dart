@@ -1,19 +1,21 @@
 import 'package:flutter/material.dart';
+
 import '../../core/constants/app_keys.dart';
+import '../../l10n/l10n.dart';
 
 class ConfirmationDialog extends StatelessWidget {
   final String title;
   final String message;
-  final String confirmText;
-  final String cancelText;
+  final String? confirmText;
+  final String? cancelText;
   final bool isDestructive;
 
   const ConfirmationDialog({
     super.key,
     required this.title,
     required this.message,
-    this.confirmText = 'Confirm',
-    this.cancelText = 'Cancel',
+    this.confirmText,
+    this.cancelText,
     this.isDestructive = false,
   });
 
@@ -21,8 +23,8 @@ class ConfirmationDialog extends StatelessWidget {
     required BuildContext context,
     required String title,
     required String message,
-    String confirmText = 'Confirm',
-    String cancelText = 'Cancel',
+    String? confirmText,
+    String? cancelText,
     bool isDestructive = false,
   }) async {
     final result = await showDialog<bool>(
@@ -61,7 +63,7 @@ class ConfirmationDialog extends StatelessWidget {
         TextButton(
           key: AppKeys.dialogCancelButton,
           onPressed: () => Navigator.of(context).pop(false),
-          child: Text(cancelText),
+          child: Text(cancelText ?? context.l10n.cancel),
         ),
         FilledButton(
           key: AppKeys.dialogConfirmButton,
@@ -72,7 +74,7 @@ class ConfirmationDialog extends StatelessWidget {
                 )
               : null,
           onPressed: () => Navigator.of(context).pop(true),
-          child: Text(confirmText),
+          child: Text(confirmText ?? context.l10n.confirm),
         ),
       ],
     );

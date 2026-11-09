@@ -120,7 +120,7 @@ flutter run
 #### Scenario 2.3: Manual File Picker Import
 - **Action**:
   1. In the **Library** top bar, tap the **Import** icon (`Icons.file_upload_outlined`).
-  2. In the native file picker, select a valid `.mnq`, `.zip`, `.quizpkg`, or `.mnemorapkg` file.
+  2. In the native file picker, select a valid `.ezp` file.
 - **Expected Outcome**:
   - The package is unpacked, images are copied to `<app_doc_dir>/packages/<package_id>/`, and questions are committed into SQLite.
   - A confirmation SnackBar displays the imported package name.
@@ -347,7 +347,7 @@ flutter run
 
 | Test Case | Procedure | Expected Resilience Behavior |
 | :--- | :--- | :--- |
-| **Corrupted Zip File** | Attempt to import a non-zip file renamed to `.mnq`. | Graceful error SnackBar: `"Invalid package: data.json not found."` No crash, no database corruption. |
+| **Corrupted Zip File** | Attempt to import a non-zip file renamed to `.ezp`. | Graceful error SnackBar: `"Invalid package: data.json not found."` No crash, no database corruption. |
 | **Rapid Double Tap** | Rapidly double tap choice cards or submit buttons. | Only the first tap registers. Duplicate submissions are debounced. |
 | **Network Loss in AI Stream** | Disconnect Wi-Fi while AI Tutor is streaming tokens. | The stream aborts cleanly, saves the partial message marked as `(Stopped)`, and surfaces a user-friendly error card. |
 | **Empty Blanks in Cloze** | Submit a cloze question with all blanks left empty. | The submit button remains disabled or warns the user without recording an empty crash. |
@@ -355,7 +355,37 @@ flutter run
 
 ---
 
-## 5. Release Sign-Off Checklist
+## 5. Backup, Restore & Upgrade Scenarios
+
+### Scenario 5.1: Complete Backup Round-Trip
+
+1. Import at least two `.ezp` packages with images.
+2. Answer several questions in Practice and complete a Test.
+3. Export a backup from **Settings → Data & Storage → Export Library Backup**.
+4. Delete one book and reset another book's progress.
+5. Restore the `.gotitbackup` file from **Restore from Backup**.
+6. Verify the library, progress percentages, SRS due counts, collections, AI chat history, and package images match the pre-delete state.
+
+### Scenario 5.2: Rejected Restore
+
+1. Attempt to restore a truncated or renamed non-ZIP file with the `.gotitbackup` extension.
+2. Verify a clear error appears and the existing library remains unchanged.
+
+### Scenario 5.3: Schema Upgrade Preservation
+
+1. Install a build using the previous schema version and create answers, SRS reviews, and a collection.
+2. Install the new build without uninstalling.
+3. Verify the app opens normally, the migration runs, and every row is still present.
+
+### Scenario 5.4: Interrupted Import Reconciliation
+
+1. Start importing a large package and terminate the process before completion.
+2. Relaunch the app.
+3. Verify no partial book, orphan package directory, or staging directory remains.
+
+---
+
+## 6. Release Sign-Off Checklist
 
 Before certifying a release candidate for production deployment, verify all gates:
 
@@ -366,5 +396,10 @@ Before certifying a release candidate for production deployment, verify all gate
 - [ ] **Audio & Haptics**: Ascending streak sounds (1~6), wrong buzzer, and confetti render without audio latency.
 - [ ] **AI Tutor Integration**: Verified streaming generation, stopping, and ADR-0008 follow-or-pin scrolling.
 - [ ] **Dark & Light Mode**: Verified visual contrast and typography across both modes.
-- [ ] **Hardware Security**: Verified API key persists encrypted through app restart.
-- [ ] **Package Import & Export**: Verified `.mnq` and `.zip` question banks import cleanly with image assets.
+- [ ] **Hardware Security**: Verified an API key persists through app restart, is absent from every SharedPreferences value, and survives provider switching without a plaintext copy.
+- [ ] **Package Import**: Verified `.ezp` question banks import cleanly with image assets, duplicate imports are idempotent, and a corrupt archive leaves no book row.
+- [ ] **Backup Round-Trip**: Export a `.gotitbackup`, mutate the library, restore the backup, and verify banks, answers, SRS state, collections, AI history, and package images are exactly restored.
+- [ ] **Upgrade Preservation**: Install a previous schema build, create answer/SRS data, upgrade, and verify the migration preserves every row.
+- [ ] **Localization**: Switch between System, English, and 中文; verify navigation, settings, practice, test, records, and dialogs update immediately.
+- [ ] **Crash Recovery**: Force a startup secure-store/database failure and verify the retry screen appears without a white screen; verify a recorded diagnostic exists in the app support directory.
+- [ ] **Release Signing**: Confirm the release AAB is signed by the private release certificate and not `CN=Android Debug`.

@@ -51,14 +51,16 @@ void main() {
 
     Future<int> insertBook(String hash) {
       final now = DateTime.now().millisecondsSinceEpoch;
-      return bookRepo.insertBook(Book(
-        id: 0,
-        contentHash: hash,
-        sourceName: '$hash.ezp',
-        name: 'Test Question Bank',
-        createdAt: now,
-        updatedAt: now,
-      ));
+      return bookRepo.insertBook(
+        Book(
+          id: 0,
+          contentHash: hash,
+          sourceName: '$hash.ezp',
+          name: 'Test Question Bank',
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
     }
 
     test('Insert and query books', () async {
@@ -99,19 +101,33 @@ void main() {
     test('Deleting a book cascades to nodes, questions and answers', () async {
       final bookId = await insertBook('cascade_book');
 
-      await db.insert('nodes', Node(
-        id: '$bookId/n0',
-        bookId: bookId,
-        title: 'Chapter',
-        sortOrder: 0,
-        depth: 0,
-      ).toMap());
+      await db.insert(
+        'nodes',
+        Node(
+          id: '$bookId/n0',
+          bookId: bookId,
+          title: 'Chapter',
+          sortOrder: 0,
+          depth: 0,
+        ).toMap(),
+      );
 
       final parentId = await questionRepo.insertQuestion(
-        Question(bookId: bookId, nodeId: '$bookId/n0', content: 'Parent', questionType: QuestionType.passage),
+        Question(
+          bookId: bookId,
+          nodeId: '$bookId/n0',
+          content: 'Parent',
+          questionType: QuestionType.passage,
+        ),
       );
       final childId = await questionRepo.insertQuestion(
-        Question(bookId: bookId, nodeId: '$bookId/n0', parentId: parentId, content: 'Child', answer: const ['A']),
+        Question(
+          bookId: bookId,
+          nodeId: '$bookId/n0',
+          parentId: parentId,
+          content: 'Child',
+          answer: const ['A'],
+        ),
       );
       await answerRepo.saveUserAnswer(
         bookId,
@@ -129,13 +145,27 @@ void main() {
     test('Deleting a parent question cascades to its sub-questions', () async {
       final bookId = await insertBook('parent_cascade');
       final parentId = await questionRepo.insertQuestion(
-        Question(bookId: bookId, content: 'Passage', questionType: QuestionType.passage),
+        Question(
+          bookId: bookId,
+          content: 'Passage',
+          questionType: QuestionType.passage,
+        ),
       );
       await questionRepo.insertQuestion(
-        Question(bookId: bookId, parentId: parentId, content: 'Sub A', answer: const ['A']),
+        Question(
+          bookId: bookId,
+          parentId: parentId,
+          content: 'Sub A',
+          answer: const ['A'],
+        ),
       );
       await questionRepo.insertQuestion(
-        Question(bookId: bookId, parentId: parentId, content: 'Sub B', answer: const ['B']),
+        Question(
+          bookId: bookId,
+          parentId: parentId,
+          content: 'Sub B',
+          answer: const ['B'],
+        ),
       );
 
       expect((await questionRepo.getQuestions(bookId)).length, 3);
@@ -150,20 +180,24 @@ void main() {
       final bookId = await insertBook('session_book');
       final now = DateTime.now().millisecondsSinceEpoch;
 
-      final firstId = await sessionRepo.saveSession(StudySession(
-        bookId: bookId,
-        mode: 'Practice',
-        startTime: now,
-        lastActiveTime: now,
-        totalQuestions: 10,
-      ));
-      final secondId = await sessionRepo.saveSession(StudySession(
-        bookId: bookId,
-        mode: 'Practice',
-        startTime: now,
-        lastActiveTime: now,
-        totalQuestions: 20,
-      ));
+      final firstId = await sessionRepo.saveSession(
+        StudySession(
+          bookId: bookId,
+          mode: 'Practice',
+          startTime: now,
+          lastActiveTime: now,
+          totalQuestions: 10,
+        ),
+      );
+      final secondId = await sessionRepo.saveSession(
+        StudySession(
+          bookId: bookId,
+          mode: 'Practice',
+          startTime: now,
+          lastActiveTime: now,
+          totalQuestions: 20,
+        ),
+      );
 
       expect(secondId, isNot(firstId));
       final active = await sessionRepo.getActiveSessionsPerMode([bookId]);
@@ -172,15 +206,53 @@ void main() {
 
     test('getQuestionsByNode includes descendant chapters', () async {
       final bookId = await insertBook('subtree_book');
-      await db.insert('nodes', Node(id: 'root', bookId: bookId, title: 'Root', sortOrder: 0, depth: 0).toMap());
-      await db.insert('nodes', Node(id: 'child', bookId: bookId, parentId: 'root', title: 'Child', sortOrder: 0, depth: 1).toMap());
-      await questionRepo.insertQuestion(Question(bookId: bookId, nodeId: 'root', content: 'R', answer: const ['A'], questionType: QuestionType.fillBlank));
-      await questionRepo.insertQuestion(Question(bookId: bookId, nodeId: 'child', content: 'C', answer: const ['B'], questionType: QuestionType.fillBlank));
+      await db.insert(
+        'nodes',
+        Node(
+          id: 'root',
+          bookId: bookId,
+          title: 'Root',
+          sortOrder: 0,
+          depth: 0,
+        ).toMap(),
+      );
+      await db.insert(
+        'nodes',
+        Node(
+          id: 'child',
+          bookId: bookId,
+          parentId: 'root',
+          title: 'Child',
+          sortOrder: 0,
+          depth: 1,
+        ).toMap(),
+      );
+      await questionRepo.insertQuestion(
+        Question(
+          bookId: bookId,
+          nodeId: 'root',
+          content: 'R',
+          answer: const ['A'],
+          questionType: QuestionType.fillBlank,
+        ),
+      );
+      await questionRepo.insertQuestion(
+        Question(
+          bookId: bookId,
+          nodeId: 'child',
+          content: 'C',
+          answer: const ['B'],
+          questionType: QuestionType.fillBlank,
+        ),
+      );
 
       final rootQuestions = await questionRepo.getQuestionsByNode('root');
       expect(rootQuestions.map((q) => q.content).toSet(), {'R', 'C'});
 
-      final directOnly = await questionRepo.getQuestionsByNode('root', includeDescendants: false);
+      final directOnly = await questionRepo.getQuestionsByNode(
+        'root',
+        includeDescendants: false,
+      );
       expect(directOnly.map((q) => q.content).toList(), ['R']);
     });
   });

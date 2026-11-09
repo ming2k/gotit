@@ -21,26 +21,27 @@ class MnemoraCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final cardColor = color ?? theme.cardTheme.color ?? theme.colorScheme.surface;
+    final cardColor =
+        color ?? theme.cardTheme.color ?? theme.colorScheme.surface;
 
-    return Padding(
-      padding: margin,
-      child: Material(
-        color: cardColor,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(
-            color: theme.colorScheme.outlineVariant.withValues(alpha: 0.7),
-            width: 0.8,
+    return Semantics(
+      button: onTap != null,
+      child: Padding(
+        padding: margin,
+        child: Material(
+          color: cardColor,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(
+              color: theme.colorScheme.outlineVariant.withValues(alpha: 0.7),
+              width: 0.8,
+            ),
           ),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          onLongPress: onLongPress,
-          child: Padding(
-            padding: padding,
-            child: child,
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            onLongPress: onLongPress,
+            child: Padding(padding: padding, child: child),
           ),
         ),
       ),

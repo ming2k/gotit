@@ -1,9 +1,4 @@
-enum SrsRating {
-  again,
-  hard,
-  good,
-  easy,
-}
+enum SrsRating { again, hard, good, easy }
 
 enum SrsReviewState {
   newCard(0),

@@ -1,6 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
 import '../../../core/constants/app_keys.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/formatters.dart';
@@ -12,11 +15,15 @@ import '../../../data/models/user_answer.dart';
 import '../../../data/repositories/book_repository.dart';
 import '../../../data/repositories/question_repository.dart';
 import '../../../data/repositories/settings_repository.dart';
+import '../../../data/repositories/study_result_repository.dart';
 import '../../../data/repositories/study_session_repository.dart';
+import '../../../data/repositories/user_answer_repository.dart';
 import '../../../domain/import/cloze_template.dart';
 import '../../../domain/services/package_service.dart';
+import '../../../l10n/l10n.dart';
 import '../../common/confirmation_dialog.dart';
 import '../../common/empty_state.dart';
+import '../../common/error_state.dart';
 import '../../common/markdown_view.dart';
 import '../../common/metric_card.dart';
 import '../practice/components/cloze_input_view.dart';
@@ -31,10 +38,12 @@ class TestScreen extends StatefulWidget {
   State<TestScreen> createState() => _TestScreenState();
 }
 
-class _TestScreenState extends State<TestScreen> {
+class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
   final BookRepository _bookRepo = BookRepository();
   final QuestionRepository _questionRepo = QuestionRepository();
   final StudySessionRepository _sessionRepo = StudySessionRepository();
+  final StudyResultRepository _resultRepo = StudyResultRepository();
+  final UserAnswerRepository _answerRepo = UserAnswerRepository();
   final PackageService _packageService = PackageService();
 
   Book? _book;
@@ -45,68 +54,99 @@ class _TestScreenState extends State<TestScreen> {
   int _sessionId = -1;
   String? _imageBasePath;
   Timer? _timer;
+  DateTime _startedAt = DateTime.now();
   bool _isLoading = true;
+  String? _loadError;
   bool _isSubmitted = false;
+  bool _isSubmitting = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _loadTest();
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _tick();
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     super.dispose();
   }
 
-  Future<void> _loadTest() async {
-    final settings = context.read<SettingsRepository>();
-    setState(() => _isLoading = true);
-    final book = await _bookRepo.getBookById(widget.bookId);
-    if (book == null) {
-      if (mounted) Navigator.of(context).pop();
-      return;
-    }
-
-    _imageBasePath = await _packageService.getPackageImagePath(book.contentHash);
-
-    final answerable = (await _questionRepo.getAnswerableQuestions(widget.bookId))
-        .where((q) => q.questionType != QuestionType.flashcard)
-        .toList()
-      ..shuffle();
-
-    final count = settings.testQuestionCount.clamp(1, answerable.length);
-    final selectedQuestions = answerable.take(count).toList();
-
-    final now = DateTime.now().millisecondsSinceEpoch;
-    final sessionId = await _sessionRepo.saveSession(
-      StudySession(
-        bookId: widget.bookId,
-        mode: 'Test',
-        startTime: now,
-        lastActiveTime: now,
-        currentIndex: 0,
-        totalQuestions: selectedQuestions.length,
-      ),
-    );
-
-    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!_isSubmitted && mounted) {
-        setState(() => _elapsedSeconds++);
-      }
-    });
-
-    if (!mounted) return;
+  void _tick() {
+    if (!mounted || _isSubmitted || _isLoading) return;
     setState(() {
-      _book = book;
-      _questions = selectedQuestions;
-      _sessionId = sessionId;
-      _isLoading = false;
+      _elapsedSeconds = DateTime.now().difference(_startedAt).inSeconds;
     });
   }
 
-  void _answerQuestion(List<String> responses, bool? isCorrect) {
+  Future<void> _loadTest() async {
+    setState(() {
+      _isLoading = true;
+      _loadError = null;
+    });
+    try {
+      final settings = context.read<SettingsRepository>();
+      final book = await _bookRepo.getBookById(widget.bookId);
+      if (book == null) {
+        if (mounted) Navigator.of(context).pop();
+        return;
+      }
+
+      _imageBasePath = await _packageService.getPackageImagePath(
+        book.contentHash,
+      );
+
+      final answerable =
+          (await _questionRepo.getAnswerableQuestions(widget.bookId))
+              .where((q) => q.questionType != QuestionType.flashcard)
+              .toList()
+            ..shuffle();
+
+      final count = settings.testQuestionCount.clamp(1, answerable.length);
+      final selectedQuestions = answerable.take(count).toList();
+
+      final now = DateTime.now().millisecondsSinceEpoch;
+      final sessionId = await _sessionRepo.saveSession(
+        StudySession(
+          bookId: widget.bookId,
+          mode: 'Test',
+          startTime: now,
+          lastActiveTime: now,
+          currentIndex: 0,
+          totalQuestions: selectedQuestions.length,
+        ),
+      );
+
+      _startedAt = DateTime.now();
+      _timer?.cancel();
+      _timer = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
+
+      if (!mounted) return;
+      setState(() {
+        _book = book;
+        _questions = selectedQuestions;
+        _sessionId = sessionId;
+        _isLoading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _loadError = '$error';
+      });
+    }
+  }
+
+  Future<void> _answerQuestion(List<String> responses, bool? isCorrect) async {
     if (_isSubmitted || _currentIndex >= _questions.length) return;
     final q = _questions[_currentIndex];
 
@@ -120,30 +160,81 @@ class _TestScreenState extends State<TestScreen> {
       );
     });
 
-    if (_sessionId > 0) {
-      _sessionRepo.updateSessionProgress(_sessionId, _currentIndex, _questions.length);
-    }
-  }
-
-  Future<void> _finishTest() async {
-    final confirmed = await ConfirmationDialog.show(
-      context: context,
-      title: 'Submit Test',
-      message: 'Are you ready to submit your test? You have answered ${_answers.length} of ${_questions.length} questions.',
-      confirmText: 'Submit',
-    );
-
-    if (confirmed) {
-      _timer?.cancel();
-      setState(() => _isSubmitted = true);
-
+    try {
+      await _answerRepo.saveUserAnswer(widget.bookId, q.id, _answers[q.id]!);
       if (_sessionId > 0) {
         await _sessionRepo.updateSessionProgress(
           _sessionId,
           _currentIndex,
           _questions.length,
-          isCompleted: true,
-          isActive: false,
+          answersJson: _answersSnapshot(),
+          elapsedSeconds: _elapsedSeconds,
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            behavior: SnackBarBehavior.floating,
+            content: Text(context.l10n.answerSaveFailed),
+          ),
+        );
+      }
+    }
+  }
+
+  String _answersSnapshot() {
+    return jsonEncode(
+      _answers.values
+          .map(
+            (answer) => {
+              'questionId': answer.questionId,
+              'responses': answer.responses,
+              'isCorrect': answer.isCorrect,
+            },
+          )
+          .toList(),
+    );
+  }
+
+  Future<void> _finishTest() async {
+    final confirmed = await ConfirmationDialog.show(
+      context: context,
+      title: context.l10n.submitTest,
+      message: context.l10n.submitTestMessage(
+        _answers.length,
+        _questions.length,
+      ),
+      confirmText: context.l10n.submit,
+    );
+
+    if (!confirmed || _isSubmitting) return;
+
+    setState(() => _isSubmitting = true);
+    try {
+      await _resultRepo.persistTestResults(
+        sessionId: _sessionId,
+        bookId: widget.bookId,
+        answers: _answers,
+        currentIndex: _currentIndex,
+        totalQuestions: _questions.length,
+        elapsedSeconds: _elapsedSeconds,
+      );
+      _timer?.cancel();
+      if (mounted) {
+        setState(() {
+          _isSubmitted = true;
+          _isSubmitting = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            behavior: SnackBarBehavior.floating,
+            content: Text(context.l10n.resultsSaveFailed),
+          ),
         );
       }
     }
@@ -153,18 +244,23 @@ class _TestScreenState extends State<TestScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
-    if (_isLoading) {
-      return const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
+    if (_loadError != null) {
+      return Scaffold(
+        appBar: AppBar(title: Text(context.l10n.testTitle)),
+        body: ErrorState(onRetry: _loadTest),
       );
+    }
+
+    if (_isLoading) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
     if (_questions.isEmpty) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Test')),
-        body: const EmptyState(
+        appBar: AppBar(title: Text(context.l10n.testTitle)),
+        body: EmptyState(
           icon: Icons.quiz_rounded,
-          title: 'Not enough questions to generate test',
+          title: context.l10n.notEnoughQuestions,
         ),
       );
     }
@@ -182,7 +278,10 @@ class _TestScreenState extends State<TestScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text('${_book?.displayName ?? "Test"} (${_currentIndex + 1}/$total)'),
+        title: Text(
+          '${_book?.displayName ?? context.l10n.testTitle} '
+          '(${_currentIndex + 1}/$total)',
+        ),
         actions: [
           Center(
             child: Container(
@@ -193,15 +292,24 @@ class _TestScreenState extends State<TestScreen> {
               ),
               child: Text(
                 Formatters.formatSeconds(_elapsedSeconds),
-                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 13,
+                ),
               ),
             ),
           ),
           const SizedBox(width: 8),
           TextButton(
             key: AppKeys.testSubmitTopButton,
-            onPressed: _finishTest,
-            child: const Text('Submit'),
+            onPressed: _isSubmitting ? null : _finishTest,
+            child: _isSubmitting
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : Text(context.l10n.submit),
           ),
           const SizedBox(width: 8),
         ],
@@ -229,8 +337,10 @@ class _TestScreenState extends State<TestScreen> {
                       question: currentQ,
                       responses: currentAns?.responses ?? const [],
                       showAnswer: false,
-                      onSubmit: (responses) =>
-                          _answerQuestion(responses, currentQ.isCorrectResponse(responses)),
+                      onSubmit: (responses) => _answerQuestion(
+                        responses,
+                        currentQ.isCorrectResponse(responses),
+                      ),
                     )
                   else
                     Column(
@@ -246,10 +356,9 @@ class _TestScreenState extends State<TestScreen> {
                             showAnswer: false,
                             isCorrectChoice: false,
                             imageBasePath: _imageBasePath,
-                            onTap: () => _answerQuestion(
-                              [choice.key],
-                              currentQ.isCorrectChoiceKey(choice.key),
-                            ),
+                            onTap: () => _answerQuestion([
+                              choice.key,
+                            ], currentQ.isCorrectChoiceKey(choice.key)),
                           ),
                         );
                       }).toList(),
@@ -262,7 +371,9 @@ class _TestScreenState extends State<TestScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             decoration: BoxDecoration(
               color: theme.colorScheme.surface,
-              border: Border(top: BorderSide(color: theme.colorScheme.outlineVariant)),
+              border: Border(
+                top: BorderSide(color: theme.colorScheme.outlineVariant),
+              ),
             ),
             child: SafeArea(
               child: Row(
@@ -273,15 +384,21 @@ class _TestScreenState extends State<TestScreen> {
                     onPressed: _currentIndex > 0
                         ? () => setState(() => _currentIndex--)
                         : null,
-                    child: const Text('Previous'),
+                    child: Text(context.l10n.previous),
                   ),
-                  Text('${_answers.length} answered'),
+                  Text(context.l10n.questionAnsweredCount(_answers.length)),
                   FilledButton(
                     key: AppKeys.testNextButton,
-                    onPressed: _currentIndex < total - 1
-                        ? () => setState(() => _currentIndex++)
-                        : _finishTest,
-                    child: Text(_currentIndex < total - 1 ? 'Next' : 'Submit'),
+                    onPressed: _isSubmitting
+                        ? null
+                        : (_currentIndex < total - 1
+                              ? () => setState(() => _currentIndex++)
+                              : _finishTest),
+                    child: Text(
+                      _currentIndex < total - 1
+                          ? context.l10n.next
+                          : context.l10n.submit,
+                    ),
                   ),
                 ],
               ),
@@ -295,14 +412,18 @@ class _TestScreenState extends State<TestScreen> {
   Widget _buildResultsView() {
     final theme = Theme.of(context);
     final total = _questions.length;
-    final correctCount = _answers.values.where((a) => a.isCorrect == true).length;
-    final wrongCount = _answers.values.where((a) => a.isCorrect == false).length;
+    final correctCount = _answers.values
+        .where((a) => a.isCorrect == true)
+        .length;
+    final wrongCount = _answers.values
+        .where((a) => a.isCorrect == false)
+        .length;
     final unanswered = total - _answers.length;
     final accuracy = total > 0 ? (correctCount / total * 100).round() : 0;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Test Results'),
+        title: Text(context.l10n.testResults),
         automaticallyImplyLeading: false,
       ),
       body: ListView(
@@ -320,21 +441,27 @@ class _TestScreenState extends State<TestScreen> {
                   '$accuracy%',
                   style: theme.textTheme.displayMedium?.copyWith(
                     fontWeight: FontWeight.bold,
-                    color: accuracy >= 60 ? AppColors.successColor : AppColors.errorColor,
+                    color: accuracy >= 60
+                        ? AppColors.successColor
+                        : AppColors.errorColor,
                   ),
                 ),
                 const SizedBox(height: 4),
                 Text(
                   accuracy >= 80
-                      ? 'Excellent work!'
-                      : (accuracy >= 60 ? 'Passed!' : 'Needs more practice'),
+                      ? context.l10n.excellentWork
+                      : (accuracy >= 60
+                            ? context.l10n.passed
+                            : context.l10n.needsMorePractice),
                   style: theme.textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.bold,
                   ),
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'Time spent: ${Formatters.formatSeconds(_elapsedSeconds)}',
+                  context.l10n.timeSpent(
+                    Formatters.formatSeconds(_elapsedSeconds),
+                  ),
                   style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
                 ),
               ],
@@ -345,7 +472,7 @@ class _TestScreenState extends State<TestScreen> {
             children: [
               Expanded(
                 child: MetricCard(
-                  label: 'Correct',
+                  label: context.l10n.correct,
                   value: '$correctCount',
                   valueColor: AppColors.successColor,
                 ),
@@ -353,7 +480,7 @@ class _TestScreenState extends State<TestScreen> {
               const SizedBox(width: 8),
               Expanded(
                 child: MetricCard(
-                  label: 'Wrong',
+                  label: context.l10n.wrong,
                   value: '$wrongCount',
                   valueColor: AppColors.errorColor,
                 ),
@@ -361,7 +488,7 @@ class _TestScreenState extends State<TestScreen> {
               const SizedBox(width: 8),
               Expanded(
                 child: MetricCard(
-                  label: 'Unanswered',
+                  label: context.l10n.unanswered,
                   value: '$unanswered',
                 ),
               ),
@@ -369,8 +496,10 @@ class _TestScreenState extends State<TestScreen> {
           ),
           const SizedBox(height: 24),
           Text(
-            'Question Review',
-            style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+            context.l10n.questionReview,
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.bold,
+            ),
           ),
           const SizedBox(height: 8),
           ..._questions.asMap().entries.map((entry) {
@@ -387,12 +516,16 @@ class _TestScreenState extends State<TestScreen> {
                   radius: 14,
                   backgroundColor: isUnanswered
                       ? theme.colorScheme.surfaceContainerHighest
-                      : (isCorrect ? AppColors.successColor : AppColors.errorColor),
+                      : (isCorrect
+                            ? AppColors.successColor
+                            : AppColors.errorColor),
                   child: Text(
                     '${idx + 1}',
                     style: TextStyle(
                       fontSize: 12,
-                      color: isUnanswered ? theme.colorScheme.onSurface : Colors.white,
+                      color: isUnanswered
+                          ? theme.colorScheme.onSurface
+                          : Colors.white,
                     ),
                   ),
                 ),
@@ -403,10 +536,15 @@ class _TestScreenState extends State<TestScreen> {
                 ),
                 subtitle: Text(
                   isUnanswered
-                      ? 'Not answered • Answer: ${q.answerLabel}'
-                      : 'Your answer: ${ans.responseLabel} • Correct: ${q.answerLabel}',
+                      ? context.l10n.notAnsweredAnswer(q.answerLabel)
+                      : context.l10n.yourAnswerCorrect(
+                          ans.responseLabel,
+                          q.answerLabel,
+                        ),
                   style: TextStyle(
-                    color: isCorrect ? AppColors.successColor : AppColors.errorColor,
+                    color: isCorrect
+                        ? AppColors.successColor
+                        : AppColors.errorColor,
                     fontSize: 12,
                   ),
                 ),
@@ -416,19 +554,25 @@ class _TestScreenState extends State<TestScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        MarkdownView(data: q.content, imageBasePath: _imageBasePath),
+                        MarkdownView(
+                          data: q.content,
+                          imageBasePath: _imageBasePath,
+                        ),
                         if (q.explanation.isNotEmpty) ...[
                           const SizedBox(height: 10),
                           const Divider(),
                           const SizedBox(height: 6),
                           Text(
-                            'Explanation:',
+                            context.l10n.explanationColon,
                             style: theme.textTheme.labelMedium?.copyWith(
                               fontWeight: FontWeight.bold,
                             ),
                           ),
                           const SizedBox(height: 4),
-                          MarkdownView(data: q.explanation, imageBasePath: _imageBasePath),
+                          MarkdownView(
+                            data: q.explanation,
+                            imageBasePath: _imageBasePath,
+                          ),
                         ],
                       ],
                     ),
@@ -441,7 +585,7 @@ class _TestScreenState extends State<TestScreen> {
           FilledButton(
             key: AppKeys.testFinishButton,
             onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Back to Book'),
+            child: Text(context.l10n.backToBook),
           ),
         ],
       ),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../core/theme/app_colors.dart';
 
 class DopamineProgressBar extends StatelessWidget {
@@ -33,7 +34,10 @@ class DopamineProgressBar extends StatelessWidget {
                   gradient: LinearGradient(
                     colors: [
                       AppColors.seedColor,
-                      if (clamped > 0.6) AppColors.successColor else AppColors.infoColor,
+                      if (clamped > 0.6)
+                        AppColors.successColor
+                      else
+                        AppColors.infoColor,
                     ],
                   ),
                 ),

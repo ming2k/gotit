@@ -113,7 +113,70 @@ Because `test/` leverages `sqflite_common_ffi`, database operations run complete
 
 ---
 
-## 7. Immediate In-App QA Seeding
+## 7. Release Signing and CI
+
+Release packaging is fail-closed. A debug certificate is never used for release.
+
+```bash
+# One-time local signing identity generation
+./tool/generate_keystore.sh
+
+# Verify the generated key.properties points at the private keystore
+flutter build appbundle --release
+```
+
+CI runs `flutter analyze --fatal-infos`, `flutter test --coverage`, a line-coverage
+floor, a debug APK build, and a Linux desktop compile. The release workflow injects
+the Android keystore from protected secrets and publishes a signed AAB plus a
+SHA-256 checksum. The iOS job performs a `--no-codesign` compile check; distribution
+signing is configured on the macOS release runner.
+
+Crash reporting is local by default. Inject a Sentry DSN to enable the remote sink:
+
+```bash
+flutter build appbundle --release --dart-define=SENTRY_DSN=https://...
+```
+
+Diagnostics are capped at 5 MB in the application support directory and never
+contain API keys, prompts, question content, or backup data.
+
+---
+
+## 8. Database Migrations and Backup Testing
+
+- Add every schema change to `AppDatabase.migrations` and bump
+  `AppDatabase.schemaVersion`.
+- Add a migration test that opens the previous schema, inserts representative
+  rows, runs the migration, and asserts both structure and data.
+- Run `flutter test test/backup_service_test.dart` after changing any table,
+  because the backup manifest embeds the schema version.
+- Never add migration logic to `onDowngrade`: downgrades must fail without
+  deleting data.
+
+```bash
+flutter test test/database_migration_test.dart
+flutter test test/backup_service_test.dart
+flutter test test/package_atomicity_test.dart
+```
+
+---
+
+## 9. Localization Workflow
+
+All user-facing strings live in `lib/l10n/app_en.arb` and `lib/l10n/app_zh.arb`.
+Run `flutter gen-l10n` after editing either file (or rely on `flutter run`/`build`,
+which regenerates automatically because `generate: true` is set).
+
+```bash
+flutter gen-l10n
+```
+
+Do not hardcode user-visible English text in widgets. Use `context.l10n.<key>` from
+`lib/l10n/l10n.dart`, and add the same key to both ARB files.
+
+---
+
+## 10. Immediate In-App QA Seeding
 
 During manual testing or UI development:
 1. Open the running app (`flutter run`).

@@ -1,4 +1,5 @@
 import 'package:sqflite/sqflite.dart';
+
 import '../database/app_database.dart';
 import '../models/collection.dart';
 import '../models/question.dart';
@@ -8,9 +9,11 @@ class CollectionRepository {
   final AppDatabase _db;
   final QuestionRepository _questionRepository;
 
-  CollectionRepository([AppDatabase? db, QuestionRepository? questionRepository])
-      : _db = db ?? AppDatabase.instance,
-        _questionRepository = questionRepository ?? QuestionRepository(db);
+  CollectionRepository([
+    AppDatabase? db,
+    QuestionRepository? questionRepository,
+  ]) : _db = db ?? AppDatabase.instance,
+       _questionRepository = questionRepository ?? QuestionRepository(db);
 
   Future<List<Collection>> getCollectionsByBook(int bookId) async {
     final db = await _db.database;
@@ -60,7 +63,11 @@ class CollectionRepository {
   Future<void> deleteCollection(int id) async {
     final db = await _db.database;
     await db.transaction((txn) async {
-      await txn.delete('collection_items', where: 'collectionId = ?', whereArgs: [id]);
+      await txn.delete(
+        'collection_items',
+        where: 'collectionId = ?',
+        whereArgs: [id],
+      );
       await txn.delete('collections', where: 'id = ?', whereArgs: [id]);
     });
   }
@@ -78,16 +85,21 @@ class CollectionRepository {
 
   Future<void> addQuestionToCollection(int collectionId, int questionId) async {
     final db = await _db.database;
-    final count = Sqflite.firstIntValue(await db.rawQuery(
-      'SELECT COUNT(*) FROM collection_items WHERE collectionId = ? AND questionId = ?',
-      [collectionId, questionId],
-    ));
+    final count = Sqflite.firstIntValue(
+      await db.rawQuery(
+        'SELECT COUNT(*) FROM collection_items WHERE collectionId = ? AND questionId = ?',
+        [collectionId, questionId],
+      ),
+    );
     if ((count ?? 0) > 0) return;
 
-    final nextPosition = Sqflite.firstIntValue(await db.rawQuery(
-          'SELECT COALESCE(MAX(position), -1) + 1 FROM collection_items WHERE collectionId = ?',
-          [collectionId],
-        )) ??
+    final nextPosition =
+        Sqflite.firstIntValue(
+          await db.rawQuery(
+            'SELECT COALESCE(MAX(position), -1) + 1 FROM collection_items WHERE collectionId = ?',
+            [collectionId],
+          ),
+        ) ??
         0;
 
     await db.insert('collection_items', {
@@ -121,11 +133,14 @@ class CollectionRepository {
 
   Future<List<Question>> getQuestionsByCollection(int collectionId) async {
     final db = await _db.database;
-    final rows = await db.rawQuery('''
+    final rows = await db.rawQuery(
+      '''
       SELECT questionId FROM collection_items
       WHERE collectionId = ?
       ORDER BY position ASC, id ASC
-    ''', [collectionId]);
+    ''',
+      [collectionId],
+    );
 
     final ids = rows.map((r) => r['questionId'] as int).toList();
     if (ids.isEmpty) return [];

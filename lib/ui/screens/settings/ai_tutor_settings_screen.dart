@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../../core/constants/app_keys.dart';
 import '../../../data/repositories/settings_repository.dart';
 import '../../../domain/services/ai_provider_catalog.dart';
+import '../../../l10n/l10n.dart';
 import '../../../domain/services/ai_service.dart';
 import 'components/settings_page_scaffold.dart';
 import 'components/settings_widgets.dart';
@@ -32,7 +33,9 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
     final settings = context.read<SettingsRepository>();
     _apiKeyController = TextEditingController(text: settings.aiApiKey);
     _baseUrlController = TextEditingController(text: settings.aiBaseUrl);
-    _systemPromptController = TextEditingController(text: settings.aiSystemPrompt);
+    _systemPromptController = TextEditingController(
+      text: settings.aiSystemPrompt,
+    );
     _customModelController = TextEditingController(text: settings.aiModel);
   }
 
@@ -63,7 +66,10 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
       if (mounted) {
         setState(() {
           _isTestingConnection = false;
-          _connectionTestResult = (success: true, message: 'Connected in $latency');
+          _connectionTestResult = (
+            success: true,
+            message: context.l10n.connectedIn(latency),
+          );
         });
       }
     } catch (e) {
@@ -84,7 +90,7 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
       SnackBar(
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        content: const Text('System prompt restored to default.'),
+        content: Text(context.l10n.systemPromptRestored),
         duration: const Duration(seconds: 2),
       ),
     );
@@ -138,26 +144,33 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
     final availableModels = currentProvider.presetModels;
     final isKeyConfigured = settings.aiApiKey.trim().isNotEmpty;
     final supportsReasoning = _isReasoningModel(settings.aiModel);
-    final isModelInPresets = availableModels.any((m) => m.id == settings.aiModel);
-    final selectedDropdownValue = isModelInPresets ? settings.aiModel : '__custom__';
+    final isModelInPresets = availableModels.any(
+      (m) => m.id == settings.aiModel,
+    );
+    final selectedDropdownValue = isModelInPresets
+        ? settings.aiModel
+        : '__custom__';
 
     return SettingsPageScaffold(
-      title: 'AI Tutor',
+      title: context.l10n.aiTutor,
       children: [
         _buildAiStatusBanner(theme, currentProvider, settings, isKeyConfigured),
         const SizedBox(height: 16),
 
         // ── Gateway & Model Selection ────────────────────────────────
         SettingsSection(
-          title: 'Gateway & Model',
-          footerText:
-              'API keys are sealed into platform hardware secure storage (Android KeyStore / iOS Keychain). Providers connect via modern OpenAI Responses API, Google Gemini SSE, or standard Chat Completions.',
+          title: context.l10n.gatewayModel,
+          footerText: context.l10n.aiTutorDescription,
           child: SettingsCard(
             padding: const EdgeInsets.all(16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _buildFieldLabel(theme, Icons.hub_rounded, 'Provider Gateway'),
+                _buildFieldLabel(
+                  theme,
+                  Icons.hub_rounded,
+                  context.l10n.providerGateway,
+                ),
                 const SizedBox(height: 8),
                 KeyedSubtree(
                   key: AppKeys.aiProviderDropdown,
@@ -176,12 +189,18 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
 
                 // Protocol selector if provider supports multiple protocols
                 if (currentProvider.supportsMultipleProtocols) ...[
-                  _buildFieldLabel(theme, Icons.settings_ethernet_rounded, 'Wire Protocol'),
+                  _buildFieldLabel(
+                    theme,
+                    Icons.settings_ethernet_rounded,
+                    context.l10n.wireProtocol,
+                  ),
                   const SizedBox(height: 8),
                   KeyedSubtree(
                     key: AppKeys.aiProtocolDropdown,
                     child: DropdownButtonFormField<AiProtocol>(
-                      key: ValueKey('proto_${currentProvider.id}_${settings.aiProtocol.id}'),
+                      key: ValueKey(
+                        'proto_${currentProvider.id}_${settings.aiProtocol.id}',
+                      ),
                       isExpanded: true,
                       initialValue: settings.aiProtocol,
                       decoration: _inputDecoration(theme),
@@ -205,22 +224,31 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
                   const SizedBox(height: 16),
                 ],
 
-                _buildFieldLabel(theme, Icons.auto_awesome_rounded, 'Model Selection'),
+                _buildFieldLabel(
+                  theme,
+                  Icons.auto_awesome_rounded,
+                  context.l10n.modelSelection,
+                ),
                 const SizedBox(height: 8),
                 KeyedSubtree(
                   key: AppKeys.aiModelDropdown,
                   child: DropdownButtonFormField<String>(
-                    key: ValueKey('model_${currentProvider.id}_$selectedDropdownValue'),
+                    key: ValueKey(
+                      'model_${currentProvider.id}_$selectedDropdownValue',
+                    ),
                     isExpanded: true,
                     initialValue: selectedDropdownValue,
                     decoration: _inputDecoration(theme),
                     items: [
                       ...availableModels.map((m) {
-                        return DropdownMenuItem(value: m.id, child: Text(m.display));
+                        return DropdownMenuItem(
+                          value: m.id,
+                          child: Text(m.display),
+                        );
                       }),
-                      const DropdownMenuItem(
+                      DropdownMenuItem(
                         value: '__custom__',
-                        child: Text('Custom Model...'),
+                        child: Text(context.l10n.customModel),
                       ),
                     ],
                     onChanged: (val) => _onModelChanged(val, settings),
@@ -233,7 +261,7 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
                     controller: _customModelController,
                     decoration: _inputDecoration(
                       theme,
-                      hintText: 'Enter model ID (e.g. deepseek-v3, gpt-4.5-preview)',
+                      hintText: context.l10n.customModelHint,
                     ),
                     onChanged: (val) {
                       if (val.trim().isNotEmpty) {
@@ -252,7 +280,11 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
 
                 // Custom Gateway Base URL
                 if (currentProvider.usesCustomHost) ...[
-                  _buildFieldLabel(theme, Icons.link_rounded, 'Custom Base URL'),
+                  _buildFieldLabel(
+                    theme,
+                    Icons.link_rounded,
+                    context.l10n.customBaseUrl,
+                  ),
                   const SizedBox(height: 8),
                   TextField(
                     key: AppKeys.aiBaseUrlField,
@@ -279,7 +311,7 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
                 ],
 
                 // API Key
-                _buildFieldLabel(theme, Icons.key_rounded, 'API Key'),
+                _buildFieldLabel(theme, Icons.key_rounded, context.l10n.apiKey),
                 const SizedBox(height: 8),
                 TextField(
                   key: AppKeys.aiApiKeyField,
@@ -287,10 +319,12 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
                   obscureText: _obscureApiKey,
                   decoration: _inputDecoration(
                     theme,
-                    hintText: 'Enter provider API key',
+                    hintText: context.l10n.apiKeyHint,
                     suffixIcon: IconButton(
                       icon: Icon(
-                        _obscureApiKey ? Icons.visibility_off_rounded : Icons.visibility_rounded,
+                        _obscureApiKey
+                            ? Icons.visibility_off_rounded
+                            : Icons.visibility_rounded,
                         size: 20,
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
@@ -312,14 +346,16 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
 
         // ── Tutor System Persona ─────────────────────────────────────
         SettingsSection(
-          title: 'System Persona',
-          footerText:
-              'Defines the AI tutor pedagogical tone, explanation style, and reasoning depth.',
+          title: context.l10n.systemPersona,
+          footerText: context.l10n.systemPersonaDescription,
           trailing: TextButton.icon(
             key: AppKeys.aiResetPromptButton,
             onPressed: () => _resetSystemPrompt(settings),
             icon: const Icon(Icons.restart_alt_rounded, size: 14),
-            label: const Text('Reset', style: TextStyle(fontSize: 12)),
+            label: Text(
+              context.l10n.reset,
+              style: const TextStyle(fontSize: 12),
+            ),
             style: TextButton.styleFrom(
               visualDensity: VisualDensity.compact,
               padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -334,7 +370,7 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
               maxLines: 5,
               decoration: _inputDecoration(
                 theme,
-                hintText: 'Instructions guiding tutor tone and explanation depth...',
+                hintText: context.l10n.systemPersonaHint,
               ),
               onChanged: (val) => settings.setAiSystemPrompt(val),
             ),
@@ -343,9 +379,8 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
 
         // ── Context Inclusions (Clean Single-Line Switches) ──────────
         SettingsSection(
-          title: 'Tutor Prompt Context Inclusions',
-          footerText:
-              'Specifies which question components from the active bank are injected into the prompt context when asking the AI tutor for an explanation.',
+          title: context.l10n.tutorPromptContext,
+          footerText: context.l10n.tutorPromptContextDescription,
           child: SettingsCard(
             child: Column(
               children: [
@@ -355,7 +390,7 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
                     icon: Icons.help_outline_rounded,
                     color: Color(0xFF007AFF),
                   ),
-                  title: 'Question Stem',
+                  title: context.l10n.questionStem,
                   value: settings.aiContextIncludeStem,
                   onChanged: (val) => settings.setAiContextIncludeStem(val),
                 ),
@@ -366,7 +401,7 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
                     icon: Icons.format_list_bulleted_rounded,
                     color: Color(0xFF30B0C7),
                   ),
-                  title: 'Answer Choices',
+                  title: context.l10n.answerChoices,
                   value: settings.aiContextIncludeOptions,
                   onChanged: (val) => settings.setAiContextIncludeOptions(val),
                 ),
@@ -377,7 +412,7 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
                     icon: Icons.check_circle_outline_rounded,
                     color: Color(0xFF34C759),
                   ),
-                  title: 'Correct Answer',
+                  title: context.l10n.correctAnswerLabel,
                   value: settings.aiContextIncludeAnswer,
                   onChanged: (val) => settings.setAiContextIncludeAnswer(val),
                 ),
@@ -388,9 +423,10 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
                     icon: Icons.menu_book_rounded,
                     color: Color(0xFFAF52DE),
                   ),
-                  title: 'Official Explanation',
+                  title: context.l10n.officialExplanation,
                   value: settings.aiContextIncludeExplanation,
-                  onChanged: (val) => settings.setAiContextIncludeExplanation(val),
+                  onChanged: (val) =>
+                      settings.setAiContextIncludeExplanation(val),
                 ),
               ],
             ),
@@ -477,17 +513,23 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(
-                  isKeyConfigured ? Icons.check_circle_rounded : Icons.info_rounded,
+                  isKeyConfigured
+                      ? Icons.check_circle_rounded
+                      : Icons.info_rounded,
                   size: 13,
-                  color: isKeyConfigured ? const Color(0xFF34C759) : const Color(0xFFFF9500),
+                  color: isKeyConfigured
+                      ? const Color(0xFF34C759)
+                      : const Color(0xFFFF9500),
                 ),
                 const SizedBox(width: 4),
                 Text(
-                  isKeyConfigured ? 'Ready' : 'No Key',
+                  isKeyConfigured ? context.l10n.ready : context.l10n.noKey,
                   style: TextStyle(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w600,
-                    color: isKeyConfigured ? const Color(0xFF34C759) : const Color(0xFFFF9500),
+                    color: isKeyConfigured
+                        ? const Color(0xFF34C759)
+                        : const Color(0xFFFF9500),
                   ),
                 ),
               ],
@@ -515,7 +557,9 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
         children: [
           InkWell(
             onTap: () {
-              settings.setAiThinkingMode(isThinkingEnabled ? 'disabled' : 'enabled');
+              settings.setAiThinkingMode(
+                isThinkingEnabled ? 'disabled' : 'enabled',
+              );
             },
             borderRadius: BorderRadius.circular(12),
             child: Padding(
@@ -531,7 +575,7 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
-                      'Reasoning / Thinking Mode',
+                      context.l10n.reasoningThinkingMode,
                       style: theme.textTheme.bodyMedium?.copyWith(
                         fontWeight: FontWeight.w500,
                         fontSize: 14.5,
@@ -543,7 +587,9 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
                     child: Switch(
                       value: isThinkingEnabled,
                       onChanged: (val) {
-                        settings.setAiThinkingMode(val ? 'enabled' : 'disabled');
+                        settings.setAiThinkingMode(
+                          val ? 'enabled' : 'disabled',
+                        );
                       },
                     ),
                   ),
@@ -558,7 +604,7 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
               child: Row(
                 children: [
                   Text(
-                    'Effort:',
+                    context.l10n.effort,
                     style: theme.textTheme.bodySmall?.copyWith(
                       fontWeight: FontWeight.w600,
                       color: theme.colorScheme.onSurfaceVariant,
@@ -566,15 +612,21 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
                   ),
                   const SizedBox(width: 10),
                   ...['low', 'medium', 'high'].map((effort) {
-                    final isSelected = (settings.aiReasoningEffort.isEmpty && effort == 'medium') ||
+                    final isSelected =
+                        (settings.aiReasoningEffort.isEmpty &&
+                            effort == 'medium') ||
                         settings.aiReasoningEffort == effort;
                     return Padding(
                       padding: const EdgeInsets.only(right: 6),
                       child: ChoiceChip(
-                        label: Text(effort.toUpperCase(), style: const TextStyle(fontSize: 11)),
+                        label: Text(
+                          effort.toUpperCase(),
+                          style: const TextStyle(fontSize: 11),
+                        ),
                         selected: isSelected,
                         visualDensity: VisualDensity.compact,
-                        onSelected: (_) => settings.setAiReasoningEffort(effort),
+                        onSelected: (_) =>
+                            settings.setAiReasoningEffort(effort),
                       ),
                     );
                   }),
@@ -587,7 +639,10 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
     );
   }
 
-  Widget _buildConnectionTestButton(ThemeData theme, SettingsRepository settings) {
+  Widget _buildConnectionTestButton(
+    ThemeData theme,
+    SettingsRepository settings,
+  ) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -595,7 +650,9 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
           width: double.infinity,
           child: OutlinedButton.icon(
             key: AppKeys.aiTestConnectionButton,
-            onPressed: _isTestingConnection ? null : () => _testAiConnection(settings),
+            onPressed: _isTestingConnection
+                ? null
+                : () => _testAiConnection(settings),
             icon: _isTestingConnection
                 ? const SizedBox(
                     width: 16,
@@ -603,7 +660,11 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 : const Icon(Icons.speed_rounded, size: 18),
-            label: Text(_isTestingConnection ? 'Testing Connection...' : 'Test AI Gateway Connection'),
+            label: Text(
+              _isTestingConnection
+                  ? context.l10n.testingConnection
+                  : context.l10n.testAiGateway,
+            ),
             style: OutlinedButton.styleFrom(
               padding: const EdgeInsets.symmetric(vertical: 12),
               shape: RoundedRectangleBorder(
@@ -632,9 +693,13 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
             child: Row(
               children: [
                 Icon(
-                  _connectionTestResult!.success ? Icons.check_circle_rounded : Icons.error_outline_rounded,
+                  _connectionTestResult!.success
+                      ? Icons.check_circle_rounded
+                      : Icons.error_outline_rounded,
                   size: 16,
-                  color: _connectionTestResult!.success ? const Color(0xFF34C759) : const Color(0xFFFF3B30),
+                  color: _connectionTestResult!.success
+                      ? const Color(0xFF34C759)
+                      : const Color(0xFFFF3B30),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
@@ -706,10 +771,7 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide(
-          color: theme.colorScheme.primary,
-          width: 1.5,
-        ),
+        borderSide: BorderSide(color: theme.colorScheme.primary, width: 1.5),
       ),
       suffixIcon: suffixIcon,
     );

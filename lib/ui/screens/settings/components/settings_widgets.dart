@@ -27,11 +27,7 @@ class SettingsIconBadge extends StatelessWidget {
         borderRadius: BorderRadius.circular(8.5),
       ),
       alignment: Alignment.center,
-      child: Icon(
-        icon,
-        size: iconSize,
-        color: color,
-      ),
+      child: Icon(icon, size: iconSize, color: color),
     );
   }
 }
@@ -78,10 +74,7 @@ class SettingsSection extends StatelessWidget {
                     ),
                   ),
                 ),
-                if (trailing != null) ...[
-                  const Spacer(),
-                  trailing!,
-                ],
+                if (trailing != null) ...[const Spacer(), trailing!],
               ],
             ),
           ),
@@ -145,13 +138,17 @@ class SettingsCard extends StatelessWidget {
     final isDark = theme.brightness == Brightness.dark;
 
     final defaultBorder = BorderSide(
-      color: theme.colorScheme.outlineVariant.withValues(alpha: isDark ? 0.4 : 0.6),
+      color: theme.colorScheme.outlineVariant.withValues(
+        alpha: isDark ? 0.4 : 0.6,
+      ),
       width: 0.8,
     );
 
     return Container(
       decoration: BoxDecoration(
-        color: backgroundColor ?? (isDark ? theme.colorScheme.surface : Colors.white),
+        color:
+            backgroundColor ??
+            (isDark ? theme.colorScheme.surface : Colors.white),
         borderRadius: BorderRadius.circular(16),
         border: Border.fromBorderSide(borderSide ?? defaultBorder),
         boxShadow: isDark
@@ -165,10 +162,7 @@ class SettingsCard extends StatelessWidget {
               ],
       ),
       clipBehavior: Clip.antiAlias,
-      child: Padding(
-        padding: padding,
-        child: child,
-      ),
+      child: Padding(padding: padding, child: child),
     );
   }
 }
@@ -191,7 +185,10 @@ class SettingsTile extends StatelessWidget {
     this.trailing,
     this.onTap,
     this.enabled = true,
-    this.contentPadding = const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+    this.contentPadding = const EdgeInsets.symmetric(
+      horizontal: 16,
+      vertical: 13,
+    ),
   });
 
   @override
@@ -208,10 +205,7 @@ class SettingsTile extends StatelessWidget {
             padding: contentPadding,
             child: Row(
               children: [
-                if (leading != null) ...[
-                  leading!,
-                  const SizedBox(width: 14),
-                ],
+                if (leading != null) ...[leading!, const SizedBox(width: 14)],
                 Expanded(
                   child: Text(
                     title,
@@ -234,10 +228,7 @@ class SettingsTile extends StatelessWidget {
                     ),
                   ),
                 ],
-                if (trailing != null) ...[
-                  const SizedBox(width: 10),
-                  trailing!,
-                ],
+                if (trailing != null) ...[const SizedBox(width: 10), trailing!],
               ],
             ),
           ),
@@ -276,10 +267,7 @@ class SettingsSwitchTile extends StatelessWidget {
       enabled: enabled,
       trailing: Transform.scale(
         scale: 0.9,
-        child: Switch(
-          value: value,
-          onChanged: enabled ? onChanged : null,
-        ),
+        child: Switch(value: value, onChanged: enabled ? onChanged : null),
       ),
       onTap: enabled && onChanged != null ? () => onChanged!(!value) : null,
     );
@@ -313,56 +301,60 @@ class SettingsNavTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-          child: Row(
-            children: [
-              leading,
-              const SizedBox(width: 14),
-              Expanded(
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w500,
-                    fontSize: 15,
-                    color: theme.colorScheme.onSurface,
-                  ),
-                ),
-              ),
-              if (value != null && value!.isNotEmpty) ...[
-                const SizedBox(width: 8),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 140),
+    return Semantics(
+      button: onTap != null,
+      label: value != null && value!.isNotEmpty ? '$title, $value' : title,
+      excludeSemantics: true,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+            child: Row(
+              children: [
+                leading,
+                const SizedBox(width: 14),
+                Expanded(
                   child: Text(
-                    value!,
+                    title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.right,
-                    style: theme.textTheme.bodySmall?.copyWith(
+                    style: theme.textTheme.bodyMedium?.copyWith(
                       fontWeight: FontWeight.w500,
-                      fontSize: 13,
-                      color: theme.colorScheme.onSurfaceVariant,
+                      fontSize: 15,
+                      color: theme.colorScheme.onSurface,
                     ),
                   ),
                 ),
+                if (value != null && value!.isNotEmpty) ...[
+                  const SizedBox(width: 8),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 140),
+                    child: Text(
+                      value!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.right,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontWeight: FontWeight.w500,
+                        fontSize: 13,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ],
+                if (trailing != null) ...[const SizedBox(width: 8), trailing!],
+                const SizedBox(width: 4),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  size: 20,
+                  color: theme.colorScheme.onSurfaceVariant.withValues(
+                    alpha: 0.5,
+                  ),
+                ),
               ],
-              if (trailing != null) ...[
-                const SizedBox(width: 8),
-                trailing!,
-              ],
-              const SizedBox(width: 4),
-              Icon(
-                Icons.chevron_right_rounded,
-                size: 20,
-                color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -383,7 +375,9 @@ class SettingsStatusPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = isPositive ? const Color(0xFF34C759) : const Color(0xFFFF9500);
+    final color = isPositive
+        ? const Color(0xFF34C759)
+        : const Color(0xFFFF9500);
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -409,11 +403,7 @@ class SettingsDivider extends StatelessWidget {
   final double indent;
   final double endIndent;
 
-  const SettingsDivider({
-    super.key,
-    this.indent = 58.0,
-    this.endIndent = 16.0,
-  });
+  const SettingsDivider({super.key, this.indent = 58.0, this.endIndent = 16.0});
 
   @override
   Widget build(BuildContext context) {

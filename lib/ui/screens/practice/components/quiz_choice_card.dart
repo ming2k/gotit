@@ -1,5 +1,7 @@
 import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+
 import '../../../../core/theme/app_colors.dart';
 import '../../../../data/models/question_choice.dart';
 import '../../../common/markdown_view.dart';
@@ -39,9 +41,10 @@ class _QuizChoiceCardState extends State<QuizChoiceCard>
       vsync: this,
       duration: const Duration(milliseconds: 400),
     );
-    _shakeAnimation = Tween<double>(begin: 0.0, end: 8.0)
-        .chain(CurveTween(curve: Curves.elasticIn))
-        .animate(_shakeController);
+    _shakeAnimation = Tween<double>(
+      begin: 0.0,
+      end: 8.0,
+    ).chain(CurveTween(curve: Curves.elasticIn)).animate(_shakeController);
 
     if (widget.showAnswer && widget.isSelected && !widget.isCorrectChoice) {
       _shakeController.forward();
@@ -103,81 +106,88 @@ class _QuizChoiceCardState extends State<QuizChoiceCard>
       badgeTextColor = theme.colorScheme.onSurfaceVariant;
     }
 
-    return AnimatedBuilder(
-      animation: _shakeAnimation,
-      builder: (context, child) {
-        final offset = widget.showAnswer && widget.isSelected && !widget.isCorrectChoice
-            ? math.sin(_shakeAnimation.value * math.pi * 2) * 6
-            : 0.0;
-        return Transform.translate(
-          offset: Offset(offset, 0),
-          child: child,
-        );
-      },
-      child: AnimatedScale(
-        scale: _isPressed ? 0.98 : 1.0,
-        duration: const Duration(milliseconds: 100),
-        child: Material(
-          color: containerColor,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-            side: BorderSide(color: borderColor, width: 1.2),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: widget.onTap,
-            onHighlightChanged: (pressed) {
-              setState(() => _isPressed = pressed);
-            },
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Container(
-                    width: 32,
-                    height: 32,
-                    decoration: BoxDecoration(
-                      color: badgeColor,
-                      shape: BoxShape.circle,
-                    ),
-                    alignment: Alignment.center,
-                    child: Text(
-                      widget.choice.key,
-                      style: TextStyle(
-                        color: badgeTextColor,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 14,
+    return Semantics(
+      button: widget.onTap != null,
+      selected: widget.isSelected,
+      label: '${widget.choice.key}. ${widget.choice.content}',
+      excludeSemantics: true,
+      child: AnimatedBuilder(
+        animation: _shakeAnimation,
+        builder: (context, child) {
+          final offset =
+              widget.showAnswer && widget.isSelected && !widget.isCorrectChoice
+              ? math.sin(_shakeAnimation.value * math.pi * 2) * 6
+              : 0.0;
+          return Transform.translate(offset: Offset(offset, 0), child: child);
+        },
+        child: AnimatedScale(
+          scale: _isPressed ? 0.98 : 1.0,
+          duration: const Duration(milliseconds: 100),
+          child: Material(
+            color: containerColor,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+              side: BorderSide(color: borderColor, width: 1.2),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: widget.onTap,
+              onHighlightChanged: (pressed) {
+                setState(() => _isPressed = pressed);
+              },
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Container(
+                      width: 32,
+                      height: 32,
+                      decoration: BoxDecoration(
+                        color: badgeColor,
+                        shape: BoxShape.circle,
+                      ),
+                      alignment: Alignment.center,
+                      child: Text(
+                        widget.choice.key,
+                        style: TextStyle(
+                          color: badgeTextColor,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: MarkdownView(
-                      data: widget.choice.content,
-                      imageBasePath: widget.imageBasePath,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        fontSize: 15,
-                        height: 1.4,
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: MarkdownView(
+                        data: widget.choice.content,
+                        imageBasePath: widget.imageBasePath,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontSize: 15,
+                          height: 1.4,
+                        ),
                       ),
                     ),
-                  ),
-                  if (widget.showAnswer) ...[
-                    const SizedBox(width: 8),
-                    if (widget.isCorrectChoice)
-                      const Icon(
-                        Icons.check_circle_rounded,
-                        color: AppColors.successColor,
-                        size: 22,
-                      )
-                    else if (widget.isSelected)
-                      const Icon(
-                        Icons.cancel_rounded,
-                        color: AppColors.errorColor,
-                        size: 22,
-                      ),
+                    if (widget.showAnswer) ...[
+                      const SizedBox(width: 8),
+                      if (widget.isCorrectChoice)
+                        const Icon(
+                          Icons.check_circle_rounded,
+                          color: AppColors.successColor,
+                          size: 22,
+                        )
+                      else if (widget.isSelected)
+                        const Icon(
+                          Icons.cancel_rounded,
+                          color: AppColors.errorColor,
+                          size: 22,
+                        ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),

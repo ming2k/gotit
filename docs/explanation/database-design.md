@@ -12,7 +12,7 @@ PRAGMA journal_mode = WAL;
 PRAGMA busy_timeout = 5000;
 ```
 
-The schema has a single canonical version (`AppDatabase.schemaVersion`). Changing the version triggers a full rebuild: `onUpgrade` and `onDowngrade` both drop every table and recreate the schema (`AppDatabase.resetSchema`). This is a deliberate clean-break policy — there is no incremental migration path, and it is the reason every version bump today is a reset.
+The production schema starts at **version 1** (`AppDatabase.schemaVersion`). The pre-production v22 schema was intentionally discarded as a clean break; there is no compatibility path from it. Future schema changes are append-only migrations registered in `AppDatabase.migrations` and executed by `SchemaMigrator`. A downgrade is rejected with an error and never deletes data. See [ADR-0006](../adr/0006-production-data-lifecycle-and-backup.md) for the full policy and [Backup Format](../reference/backup-format.md) for the `.gotitbackup` archive.
 
 ---
 
@@ -139,7 +139,8 @@ Active and historical runs across Practice, Test, and Preview modes.
 | `totalQuestions` | INTEGER | NOT NULL | Questions in the session |
 | `isCompleted` | INTEGER | NOT NULL | `1` if completed |
 | `isActive` | INTEGER | NOT NULL | `1` if resumable |
-| `answersJson` | TEXT | NULLABLE | Opaque per-session answer snapshot |
+| `answersJson` | TEXT | NULLABLE | Opaque per-session answer snapshot (JSON array of submitted answers) |
+| `elapsedSeconds` | INTEGER | NOT NULL, DEFAULT 0 | Wall-clock exam duration in seconds |
 | `collectionId` | INTEGER | NULLABLE | Source collection, if any |
 | `nodeId` | TEXT | NULLABLE | Source node, if any |
 

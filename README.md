@@ -4,7 +4,9 @@ A cross-platform native Flutter application for structured learning, question ba
 
 ## Key Features
 
-- **Local-First & Offline Capable**: SQLite persistence with exact relational schema matching for packages, chapters, questions, answers, and study sessions.
+- **Local-First & Offline Capable**: SQLite persistence (WAL) with versioned, non-destructive schema migrations for packages, chapters, questions, answers, and study sessions.
+- **Complete Backup & Restore**: Export a `.gotitbackup` archive containing the library, progress, SRS schedule, collections, AI history, and package images; restore validates integrity and swaps data atomically.
+- **Hardware-Backed Credentials**: AI API keys live only in Android KeyStore / iOS Keychain, never in preferences or backups.
 - **Rich Question Types**:
   - Single / Multiple choice questions with tactile cards and instant verification feedback.
   - 3D physical flip flashcards.
@@ -12,7 +14,8 @@ A cross-platform native Flutter application for structured learning, question ba
   - Reading comprehension & passage questions with parent context preservation.
 - **Spaced Repetition System (SRS)**: Built-in SM-2 scheduling algorithm with intervals, ease factor adaptation, and review states (New, Learning, Review, Relearning).
 - **Gamified Audio & Haptic Feedback**: Ascending streak sound effects, custom vibrations, and confetti celebration on correct answers.
-- **AI Tutor Companion**: 70% viewport companion drawer supporting modern OpenAI Responses API, Google Gemini, and OpenAI chat completions streaming protocols with question-aware context injection.
+- **AI Tutor Companion**: 72% viewport companion drawer supporting modern OpenAI Responses API, Google Gemini, and OpenAI chat completions streaming protocols with question-aware context injection, explicit timeouts, and cancellation.
+- **Localized Interface**: English and Simplified Chinese through Flutter's `gen-l10n` pipeline, with English fallback.
 - **Study Modes**:
   - **Practice Mode**: Flexible interactive learning with chapter filtering, bookmarking, and instant explanations.
   - **Test Mode**: Simulated exam mode with customizable question counts and timer.
@@ -40,3 +43,25 @@ flutter run
 flutter test
 flutter analyze
 ```
+
+### Release Builds
+
+Release signing is intentionally fail-closed. Create `android/key.properties` from
+`android/key.properties.example` (or run `tool/generate_keystore.sh` once) before
+building an Android release:
+
+```bash
+flutter build appbundle --release
+```
+
+CI runs analysis, tests, a coverage gate, and a debug build. Tagged releases build
+a signed AAB and an unsigned iOS compile check. See
+`docs/dev/manual-testing.md` for the release checklist.
+
+### Documentation
+
+- [Architecture Overview](docs/explanation/architecture-overview.md)
+- [Database Design](docs/explanation/database-design.md)
+- [Backup Format](docs/reference/backup-format.md)
+- [Manual Testing Guide](docs/dev/manual-testing.md)
+- [Architecture Decision Records](docs/index.md#7-architecture-decision-records-adrs)

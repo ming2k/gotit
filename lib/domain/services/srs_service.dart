@@ -21,11 +21,7 @@ class SrsService {
   static const int daysPerMonth = 30;
   static const int daysPerYear = 365;
 
-  static SrsState review(
-    SrsState state,
-    SrsRating rating, {
-    int? nowMs,
-  }) {
+  static SrsState review(SrsState state, SrsRating rating, {int? nowMs}) {
     final now = nowMs ?? DateTime.now().millisecondsSinceEpoch;
     switch (rating) {
       case SrsRating.again:
@@ -78,8 +74,10 @@ class SrsService {
         newInterval = secondIntervalGood;
         break;
       default:
-        newInterval =
-            (state.intervalDays * state.easeFactor).toInt().clamp(1, maxIntervalDays);
+        newInterval = (state.intervalDays * state.easeFactor).toInt().clamp(
+          1,
+          maxIntervalDays,
+        );
     }
 
     return state.copyWith(
@@ -98,9 +96,10 @@ class SrsService {
     if (state.repetitions == 0) {
       newInterval = firstIntervalEasy;
     } else {
-      newInterval = (state.intervalDays * state.easeFactor * easyIntervalMultiplier)
-          .toInt()
-          .clamp(1, maxIntervalDays);
+      newInterval =
+          (state.intervalDays * state.easeFactor * easyIntervalMultiplier)
+              .toInt()
+              .clamp(1, maxIntervalDays);
     }
 
     return state.copyWith(
@@ -113,11 +112,7 @@ class SrsService {
     );
   }
 
-  static String intervalLabel(
-    SrsState state,
-    SrsRating rating, {
-    int? nowMs,
-  }) {
+  static String intervalLabel(SrsState state, SrsRating rating, {int? nowMs}) {
     final now = nowMs ?? DateTime.now().millisecondsSinceEpoch;
     final scheduled = review(state, rating, nowMs: now);
     final dueDate = scheduled.dueDate;

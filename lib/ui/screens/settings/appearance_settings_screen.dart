@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../../core/constants/app_keys.dart';
 import '../../../data/repositories/settings_repository.dart';
+import '../../../l10n/l10n.dart';
 import 'components/settings_page_scaffold.dart';
 import 'components/settings_widgets.dart';
 
@@ -15,35 +16,31 @@ class AppearanceSettingsScreen extends StatelessWidget {
     final settings = context.watch<SettingsRepository>();
 
     return SettingsPageScaffold(
-      title: 'Appearance',
+      title: context.l10n.appearance,
       children: [
         // ── Theme Palette (Apple Display & Brightness style) ────────
         SettingsSection(
-          title: 'Theme',
-          footerText:
-              'Choose between Light, Dark, or automatically match your system appearance.',
+          title: context.l10n.theme,
+          footerText: context.l10n.themeDescription,
           child: SettingsCard(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _ThemeModePreviewGroup(settings: settings),
-              ],
+              children: [_ThemeModePreviewGroup(settings: settings)],
             ),
           ),
         ),
 
         // ── Interface Language ──────────────────────────────────────
         SettingsSection(
-          title: 'Language',
-          footerText:
-              'Choose your preferred display language for navigation, controls, and prompts.',
+          title: context.l10n.language,
+          footerText: context.l10n.languageDescription,
           child: SettingsCard(
             child: Column(
               children: [
                 _LanguageRow(
                   key: AppKeys.langSystem,
-                  label: 'System',
+                  label: context.l10n.system,
                   code: 'system',
                   currentCode: settings.locale,
                   onSelected: () => settings.setLocale('system'),
@@ -51,7 +48,7 @@ class AppearanceSettingsScreen extends StatelessWidget {
                 const SettingsDivider(indent: 16),
                 _LanguageRow(
                   key: AppKeys.langEn,
-                  label: 'English',
+                  label: context.l10n.english,
                   code: 'en',
                   currentCode: settings.locale,
                   onSelected: () => settings.setLocale('en'),
@@ -59,7 +56,7 @@ class AppearanceSettingsScreen extends StatelessWidget {
                 const SettingsDivider(indent: 16),
                 _LanguageRow(
                   key: AppKeys.langZh,
-                  label: '中文',
+                  label: context.l10n.chinese,
                   code: 'zh',
                   currentCode: settings.locale,
                   onSelected: () => settings.setLocale('zh'),
@@ -81,10 +78,10 @@ class _ThemeModePreviewGroup extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const modes = [
-      (mode: 'system', label: 'System'),
-      (mode: 'light', label: 'Light'),
-      (mode: 'dark', label: 'Dark'),
+    final modes = [
+      (mode: 'system', label: context.l10n.system),
+      (mode: 'light', label: context.l10n.light),
+      (mode: 'dark', label: context.l10n.dark),
     ];
 
     return Row(
@@ -108,10 +105,7 @@ class _ThemeModePreviewGroup extends StatelessWidget {
               borderRadius: BorderRadius.circular(12),
               child: Column(
                 children: [
-                  _ThemeMockupCard(
-                    mode: item.mode,
-                    isSelected: isSelected,
-                  ),
+                  _ThemeMockupCard(mode: item.mode, isSelected: isSelected),
                   const SizedBox(height: 8),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
@@ -123,7 +117,8 @@ class _ThemeModePreviewGroup extends StatelessWidget {
                         size: 14,
                         color: isSelected
                             ? Theme.of(context).colorScheme.primary
-                            : Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
+                            : Theme.of(context).colorScheme.onSurfaceVariant
+                                  .withValues(alpha: 0.6),
                       ),
                       const SizedBox(width: 4),
                       Flexible(
@@ -133,7 +128,9 @@ class _ThemeModePreviewGroup extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 12.5,
-                            fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                            fontWeight: isSelected
+                                ? FontWeight.w600
+                                : FontWeight.w500,
                             color: isSelected
                                 ? Theme.of(context).colorScheme.primary
                                 : Theme.of(context).colorScheme.onSurface,
@@ -157,10 +154,7 @@ class _ThemeMockupCard extends StatelessWidget {
   final String mode;
   final bool isSelected;
 
-  const _ThemeMockupCard({
-    required this.mode,
-    required this.isSelected,
-  });
+  const _ThemeMockupCard({required this.mode, required this.isSelected});
 
   @override
   Widget build(BuildContext context) {
@@ -209,7 +203,9 @@ class _ThemeMockupCard extends StatelessWidget {
   Widget _singleMockup({required bool isDark, required Color primary}) {
     final bg = isDark ? const Color(0xFF000000) : const Color(0xFFF2F2F7);
     final cardBg = isDark ? const Color(0xFF1C1C1E) : Colors.white;
-    final textMuted = isDark ? const Color(0xFF636366) : const Color(0xFFC7C7CC);
+    final textMuted = isDark
+        ? const Color(0xFF636366)
+        : const Color(0xFFC7C7CC);
 
     return Container(
       color: bg,
@@ -327,7 +323,9 @@ class _LanguageRow extends StatelessWidget {
                   style: theme.textTheme.bodyMedium?.copyWith(
                     fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
                     fontSize: 15,
-                    color: isSelected ? theme.colorScheme.primary : theme.colorScheme.onSurface,
+                    color: isSelected
+                        ? theme.colorScheme.primary
+                        : theme.colorScheme.onSurface,
                   ),
                 ),
               ),

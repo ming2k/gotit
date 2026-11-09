@@ -22,7 +22,9 @@ class PackageFormatException implements Exception {
 
   String get summary {
     if (issues.length == 1) return 'Package format error: ${issues.first}';
-    final buffer = StringBuffer('Package format error (${issues.length} issues):');
+    final buffer = StringBuffer(
+      'Package format error (${issues.length} issues):',
+    );
     for (final issue in issues) {
       buffer.write('\n  - $issue');
     }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import 'app_colors.dart';
 
 class AppTheme {
@@ -152,7 +153,9 @@ class AppTheme {
       backgroundColor: backgroundColor,
       surfaceTintColor: Colors.transparent,
       indicatorColor: Colors.transparent,
-      indicatorShape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+      indicatorShape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.zero,
+      ),
       overlayColor: const WidgetStatePropertyAll<Color>(Colors.transparent),
       labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
       labelPadding: EdgeInsets.zero,

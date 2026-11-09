@@ -1,7 +1,9 @@
 import 'dart:async';
+
 import 'package:confetti/confetti.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
 import '../../../core/constants/app_keys.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../data/models/book.dart';
@@ -25,9 +27,11 @@ import '../../../domain/import/cloze_template.dart';
 import '../../../domain/services/ai_service.dart';
 import '../../../domain/services/feedback_service.dart';
 import '../../../domain/services/package_service.dart';
+import '../../../l10n/l10n.dart';
 import '../../common/confirmation_dialog.dart';
 import '../../common/dopamine_progress_bar.dart';
 import '../../common/empty_state.dart';
+import '../../common/error_state.dart';
 import '../../common/markdown_view.dart';
 import 'components/ai_chat_drawer.dart';
 import 'components/cloze_input_view.dart';
@@ -71,6 +75,8 @@ class _PracticeScreenState extends State<PracticeScreen> {
   late FeedbackService _feedbackService;
   late ConfettiController _confettiController;
   late PageController _pageController;
+  late final AiService _aiService;
+  Timer? _autoAdvanceTimer;
 
   Book? _book;
   List<Node> _nodes = [];
@@ -86,15 +92,19 @@ class _PracticeScreenState extends State<PracticeScreen> {
   int _sessionId = -1;
   String? _imageBasePath;
   bool _isLoading = true;
+  String? _loadError;
 
   bool get isPreview => widget.mode == 'Preview';
 
   @override
   void initState() {
     super.initState();
-    _confettiController = ConfettiController(duration: const Duration(seconds: 2));
+    _confettiController = ConfettiController(
+      duration: const Duration(seconds: 2),
+    );
     _pageController = PageController();
     _feedbackService = widget.feedbackService ?? FeedbackService();
+    _aiService = AiService(context.read<SettingsRepository>());
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final settings = context.read<SettingsRepository>();
@@ -108,83 +118,115 @@ class _PracticeScreenState extends State<PracticeScreen> {
 
   @override
   void dispose() {
+    _autoAdvanceTimer?.cancel();
     _confettiController.dispose();
     _pageController.dispose();
     _feedbackService.dispose();
+    _aiService.dispose();
     super.dispose();
   }
 
   Future<void> _loadData() async {
-    setState(() => _isLoading = true);
-    final book = await _bookRepo.getBookById(widget.bookId);
-    if (book == null) {
-      if (mounted) Navigator.of(context).pop();
-      return;
-    }
-
-    _imageBasePath = await _packageService.getPackageImagePath(book.contentHash);
-    final nodes = await _nodeRepo.getNodes(widget.bookId);
-
-    List<Question> questions = [];
-    if (widget.collectionId != null && widget.collectionId! > 0) {
-      questions = await _collectionRepo.getQuestionsByCollection(widget.collectionId!);
-    } else if (widget.nodeId != null && widget.nodeId!.isNotEmpty && widget.nodeId != 'all') {
-      _currentPartitionId = widget.nodeId!;
-      questions = await _questionRepo.getQuestionsByNode(widget.nodeId!);
-    } else {
-      questions = await _questionRepo.getQuestions(widget.bookId);
-    }
-
-    // Filter out passage parents that don't have answerable content directly
-    final answerableQuestions = questions.where((q) => q.isAnswerable || q.choices.isNotEmpty).toList();
-
-    final answers = await _answerRepo.getUserAnswers(widget.bookId);
-    final marked = answers.values.where((a) => a.isMarked).map((a) => a.questionId).toSet();
-
-    // Check or create study session
-    int startIndex = 0;
-    if (!isPreview) {
-      final sessions = await _sessionRepo.getActiveSessionsPerMode([widget.bookId]);
-      final existing = sessions[widget.bookId]?[widget.mode];
-
-      if (existing != null && existing.totalQuestions == answerableQuestions.length) {
-        _sessionId = existing.id;
-        startIndex = existing.currentIndex.clamp(0, (answerableQuestions.length - 1).clamp(0, 999999));
-      } else {
-        _sessionId = await _sessionRepo.saveSession(
-          StudySession(
-            bookId: widget.bookId,
-            mode: widget.mode,
-            startTime: DateTime.now().millisecondsSinceEpoch,
-            lastActiveTime: DateTime.now().millisecondsSinceEpoch,
-            currentIndex: 0,
-            totalQuestions: answerableQuestions.length,
-          ),
-        );
-      }
-    }
-
-    _currentIndex = startIndex;
-    _pageController = PageController(initialPage: startIndex);
-
-    if (!mounted) return;
     setState(() {
-      _book = book;
-      _nodes = nodes;
-      _questions = answerableQuestions;
-      _userAnswers = answers;
-      _markedQuestions = marked;
-      _isLoading = false;
+      _isLoading = true;
+      _loadError = null;
     });
+    try {
+      final book = await _bookRepo.getBookById(widget.bookId);
+      if (book == null) {
+        if (mounted) Navigator.of(context).pop();
+        return;
+      }
 
-    _loadCollectionData();
+      _imageBasePath = await _packageService.getPackageImagePath(
+        book.contentHash,
+      );
+      final nodes = await _nodeRepo.getNodes(widget.bookId);
+
+      List<Question> questions = [];
+      if (widget.collectionId != null && widget.collectionId! > 0) {
+        questions = await _collectionRepo.getQuestionsByCollection(
+          widget.collectionId!,
+        );
+      } else if (widget.nodeId != null &&
+          widget.nodeId!.isNotEmpty &&
+          widget.nodeId != 'all') {
+        _currentPartitionId = widget.nodeId!;
+        questions = await _questionRepo.getQuestionsByNode(widget.nodeId!);
+      } else {
+        questions = await _questionRepo.getQuestions(widget.bookId);
+      }
+
+      // Filter out passage parents that don't have answerable content directly
+      final answerableQuestions = questions
+          .where((q) => q.isAnswerable || q.choices.isNotEmpty)
+          .toList();
+
+      final answers = await _answerRepo.getUserAnswers(widget.bookId);
+      final marked = answers.values
+          .where((a) => a.isMarked)
+          .map((a) => a.questionId)
+          .toSet();
+
+      // Check or create study session
+      int startIndex = 0;
+      if (!isPreview) {
+        final sessions = await _sessionRepo.getActiveSessionsPerMode([
+          widget.bookId,
+        ]);
+        final existing = sessions[widget.bookId]?[widget.mode];
+
+        if (existing != null &&
+            existing.totalQuestions == answerableQuestions.length) {
+          _sessionId = existing.id;
+          startIndex = existing.currentIndex.clamp(
+            0,
+            (answerableQuestions.length - 1).clamp(0, 999999),
+          );
+        } else {
+          _sessionId = await _sessionRepo.saveSession(
+            StudySession(
+              bookId: widget.bookId,
+              mode: widget.mode,
+              startTime: DateTime.now().millisecondsSinceEpoch,
+              lastActiveTime: DateTime.now().millisecondsSinceEpoch,
+              currentIndex: 0,
+              totalQuestions: answerableQuestions.length,
+            ),
+          );
+        }
+      }
+
+      _currentIndex = startIndex;
+      _pageController = PageController(initialPage: startIndex);
+
+      if (!mounted) return;
+      setState(() {
+        _book = book;
+        _nodes = nodes;
+        _questions = answerableQuestions;
+        _userAnswers = answers;
+        _markedQuestions = marked;
+        _isLoading = false;
+      });
+
+      _loadCollectionData();
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _loadError = '$error';
+      });
+    }
   }
 
   Future<void> _loadCollectionData() async {
     if (_questions.isEmpty || _currentIndex >= _questions.length) return;
     final currentQ = _questions[_currentIndex];
 
-    final collections = await _collectionRepo.getCollectionsByBook(widget.bookId);
+    final collections = await _collectionRepo.getCollectionsByBook(
+      widget.bookId,
+    );
     final inIds = await _collectionRepo.getQuestionCollectionIds(currentQ.id);
 
     if (mounted) {
@@ -206,6 +248,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
 
   void _goToQuestion(int index) {
     if (index < 0 || index >= _questions.length) return;
+    _autoAdvanceTimer?.cancel();
     _pageController.animateToPage(
       index,
       duration: const Duration(milliseconds: 280),
@@ -256,7 +299,8 @@ class _PracticeScreenState extends State<PracticeScreen> {
       }
 
       if (settings.autoAdvance && _currentIndex < _questions.length - 1) {
-        Future.delayed(const Duration(milliseconds: 900), () {
+        _autoAdvanceTimer?.cancel();
+        _autoAdvanceTimer = Timer(const Duration(milliseconds: 900), () {
           if (mounted && _currentIndex < _questions.length - 1) {
             _goToQuestion(_currentIndex + 1);
           }
@@ -296,9 +340,9 @@ class _PracticeScreenState extends State<PracticeScreen> {
   Future<void> _resetAllQuestions() async {
     final confirmed = await ConfirmationDialog.show(
       context: context,
-      title: 'Reset All Questions',
-      message: 'Are you sure you want to clear your answers for all questions in this session?',
-      confirmText: 'Reset',
+      title: context.l10n.resetAllQuestionsTitle,
+      message: context.l10n.resetAllQuestionsMessage,
+      confirmText: context.l10n.reset,
       isDestructive: true,
     );
 
@@ -314,12 +358,16 @@ class _PracticeScreenState extends State<PracticeScreen> {
   }
 
   QuestionStatus _getQuestionStatus(int index) {
-    if (index < 0 || index >= _questions.length) return QuestionStatus.unanswered;
+    if (index < 0 || index >= _questions.length) {
+      return QuestionStatus.unanswered;
+    }
     final q = _questions[index];
     if (_markedQuestions.contains(q.id)) return QuestionStatus.marked;
     final answer = _userAnswers[q.id];
     if (answer == null) return QuestionStatus.unanswered;
-    return answer.isCorrect == true ? QuestionStatus.correct : QuestionStatus.wrong;
+    return answer.isCorrect == true
+        ? QuestionStatus.correct
+        : QuestionStatus.wrong;
   }
 
   void _openAiChat() {
@@ -333,7 +381,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
       builder: (_) => AiChatDrawer(
         question: q,
         chatRepository: _chatRepo,
-        aiService: AiService(context.read<SettingsRepository>()),
+        aiService: _aiService,
       ),
     );
   }
@@ -356,7 +404,9 @@ class _PracticeScreenState extends State<PracticeScreen> {
           } else {
             filtered = await _questionRepo.getQuestionsByNode(nodeId);
           }
-          final ans = filtered.where((q) => q.isAnswerable || q.choices.isNotEmpty).toList();
+          final ans = filtered
+              .where((q) => q.isAnswerable || q.choices.isNotEmpty)
+              .toList();
           setState(() {
             _questions = ans;
             _currentIndex = 0;
@@ -402,8 +452,14 @@ class _PracticeScreenState extends State<PracticeScreen> {
             questionCollectionIds: _currentQuestionCollectionIds,
             onToggleCollection: (colId) async {
               final isIn = _currentQuestionCollectionIds.contains(colId);
-              await _collectionRepo.toggleQuestionInCollection(colId, q.id, isIn);
-              final updated = await _collectionRepo.getQuestionCollectionIds(q.id);
+              await _collectionRepo.toggleQuestionInCollection(
+                colId,
+                q.id,
+                isIn,
+              );
+              final updated = await _collectionRepo.getQuestionCollectionIds(
+                q.id,
+              );
               setState(() => _currentQuestionCollectionIds = updated);
               setSheetState(() {});
             },
@@ -412,13 +468,17 @@ class _PracticeScreenState extends State<PracticeScreen> {
               await _collectionRepo.insertCollection(
                 Collection(bookId: widget.bookId, name: name, createdAt: now),
               );
-              final collections = await _collectionRepo.getCollectionsByBook(widget.bookId);
+              final collections = await _collectionRepo.getCollectionsByBook(
+                widget.bookId,
+              );
               setState(() => _availableCollections = collections);
               setSheetState(() {});
             },
             onDeleteCollection: (colId) async {
               await _collectionRepo.deleteCollection(colId);
-              final collections = await _collectionRepo.getCollectionsByBook(widget.bookId);
+              final collections = await _collectionRepo.getCollectionsByBook(
+                widget.bookId,
+              );
               setState(() => _availableCollections = collections);
               setSheetState(() {});
             },
@@ -433,19 +493,24 @@ class _PracticeScreenState extends State<PracticeScreen> {
     final theme = Theme.of(context);
     final settings = context.watch<SettingsRepository>();
 
-    if (_isLoading) {
-      return const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
+    if (_loadError != null) {
+      return Scaffold(
+        appBar: AppBar(title: Text(_book?.displayName ?? context.l10n.quiz)),
+        body: ErrorState(onRetry: _loadData),
       );
+    }
+
+    if (_isLoading) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
     if (_questions.isEmpty) {
       return Scaffold(
-        appBar: AppBar(title: Text(_book?.displayName ?? 'Quiz')),
-        body: const EmptyState(
+        appBar: AppBar(title: Text(_book?.displayName ?? context.l10n.quiz)),
+        body: EmptyState(
           icon: Icons.quiz_rounded,
-          title: 'No questions in this section',
-          message: 'Try selecting a different chapter or mode.',
+          title: context.l10n.noQuestionsSection,
+          message: context.l10n.noQuestionsMessage,
         ),
       );
     }
@@ -465,19 +530,19 @@ class _PracticeScreenState extends State<PracticeScreen> {
               isMarked ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
               color: isMarked ? AppColors.warningColor : null,
             ),
-            tooltip: 'Bookmark',
+            tooltip: context.l10n.bookmark,
             onPressed: _toggleMark,
           ),
           IconButton(
             key: AppKeys.practiceChaptersButton,
             icon: const Icon(Icons.toc_rounded),
-            tooltip: 'Chapters',
+            tooltip: context.l10n.chapters,
             onPressed: _openNodePicker,
           ),
           IconButton(
             key: AppKeys.practiceOverviewButton,
             icon: const Icon(Icons.grid_view_rounded),
-            tooltip: 'Overview',
+            tooltip: context.l10n.overview,
             onPressed: _openOverview,
           ),
           PopupMenuButton<String>(
@@ -487,13 +552,13 @@ class _PracticeScreenState extends State<PracticeScreen> {
               if (val == 'reset_all') _resetAllQuestions();
             },
             itemBuilder: (_) => [
-              const PopupMenuItem(
+              PopupMenuItem(
                 value: 'reset_one',
-                child: Text('Reset this question'),
+                child: Text(context.l10n.resetThisQuestion),
               ),
-              const PopupMenuItem(
+              PopupMenuItem(
                 value: 'reset_all',
-                child: Text('Reset all questions'),
+                child: Text(context.l10n.resetAllQuestions),
               ),
             ],
           ),
@@ -527,19 +592,24 @@ class _PracticeScreenState extends State<PracticeScreen> {
                         : q.content;
 
                     return SingleChildScrollView(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 12,
+                      ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           // Passage Context if present
-                          if (q.parentContent != null && q.parentContent!.isNotEmpty) ...[
+                          if (q.parentContent != null &&
+                              q.parentContent!.isNotEmpty) ...[
                             Container(
                               padding: const EdgeInsets.all(14),
                               decoration: BoxDecoration(
                                 color: theme.colorScheme.surfaceContainerLow,
                                 borderRadius: BorderRadius.circular(12),
                                 border: Border.all(
-                                  color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
+                                  color: theme.colorScheme.outlineVariant
+                                      .withValues(alpha: 0.5),
                                 ),
                               ),
                               child: MarkdownView(
@@ -574,7 +644,8 @@ class _PracticeScreenState extends State<PracticeScreen> {
                           _buildQuestionBody(q, userAnswer, showAnswer),
 
                           // Explanation section
-                          if (showAnswer && q.questionType != QuestionType.flashcard)
+                          if (showAnswer &&
+                              q.questionType != QuestionType.flashcard)
                             _buildExplanationWrapper(q, settings.showAnalysis),
 
                           const SizedBox(height: 60),
@@ -622,7 +693,8 @@ class _PracticeScreenState extends State<PracticeScreen> {
         question: q,
         responses: userAnswer?.responses ?? const [],
         showAnswer: showAnswer,
-        onSubmit: (responses) => _submit(responses, q.isCorrectResponse(responses)),
+        onSubmit: (responses) =>
+            _submit(responses, q.isCorrectResponse(responses)),
       );
     }
 
@@ -662,13 +734,15 @@ class _PracticeScreenState extends State<PracticeScreen> {
           key: AppKeys.practiceShowExplanationButton,
           style: OutlinedButton.styleFrom(
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
           ),
           onPressed: () {
             setState(() => _manualExplanationRequested = true);
           },
           icon: const Icon(Icons.lightbulb_rounded, size: 18),
-          label: const Text('Show Explanation & Analysis'),
+          label: Text(context.l10n.showExplanationAnalysis),
         ),
       ),
     );
@@ -693,7 +767,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Explanation',
+              context.l10n.explanation,
               style: theme.textTheme.titleSmall?.copyWith(
                 fontWeight: FontWeight.bold,
               ),
@@ -735,20 +809,24 @@ class _PracticeScreenState extends State<PracticeScreen> {
             IconButton(
               key: AppKeys.practiceCollectionsButton,
               icon: const Icon(Icons.bookmark_add_rounded),
-              tooltip: 'Collections',
+              tooltip: context.l10n.collections,
               onPressed: _openCollectionPicker,
             ),
             Row(
               children: [
                 IconButton(
                   key: AppKeys.practicePrevButton,
-                  onPressed: isFirst ? null : () => _goToQuestion(_currentIndex - 1),
+                  onPressed: isFirst
+                      ? null
+                      : () => _goToQuestion(_currentIndex - 1),
                   icon: const Icon(Icons.chevron_left_rounded, size: 28),
                 ),
                 const SizedBox(width: 4),
                 IconButton(
                   key: AppKeys.practiceNextButton,
-                  onPressed: isLast ? null : () => _goToQuestion(_currentIndex + 1),
+                  onPressed: isLast
+                      ? null
+                      : () => _goToQuestion(_currentIndex + 1),
                   icon: const Icon(Icons.chevron_right_rounded, size: 28),
                 ),
               ],
@@ -756,7 +834,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
             IconButton(
               key: AppKeys.practiceAskAiButton,
               icon: const Icon(Icons.auto_awesome_rounded),
-              tooltip: 'AI Tutor',
+              tooltip: context.l10n.aiTutor,
               onPressed: _openAiChat,
             ),
           ],

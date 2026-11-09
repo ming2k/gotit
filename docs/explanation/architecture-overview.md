@@ -52,13 +52,14 @@
 
 - **`SrsService`**: Mathematical implementation of the SuperMemo-2 (SM-2) spaced repetition algorithm. Owns review rating calculations (`Again`, `Hard`, `Good`, `Easy`), Ease Factor clamping (`1.3` to `2.5`), and lapse management.
 - **`FeedbackService`**: Orchestrates auditory feedback using native `AudioPlayer` (`streak_1.mp3` through `streak_ace.mp3`, `wrong.mp3`) and subtle device haptics.
-- **`PackageService` & `BookImporter`**: Verifies the `.ezp` archive (identity hash, path-safety, size limits), streams `data.json` through `PackageValidator`, and performs a single transactional database insert. Asset extraction is staged in a temporary directory and committed only after the import succeeds.
+- **`PackageService`, `PackagePreparer` & `BookImporter`**: `PackagePreparer` hashes, decodes, validates, and extracts the `.ezp` archive in a background isolate. `BookImporter` performs a single transactional database insert. A pending-import marker plus startup reconciliation guarantees that a book never points at a missing asset directory, even if the process dies mid-import.
+- **`BackupService`**: Exports a consistent `.gotitbackup` archive (SQLite snapshot plus package assets), validates manifest/digest/schema on restore, and swaps the database and package roots atomically with rollback copies.
 - **`PackageValidator`**: Strict, versioned validation of the `.ezp` v2 contract. Collects every problem with a precise JSON path and rejects the whole package if any exist.
 - **`AiService` & `AiProviderCatalog`**: Multi-protocol streaming AI integration supporting modern OpenAI Responses API (`/v1/responses`), Google Gemini (`streamGenerateContent`), and OpenAI (`/v1/chat/completions`) protocols.
 
 ### 3. Data Layer
 
-- **Local Database (`AppDatabase`)**: Encapsulates `sqflite` managing `quiz.db` with 10 relational tables, foreign key constraints (including self-referential cascade on nodes and questions), and a single canonical schema version with full reset on change.
+- **Local Database (`AppDatabase`)**: Encapsulates `sqflite` managing `quiz.db` with 10 relational tables, foreign key constraints (including self-referential cascade on nodes and questions), WAL journaling, and append-only versioned migrations. The production baseline is schema v1; downgrades are rejected without deleting data.
 - **Repositories**: Domain-specific data gateways providing typed CRUD operations:
   - `BookRepository`: Querying books ordered by recent study activity.
   - `NodeRepository`: Recursive chapter tree reconstruction.
@@ -68,7 +69,8 @@
   - `StudySessionRepository`: Multi-mode study session state and progress resume.
   - `CollectionRepository`: Collection aggregation and question tagging.
   - `ChatRepository`: Multi-session AI history and settle-based scroll offsets.
-- **Security (`SecretsStorage`)**: Hardware-backed secret storage utilizing Android KeyStore (AES-GCM) and iOS Keychain via `flutter_secure_storage`.
+- **Security (`SecretStore`)**: Hardware-backed secret storage utilizing Android KeyStore (AES-GCM) and iOS Keychain via `flutter_secure_storage`. API keys exist only in the secure store and the in-memory active-provider cache; the keychain item is device-bound and Android backups are disabled.
+- **Observability (`CrashReporter`)**: `LocalCrashReporter` writes a size-capped JSONL diagnostic log; `SentryCrashReporter` activates only when `SENTRY_DSN` is injected at build time. Startup failures render a retryable screen instead of a white screen.
 - **Preferences (`SettingsRepository`)**: Reactive settings persistence backed by `shared_preferences`.
 
 ---
@@ -78,3 +80,5 @@
 1. **Idiomatic Flutter & Clean Architecture**: Uses standard Flutter constructs (`Provider`, `ChangeNotifier`, `ValueNotifier`, `FutureBuilder`, `Stream`) without reliance on non-standard frameworks.
 2. **Offline-First & Local Sovereignty**: All learning progress, question banks, study history, and AI conversation logs reside locally in SQLite. No cloud account or external backend is required to study.
 3. **Responsive Tactile Immersion**: Every interaction is designed with physics-based feedback (spring scales, card flips, audio scales) to maximize cognitive retention and focus.
+4. **Localized by Default**: Every user-facing string is generated from `lib/l10n/app_en.arb` and `app_zh.arb` through Flutter's `gen-l10n` pipeline; English is the fallback and the selected locale is persisted in settings.
+5. **Recoverable by Design**: User data can be exported and restored as a complete backup, and schema changes are tested migrations rather than destructive resets.

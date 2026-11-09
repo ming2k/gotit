@@ -26,7 +26,9 @@ class Node {
     return {
       'id': id,
       'bookId': bookId,
-      'parentId': (parentId != null && parentId!.trim().isNotEmpty) ? parentId : null,
+      'parentId': (parentId != null && parentId!.trim().isNotEmpty)
+          ? parentId
+          : null,
       'title': title,
       'questionCount': questionCount,
       'sortOrder': sortOrder,
@@ -34,7 +36,10 @@ class Node {
     };
   }
 
-  factory Node.fromMap(Map<String, dynamic> map, {List<Node> children = const []}) {
+  factory Node.fromMap(
+    Map<String, dynamic> map, {
+    List<Node> children = const [],
+  }) {
     return Node(
       id: map['id'] as String? ?? '',
       bookId: map['bookId'] as int? ?? 0,

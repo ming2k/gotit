@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gotit/l10n/l10n.dart';
 import 'package:gotit/core/constants/app_keys.dart';
 import 'package:gotit/core/theme/app_theme.dart';
 import 'package:gotit/data/database/app_database.dart';
@@ -15,6 +16,7 @@ import 'package:gotit/data/repositories/collection_repository.dart';
 import 'package:gotit/data/repositories/node_repository.dart';
 import 'package:gotit/data/repositories/question_repository.dart';
 import 'package:gotit/data/repositories/settings_repository.dart';
+import 'package:gotit/data/security/secret_store.dart';
 import 'package:gotit/data/repositories/srs_repository.dart';
 import 'package:gotit/data/repositories/study_session_repository.dart';
 import 'package:gotit/data/repositories/user_answer_repository.dart';
@@ -57,12 +59,12 @@ void main() {
       'vibration_enabled': false,
     });
     final prefs = await SharedPreferences.getInstance();
-    settingsRepo = SettingsRepository(prefs);
+    settingsRepo = SettingsRepository(prefs, InMemorySecretStore());
 
     db = await databaseFactory.openDatabase(
       inMemoryDatabasePath,
       options: OpenDatabaseOptions(
-        version: 22,
+        version: AppDatabase.schemaVersion,
         onCreate: (db, version) async {
           await AppDatabase.createSchema(db);
         },
@@ -86,10 +88,10 @@ void main() {
 
   Widget buildAppWrapper(Widget child) {
     return MultiProvider(
-      providers: [
-        ChangeNotifierProvider.value(value: settingsRepo),
-      ],
+      providers: [ChangeNotifierProvider.value(value: settingsRepo)],
       child: MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
         theme: AppTheme.lightTheme,
         home: child,
       ),
@@ -113,7 +115,9 @@ void main() {
   }
 
   group('Main Navigation Shell Keys', () {
-    testWidgets('mounts keys on navigation bar and destinations', (tester) async {
+    testWidgets('mounts keys on navigation bar and destinations', (
+      tester,
+    ) async {
       await pumpScreen(
         tester,
         MainNavigationScreen(
@@ -188,7 +192,9 @@ void main() {
       expect(find.byKey(AppKeys.sheetDeleteBook), findsOneWidget);
     });
 
-    testWidgets('mounts hero card and resume key when active session exists', (tester) async {
+    testWidgets('mounts hero card and resume key when active session exists', (
+      tester,
+    ) async {
       final now = DateTime.now().millisecondsSinceEpoch;
       await tester.runAsync(() async {
         await bookRepo.insertBook(
@@ -269,33 +275,46 @@ void main() {
         ]);
       });
 
-      await pumpScreen(
-        tester,
-        const BookDetailScreen(
-          bookId: 1,
-        ),
-      );
+      await pumpScreen(tester, const BookDetailScreen(bookId: 1));
 
       expect(find.byKey(AppKeys.bookDetailMoreMenu), findsOneWidget);
       expect(find.byKey(AppKeys.bookDetailPracticeButton), findsOneWidget);
       expect(find.byKey(AppKeys.bookDetailTestButton), findsOneWidget);
       expect(find.byKey(AppKeys.bookDetailPreviewButton), findsOneWidget);
       expect(find.byKey(AppKeys.bookDetailChaptersTree), findsOneWidget);
-      expect(find.byKey(AppKeys.bookDetailNodeTile('node_ch1')), findsOneWidget);
-      expect(find.byKey(AppKeys.bookDetailNodeExpandIcon('node_ch1')), findsOneWidget);
+      expect(
+        find.byKey(AppKeys.bookDetailNodeTile('node_ch1')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(AppKeys.bookDetailNodeExpandIcon('node_ch1')),
+        findsOneWidget,
+      );
 
       // Subtree and Practice All action are collapsed initially
       expect(find.byKey(AppKeys.bookDetailNodeTile('node_sec1')), findsNothing);
-      expect(find.byKey(AppKeys.bookDetailNodePracticeAll('node_ch1')), findsNothing);
+      expect(
+        find.byKey(AppKeys.bookDetailNodePracticeAll('node_ch1')),
+        findsNothing,
+      );
 
       // Tap expansion tile to expand
       await tester.tap(find.text('Arrays & Linked Lists'));
       await tester.pumpAndSettle();
 
       // Subtree, Practice All action card, and child leaf node are now visible
-      expect(find.byKey(AppKeys.bookDetailNodeSubtree('node_ch1')), findsOneWidget);
-      expect(find.byKey(AppKeys.bookDetailNodePracticeAll('node_ch1')), findsOneWidget);
-      expect(find.byKey(AppKeys.bookDetailNodeTile('node_sec1')), findsOneWidget);
+      expect(
+        find.byKey(AppKeys.bookDetailNodeSubtree('node_ch1')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(AppKeys.bookDetailNodePracticeAll('node_ch1')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(AppKeys.bookDetailNodeTile('node_sec1')),
+        findsOneWidget,
+      );
     });
   });
 
@@ -323,7 +342,8 @@ void main() {
             content: 'What is the time complexity of binary search?',
             questionType: QuestionType.multipleChoice,
             answer: ['A'],
-            explanation: 'Binary search halves the search space each step: O(log n).',
+            explanation:
+                'Binary search halves the search space each step: O(log n).',
             choices: [
               QuestionChoice(key: 'A', content: 'O(log n)'),
               QuestionChoice(key: 'B', content: 'O(n)'),
@@ -357,7 +377,9 @@ void main() {
       expect(find.byKey(AppKeys.practicePrevButton), findsOneWidget);
       expect(find.byKey(AppKeys.practiceNextButton), findsOneWidget);
       expect(find.byKey(AppKeys.practiceAskAiButton), findsOneWidget);
-      final aiBtn = tester.widget<IconButton>(find.byKey(AppKeys.practiceAskAiButton));
+      final aiBtn = tester.widget<IconButton>(
+        find.byKey(AppKeys.practiceAskAiButton),
+      );
       expect(aiBtn.icon, isA<Icon>());
       expect((aiBtn.icon as Icon).icon, Icons.auto_awesome_rounded);
 
@@ -373,10 +395,7 @@ void main() {
 
   group('Settings Screens Keys', () {
     testWidgets('mounts keys on Settings hub nav tiles', (tester) async {
-      await pumpScreen(
-        tester,
-        SettingsScreen(packageService: packageService),
-      );
+      await pumpScreen(tester, SettingsScreen(packageService: packageService));
 
       expect(find.byKey(AppKeys.settingsTileAppearance), findsOneWidget);
       expect(find.byKey(AppKeys.settingsTilePractice), findsOneWidget);
@@ -385,10 +404,7 @@ void main() {
     });
 
     testWidgets('mounts keys on Appearance screen controls', (tester) async {
-      await pumpScreen(
-        tester,
-        const AppearanceSettingsScreen(),
-      );
+      await pumpScreen(tester, const AppearanceSettingsScreen());
 
       expect(find.byKey(AppKeys.themeModeSystem), findsOneWidget);
       expect(find.byKey(AppKeys.themeModeLight), findsOneWidget);
@@ -398,11 +414,10 @@ void main() {
       expect(find.byKey(AppKeys.langZh), findsOneWidget);
     });
 
-    testWidgets('mounts keys on Practice & Feedback toggles and picker', (tester) async {
-      await pumpScreen(
-        tester,
-        const PracticeSettingsScreen(),
-      );
+    testWidgets('mounts keys on Practice & Feedback toggles and picker', (
+      tester,
+    ) async {
+      await pumpScreen(tester, const PracticeSettingsScreen());
 
       expect(find.byKey(AppKeys.switchAutoAdvance), findsOneWidget);
       expect(find.byKey(AppKeys.switchShowAnalysis), findsOneWidget);
@@ -453,6 +468,8 @@ void main() {
     testWidgets('mounts dialog confirm and cancel keys', (tester) async {
       await tester.pumpWidget(
         MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
           home: Scaffold(
             body: Builder(
               builder: (ctx) => ElevatedButton(

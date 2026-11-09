@@ -10,11 +10,7 @@ class QuestionChoice {
   });
 
   Map<String, dynamic> toMap() {
-    return {
-      'key': key,
-      'content': content,
-      'format': format,
-    };
+    return {'key': key, 'content': content, 'format': format};
   }
 
   factory QuestionChoice.fromMap(Map<String, dynamic> map) {

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gotit/l10n/l10n.dart';
 import 'package:gotit/core/constants/app_keys.dart';
 import 'package:gotit/core/theme/app_theme.dart';
 import 'package:gotit/data/database/app_database.dart';
@@ -33,7 +34,7 @@ void main() {
     db = await databaseFactory.openDatabase(
       inMemoryDatabasePath,
       options: OpenDatabaseOptions(
-        version: 22,
+        version: AppDatabase.schemaVersion,
         onCreate: (db, version) async {
           await AppDatabase.createSchema(db);
         },
@@ -56,6 +57,8 @@ void main() {
     await tester.runAsync(() async {
       await tester.pumpWidget(
         MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
           theme: AppTheme.lightTheme,
           home: HomeScreen(
             bookRepository: bookRepo,
@@ -71,7 +74,9 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('Library renders clean bookshelf cards without button clutter', (tester) async {
+  testWidgets('Library renders clean bookshelf cards without button clutter', (
+    tester,
+  ) async {
     final now = DateTime.now().millisecondsSinceEpoch;
     await tester.runAsync(() async {
       await bookRepo.insertBook(
@@ -101,10 +106,12 @@ void main() {
     expect(find.byKey(AppKeys.bookQuickActions(1)), findsOneWidget);
 
     // Verify title text permits multi-line display (typography-first)
-    final titleText = tester.widget<Text>(find.descendant(
-      of: find.byKey(AppKeys.bookCard(1)),
-      matching: find.text('Computer Networks'),
-    ));
+    final titleText = tester.widget<Text>(
+      find.descendant(
+        of: find.byKey(AppKeys.bookCard(1)),
+        matching: find.text('Computer Networks'),
+      ),
+    );
     expect(titleText.maxLines, 2);
 
     // Verify legacy button clutter is GONE from card face:
@@ -117,83 +124,94 @@ void main() {
     expect(find.byTooltip('Quick Actions'), findsOneWidget);
   });
 
-  testWidgets('Hero "Continue Learning" card renders when an active session exists', (tester) async {
-    final now = DateTime.now().millisecondsSinceEpoch;
-    await tester.runAsync(() async {
-      await bookRepo.insertBook(
-        Book(
-          id: 1,
-          contentHash: 'os_201',
-          sourceName: 'os_201',
-          name: 'Operating Systems',
-          totalQuestions: 60,
-          totalNodes: 6,
-          createdAt: now,
-          updatedAt: now,
-        ),
+  testWidgets(
+    'Hero "Continue Learning" card renders when an active session exists',
+    (tester) async {
+      final now = DateTime.now().millisecondsSinceEpoch;
+      await tester.runAsync(() async {
+        await bookRepo.insertBook(
+          Book(
+            id: 1,
+            contentHash: 'os_201',
+            sourceName: 'os_201',
+            name: 'Operating Systems',
+            totalQuestions: 60,
+            totalNodes: 6,
+            createdAt: now,
+            updatedAt: now,
+          ),
+        );
+
+        await sessionRepo.saveSession(
+          StudySession(
+            bookId: 1,
+            mode: 'Practice',
+            currentIndex: 14,
+            totalQuestions: 60,
+            startTime: now - 3600000,
+            lastActiveTime: now,
+            isActive: true,
+          ),
+        );
+      });
+
+      await pumpHomeScreen(tester);
+
+      // Verify Hero card is rendered at top with semantic keys
+      expect(find.byKey(AppKeys.homeHeroCard), findsOneWidget);
+      expect(find.byKey(AppKeys.homeHeroResumeButton), findsOneWidget);
+      expect(find.text('CONTINUE LEARNING'), findsOneWidget);
+      expect(find.text('Question 15 of 60'), findsOneWidget);
+      expect(find.text('25% complete'), findsOneWidget);
+      expect(
+        find.widgetWithText(FilledButton, 'Resume Practice'),
+        findsOneWidget,
       );
+    },
+  );
 
-      await sessionRepo.saveSession(
-        StudySession(
-          bookId: 1,
-          mode: 'Practice',
-          currentIndex: 14,
-          totalQuestions: 60,
-          startTime: now - 3600000,
-          lastActiveTime: now,
-          isActive: true,
-        ),
-      );
-    });
+  testWidgets(
+    'Quick Actions bottom sheet opens on more_vert tap with all options',
+    (tester) async {
+      final now = DateTime.now().millisecondsSinceEpoch;
+      await tester.runAsync(() async {
+        await bookRepo.insertBook(
+          Book(
+            id: 1,
+            contentHash: 'db_301',
+            sourceName: 'db_301',
+            name: 'Database Principles',
+            totalQuestions: 40,
+            totalNodes: 4,
+            createdAt: now,
+            updatedAt: now,
+          ),
+        );
+      });
 
-    await pumpHomeScreen(tester);
+      await pumpHomeScreen(tester);
 
-    // Verify Hero card is rendered at top with semantic keys
-    expect(find.byKey(AppKeys.homeHeroCard), findsOneWidget);
-    expect(find.byKey(AppKeys.homeHeroResumeButton), findsOneWidget);
-    expect(find.text('CONTINUE LEARNING'), findsOneWidget);
-    expect(find.text('Question 15 of 60'), findsOneWidget);
-    expect(find.text('25% complete'), findsOneWidget);
-    expect(find.widgetWithText(FilledButton, 'Resume Practice'), findsOneWidget);
-  });
+      // Tap quick actions trigger using AppKeys
+      await tester.tap(find.byKey(AppKeys.bookQuickActions(1)));
+      await tester.pumpAndSettle();
 
-  testWidgets('Quick Actions bottom sheet opens on more_vert tap with all options', (tester) async {
-    final now = DateTime.now().millisecondsSinceEpoch;
-    await tester.runAsync(() async {
-      await bookRepo.insertBook(
-        Book(
-          id: 1,
-          contentHash: 'db_301',
-          sourceName: 'db_301',
-          name: 'Database Principles',
-          totalQuestions: 40,
-          totalNodes: 4,
-          createdAt: now,
-          updatedAt: now,
-        ),
-      );
-    });
+      // Bottom sheet is displayed with structured list tiles mounted with AppKeys
+      expect(find.byKey(AppKeys.sheetStartPractice), findsOneWidget);
+      expect(find.byKey(AppKeys.sheetSimulatedTest), findsOneWidget);
+      expect(find.byKey(AppKeys.sheetPreviewFlashcards), findsOneWidget);
+      expect(find.byKey(AppKeys.sheetViewDetails), findsOneWidget);
+      expect(find.byKey(AppKeys.sheetDeleteBook), findsOneWidget);
+      expect(find.text('Start Practice'), findsOneWidget);
+      expect(find.text('Simulated Test'), findsOneWidget);
+      expect(find.text('Preview Flashcards'), findsOneWidget);
+      expect(find.text('View Details & Chapters'), findsOneWidget);
+      expect(find.text('Delete Question Bank'), findsOneWidget);
+    },
+  );
 
-    await pumpHomeScreen(tester);
-
-    // Tap quick actions trigger using AppKeys
-    await tester.tap(find.byKey(AppKeys.bookQuickActions(1)));
-    await tester.pumpAndSettle();
-
-    // Bottom sheet is displayed with structured list tiles mounted with AppKeys
-    expect(find.byKey(AppKeys.sheetStartPractice), findsOneWidget);
-    expect(find.byKey(AppKeys.sheetSimulatedTest), findsOneWidget);
-    expect(find.byKey(AppKeys.sheetPreviewFlashcards), findsOneWidget);
-    expect(find.byKey(AppKeys.sheetViewDetails), findsOneWidget);
-    expect(find.byKey(AppKeys.sheetDeleteBook), findsOneWidget);
-    expect(find.text('Start Practice'), findsOneWidget);
-    expect(find.text('Simulated Test'), findsOneWidget);
-    expect(find.text('Preview Flashcards'), findsOneWidget);
-    expect(find.text('View Details & Chapters'), findsOneWidget);
-    expect(find.text('Delete Question Bank'), findsOneWidget);
-  });
-
-  testWidgets('Search query filters book list and clear restores it', (tester) async {
+  testWidgets('Search query filters book list and clear restores it', (
+    tester,
+  ) async {
     final now = DateTime.now().millisecondsSinceEpoch;
     await tester.runAsync(() async {
       await bookRepo.insertBook(

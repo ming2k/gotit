@@ -1,4 +1,5 @@
 import 'package:sqflite/sqflite.dart';
+
 import '../database/app_database.dart';
 import '../models/srs_state.dart';
 import '../../domain/services/srs_service.dart';
@@ -80,11 +81,7 @@ class SrsRepository {
 
   Future<void> clearBookSrs(int bookId) async {
     final db = await _db.database;
-    await db.delete(
-      'srs_reviews',
-      where: 'bookId = ?',
-      whereArgs: [bookId],
-    );
+    await db.delete('srs_reviews', where: 'bookId = ?', whereArgs: [bookId]);
   }
 
   Future<Map<int, int>> getDueCountsByBooks(

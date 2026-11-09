@@ -15,7 +15,13 @@ class PackageValidator {
   static const int version = 2;
   static const int maxNodeDepth = 10;
 
-  static const Set<String> _rootKeys = {'format', 'version', 'name', 'description', 'nodes'};
+  static const Set<String> _rootKeys = {
+    'format',
+    'version',
+    'name',
+    'description',
+    'nodes',
+  };
   static const Set<String> _nodeKeys = {'title', 'questions', 'children'};
   static const Set<String> _questionKeys = {
     'type',
@@ -44,26 +50,45 @@ class PackageValidator {
 
   // ── Root ──────────────────────────────────────────────────────────────
 
-  static ParsedPackage _parseRoot(Map<String, dynamic> raw, List<ImportIssue> issues) {
+  static ParsedPackage _parseRoot(
+    Map<String, dynamic> raw,
+    List<ImportIssue> issues,
+  ) {
     _rejectUnknownKeys(raw, _rootKeys, '', issues);
 
     final format = _string(raw, 'format', '', issues);
     if (format == null) {
-      issues.add(const ImportIssue('format', 'Missing required field "format".'));
+      issues.add(
+        const ImportIssue('format', 'Missing required field "format".'),
+      );
     } else if (format != formatName) {
-      issues.add(ImportIssue('format', 'Unsupported format "$format". Expected "$formatName".'));
+      issues.add(
+        ImportIssue(
+          'format',
+          'Unsupported format "$format". Expected "$formatName".',
+        ),
+      );
     }
 
     final rawVersion = raw['version'];
     if (rawVersion == null) {
-      issues.add(const ImportIssue('version', 'Missing required field "version".'));
+      issues.add(
+        const ImportIssue('version', 'Missing required field "version".'),
+      );
     } else if (rawVersion is! int) {
-      issues.add(ImportIssue('version', 'Expected an integer, got ${rawVersion.runtimeType}.'));
+      issues.add(
+        ImportIssue(
+          'version',
+          'Expected an integer, got ${rawVersion.runtimeType}.',
+        ),
+      );
     } else if (rawVersion != version) {
-      issues.add(ImportIssue(
-        'version',
-        'Unsupported package version $rawVersion. This build imports version $version only.',
-      ));
+      issues.add(
+        ImportIssue(
+          'version',
+          'Unsupported package version $rawVersion. This build imports version $version only.',
+        ),
+      );
     }
 
     final name = _string(raw, 'name', '', issues)?.trim() ?? '';
@@ -78,9 +103,13 @@ class PackageValidator {
     if (rawNodes == null) {
       issues.add(const ImportIssue('nodes', 'Missing required field "nodes".'));
     } else if (rawNodes is! List) {
-      issues.add(ImportIssue('nodes', 'Expected a list, got ${rawNodes.runtimeType}.'));
+      issues.add(
+        ImportIssue('nodes', 'Expected a list, got ${rawNodes.runtimeType}.'),
+      );
     } else if (rawNodes.isEmpty) {
-      issues.add(const ImportIssue('nodes', 'A package must contain at least one node.'));
+      issues.add(
+        const ImportIssue('nodes', 'A package must contain at least one node.'),
+      );
     } else {
       for (var i = 0; i < rawNodes.length; i++) {
         nodes.add(_parseNode(rawNodes[i], 'nodes[$i]', 0, issues));
@@ -92,16 +121,25 @@ class PackageValidator {
 
   // ── Node ──────────────────────────────────────────────────────────────
 
-  static ParsedNode _parseNode(dynamic raw, String path, int depth, List<ImportIssue> issues) {
+  static ParsedNode _parseNode(
+    dynamic raw,
+    String path,
+    int depth,
+    List<ImportIssue> issues,
+  ) {
     if (raw is! Map) {
-      issues.add(ImportIssue(path, 'Expected an object, got ${raw.runtimeType}.'));
+      issues.add(
+        ImportIssue(path, 'Expected an object, got ${raw.runtimeType}.'),
+      );
       return const ParsedNode();
     }
     final map = Map<String, dynamic>.from(raw);
     _rejectUnknownKeys(map, _nodeKeys, path, issues);
 
     if (depth > maxNodeDepth) {
-      issues.add(ImportIssue(path, 'Maximum node depth ($maxNodeDepth) exceeded.'));
+      issues.add(
+        ImportIssue(path, 'Maximum node depth ($maxNodeDepth) exceeded.'),
+      );
       return const ParsedNode();
     }
 
@@ -111,10 +149,17 @@ class PackageValidator {
     final rawQuestions = map['questions'];
     if (rawQuestions != null) {
       if (rawQuestions is! List) {
-        issues.add(ImportIssue('$path.questions', 'Expected a list, got ${rawQuestions.runtimeType}.'));
+        issues.add(
+          ImportIssue(
+            '$path.questions',
+            'Expected a list, got ${rawQuestions.runtimeType}.',
+          ),
+        );
       } else {
         for (var i = 0; i < rawQuestions.length; i++) {
-          questions.add(_parseQuestion(rawQuestions[i], '$path.questions[$i]', issues));
+          questions.add(
+            _parseQuestion(rawQuestions[i], '$path.questions[$i]', issues),
+          );
         }
       }
     }
@@ -123,10 +168,17 @@ class PackageValidator {
     final rawChildren = map['children'];
     if (rawChildren != null) {
       if (rawChildren is! List) {
-        issues.add(ImportIssue('$path.children', 'Expected a list, got ${rawChildren.runtimeType}.'));
+        issues.add(
+          ImportIssue(
+            '$path.children',
+            'Expected a list, got ${rawChildren.runtimeType}.',
+          ),
+        );
       } else {
         for (var i = 0; i < rawChildren.length; i++) {
-          children.add(_parseNode(rawChildren[i], '$path.children[$i]', depth + 1, issues));
+          children.add(
+            _parseNode(rawChildren[i], '$path.children[$i]', depth + 1, issues),
+          );
         }
       }
     }
@@ -136,9 +188,15 @@ class PackageValidator {
 
   // ── Question ──────────────────────────────────────────────────────────
 
-  static ParsedQuestion _parseQuestion(dynamic raw, String path, List<ImportIssue> issues) {
+  static ParsedQuestion _parseQuestion(
+    dynamic raw,
+    String path,
+    List<ImportIssue> issues,
+  ) {
     if (raw is! Map) {
-      issues.add(ImportIssue(path, 'Expected an object, got ${raw.runtimeType}.'));
+      issues.add(
+        ImportIssue(path, 'Expected an object, got ${raw.runtimeType}.'),
+      );
       return const ParsedQuestion(type: QuestionType.unknown);
     }
     final map = Map<String, dynamic>.from(raw);
@@ -156,13 +214,23 @@ class PackageValidator {
 
     void forbid(String key) {
       if (map.containsKey(key)) {
-        issues.add(ImportIssue('$path.$key', 'Field "$key" is not allowed for type "${type.protocolValue}".'));
+        issues.add(
+          ImportIssue(
+            '$path.$key',
+            'Field "$key" is not allowed for type "${type.protocolValue}".',
+          ),
+        );
       }
     }
 
     void requireContent() {
       if (content.trim().isEmpty) {
-        issues.add(ImportIssue('$path.content', 'Field "content" is required for type "${type.protocolValue}".'));
+        issues.add(
+          ImportIssue(
+            '$path.content',
+            'Field "content" is required for type "${type.protocolValue}".',
+          ),
+        );
       }
     }
 
@@ -174,15 +242,30 @@ class PackageValidator {
         forbid('questions');
         requireContent();
         if (!map.containsKey('choices') || choices.isEmpty) {
-          issues.add(ImportIssue('$path.choices', 'At least one choice is required for type "${type.protocolValue}".'));
+          issues.add(
+            ImportIssue(
+              '$path.choices',
+              'At least one choice is required for type "${type.protocolValue}".',
+            ),
+          );
         }
         if (answers.isEmpty) {
-          issues.add(ImportIssue('$path.answer', 'Field "answer" is required for type "${type.protocolValue}".'));
+          issues.add(
+            ImportIssue(
+              '$path.answer',
+              'Field "answer" is required for type "${type.protocolValue}".',
+            ),
+          );
         } else {
           final keys = choices.map((c) => c.key.toLowerCase()).toSet();
           for (final a in answers) {
             if (!keys.contains(a.toLowerCase())) {
-              issues.add(ImportIssue('$path.answer', 'Answer "$a" does not match any choice key.'));
+              issues.add(
+                ImportIssue(
+                  '$path.answer',
+                  'Answer "$a" does not match any choice key.',
+                ),
+              );
             }
           }
         }
@@ -195,9 +278,19 @@ class PackageValidator {
         forbid('questions');
         requireContent();
         if (answers.isEmpty) {
-          issues.add(ImportIssue('$path.answer', 'Field "answer" is required for type "fill_blank".'));
+          issues.add(
+            ImportIssue(
+              '$path.answer',
+              'Field "answer" is required for type "fill_blank".',
+            ),
+          );
         } else if (answers.length != 1) {
-          issues.add(ImportIssue('$path.answer', 'Type "fill_blank" accepts exactly one answer.'));
+          issues.add(
+            ImportIssue(
+              '$path.answer',
+              'Type "fill_blank" accepts exactly one answer.',
+            ),
+          );
         }
         break;
 
@@ -208,18 +301,32 @@ class PackageValidator {
         forbid('questions');
         requireContent();
         if (map.containsKey('answer')) {
-          issues.add(const ImportIssue(
-            'answer',
-            'Type "cloze" derives answers from {{...}} markers; the "answer" field must be omitted.',
-          ));
+          issues.add(
+            const ImportIssue(
+              'answer',
+              'Type "cloze" derives answers from {{...}} markers; the "answer" field must be omitted.',
+            ),
+          );
         }
         final template = ClozeTemplate.parse(content);
         if (ClozeTemplate.openMarkerCount(content) != template.blankCount) {
-          issues.add(ImportIssue('$path.content', 'Unbalanced "{{" marker in cloze content.'));
+          issues.add(
+            ImportIssue(
+              '$path.content',
+              'Unbalanced "{{" marker in cloze content.',
+            ),
+          );
         } else if (template.blankCount == 0) {
-          issues.add(ImportIssue('$path.content', 'Cloze content must contain at least one {{blank}}.'));
+          issues.add(
+            ImportIssue(
+              '$path.content',
+              'Cloze content must contain at least one {{blank}}.',
+            ),
+          );
         } else if (!template.isDefined) {
-          issues.add(ImportIssue('$path.content', 'Cloze blanks must not be empty.'));
+          issues.add(
+            ImportIssue('$path.content', 'Cloze blanks must not be empty.'),
+          );
         }
         return ParsedQuestion(
           type: type,
@@ -234,10 +341,20 @@ class PackageValidator {
         forbid('answer');
         forbid('questions');
         if ((front ?? '').trim().isEmpty) {
-          issues.add(const ImportIssue('front', 'Field "front" is required for type "flashcard".'));
+          issues.add(
+            const ImportIssue(
+              'front',
+              'Field "front" is required for type "flashcard".',
+            ),
+          );
         }
         if ((back ?? '').trim().isEmpty) {
-          issues.add(const ImportIssue('back', 'Field "back" is required for type "flashcard".'));
+          issues.add(
+            const ImportIssue(
+              'back',
+              'Field "back" is required for type "flashcard".',
+            ),
+          );
         }
         break;
 
@@ -248,15 +365,19 @@ class PackageValidator {
         forbid('back');
         requireContent();
         if (childQuestions.isEmpty) {
-          issues.add(const ImportIssue(
-            'questions',
-            'Type "passage" requires at least one nested question.',
-          ));
+          issues.add(
+            const ImportIssue(
+              'questions',
+              'Type "passage" requires at least one nested question.',
+            ),
+          );
         } else if (childQuestions.any((c) => c.type == QuestionType.passage)) {
-          issues.add(ImportIssue(
-            '$path.questions',
-            'A passage must not contain nested passages.',
-          ));
+          issues.add(
+            ImportIssue(
+              '$path.questions',
+              'A passage must not contain nested passages.',
+            ),
+          );
         }
         return ParsedQuestion(
           type: type,
@@ -283,28 +404,45 @@ class PackageValidator {
     );
   }
 
-  static QuestionType _resolveType(Map<String, dynamic> map, String path, List<ImportIssue> issues) {
+  static QuestionType _resolveType(
+    Map<String, dynamic> map,
+    String path,
+    List<ImportIssue> issues,
+  ) {
     final rawType = map['type'];
     if (rawType == null) {
       issues.add(const ImportIssue('type', 'Missing required field "type".'));
       return QuestionType.unknown;
     }
     if (rawType is! String || rawType.trim().isEmpty) {
-      issues.add(ImportIssue('$path.type', 'Field "type" must be a non-empty string.'));
+      issues.add(
+        ImportIssue('$path.type', 'Field "type" must be a non-empty string.'),
+      );
       return QuestionType.unknown;
     }
     final type = QuestionType.fromProtocol(rawType);
     if (type == QuestionType.unknown) {
-      issues.add(ImportIssue('$path.type', 'Unknown question type "$rawType".'));
+      issues.add(
+        ImportIssue('$path.type', 'Unknown question type "$rawType".'),
+      );
     }
     return type;
   }
 
-  static List<QuestionChoice> _parseChoices(dynamic raw, String path, List<ImportIssue> issues) {
+  static List<QuestionChoice> _parseChoices(
+    dynamic raw,
+    String path,
+    List<ImportIssue> issues,
+  ) {
     final result = <QuestionChoice>[];
     if (raw == null) return result;
     if (raw is! List) {
-      issues.add(ImportIssue('$path.choices', 'Expected a list, got ${raw.runtimeType}.'));
+      issues.add(
+        ImportIssue(
+          '$path.choices',
+          'Expected a list, got ${raw.runtimeType}.',
+        ),
+      );
       return result;
     }
     final seenKeys = <String>{};
@@ -312,36 +450,53 @@ class PackageValidator {
       final choicePath = '$path.choices[$i]';
       final item = raw[i];
       if (item is! Map) {
-        issues.add(ImportIssue(choicePath, 'Expected an object, got ${item.runtimeType}.'));
+        issues.add(
+          ImportIssue(
+            choicePath,
+            'Expected an object, got ${item.runtimeType}.',
+          ),
+        );
         continue;
       }
       final map = Map<String, dynamic>.from(item);
       _rejectUnknownKeys(map, _choiceKeys, choicePath, issues);
       final key = _string(map, 'key', choicePath, issues)?.trim() ?? '';
       if (key.isEmpty) {
-        issues.add(ImportIssue('$choicePath.key', 'Missing required field "key".'));
+        issues.add(
+          ImportIssue('$choicePath.key', 'Missing required field "key".'),
+        );
         continue;
       }
       if (!seenKeys.add(key.toLowerCase())) {
-        issues.add(ImportIssue('$choicePath.key', 'Duplicate choice key "$key".'));
+        issues.add(
+          ImportIssue('$choicePath.key', 'Duplicate choice key "$key".'),
+        );
       }
-      result.add(QuestionChoice(
-        key: key,
-        content: _string(map, 'content', choicePath, issues) ?? '',
-        format: _string(map, 'format', choicePath, issues) ?? 'markdown',
-      ));
+      result.add(
+        QuestionChoice(
+          key: key,
+          content: _string(map, 'content', choicePath, issues) ?? '',
+          format: _string(map, 'format', choicePath, issues) ?? 'markdown',
+        ),
+      );
     }
     return result;
   }
 
-  static List<String> _parseAnswer(Map<String, dynamic> map, String path, List<ImportIssue> issues) {
+  static List<String> _parseAnswer(
+    Map<String, dynamic> map,
+    String path,
+    List<ImportIssue> issues,
+  ) {
     if (!map.containsKey('answer')) return const [];
     final raw = map['answer'];
 
     String normalize(dynamic v, String at) {
       if (v is String) return v.trim();
       if (v is num || v is bool) return v.toString();
-      issues.add(ImportIssue(at, 'Answer values must be strings, got ${v.runtimeType}.'));
+      issues.add(
+        ImportIssue(at, 'Answer values must be strings, got ${v.runtimeType}.'),
+      );
       return '';
     }
 
@@ -350,30 +505,48 @@ class PackageValidator {
       for (var i = 0; i < raw.length; i++) {
         final value = normalize(raw[i], '$path.answer[$i]');
         if (value.isEmpty) {
-          issues.add(ImportIssue('$path.answer[$i]', 'Answer values must not be empty.'));
+          issues.add(
+            ImportIssue('$path.answer[$i]', 'Answer values must not be empty.'),
+          );
         } else {
           result.add(value);
         }
       }
       if (raw.isEmpty) {
-        issues.add(ImportIssue('$path.answer', 'Field "answer" must not be an empty list.'));
+        issues.add(
+          ImportIssue(
+            '$path.answer',
+            'Field "answer" must not be an empty list.',
+          ),
+        );
       }
       return result;
     }
 
     final single = normalize(raw, '$path.answer');
     if (single.isEmpty) {
-      issues.add(ImportIssue('$path.answer', 'Field "answer" must not be empty.'));
+      issues.add(
+        ImportIssue('$path.answer', 'Field "answer" must not be empty.'),
+      );
       return const [];
     }
     return [single];
   }
 
-  static List<ParsedQuestion> _parseChildren(dynamic raw, String path, List<ImportIssue> issues) {
+  static List<ParsedQuestion> _parseChildren(
+    dynamic raw,
+    String path,
+    List<ImportIssue> issues,
+  ) {
     final result = <ParsedQuestion>[];
     if (raw == null) return result;
     if (raw is! List) {
-      issues.add(ImportIssue('$path.questions', 'Expected a list, got ${raw.runtimeType}.'));
+      issues.add(
+        ImportIssue(
+          '$path.questions',
+          'Expected a list, got ${raw.runtimeType}.',
+        ),
+      );
       return result;
     }
     for (var i = 0; i < raw.length; i++) {
@@ -392,20 +565,32 @@ class PackageValidator {
   ) {
     for (final key in map.keys) {
       if (!allowed.contains(key)) {
-        issues.add(ImportIssue(path.isEmpty ? key : '$path.$key', 'Unknown field "$key".'));
+        issues.add(
+          ImportIssue(
+            path.isEmpty ? key : '$path.$key',
+            'Unknown field "$key".',
+          ),
+        );
       }
     }
   }
 
-  static String? _string(Map<String, dynamic> map, String key, String path, List<ImportIssue> issues) {
+  static String? _string(
+    Map<String, dynamic> map,
+    String key,
+    String path,
+    List<ImportIssue> issues,
+  ) {
     if (!map.containsKey(key)) return null;
     final value = map[key];
     if (value == null) return null;
     if (value is String) return value;
-    issues.add(ImportIssue(
-      path.isEmpty ? key : '$path.$key',
-      'Expected a string, got ${value.runtimeType}.',
-    ));
+    issues.add(
+      ImportIssue(
+        path.isEmpty ? key : '$path.$key',
+        'Expected a string, got ${value.runtimeType}.',
+      ),
+    );
     return null;
   }
 }

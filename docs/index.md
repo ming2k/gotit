@@ -30,6 +30,7 @@ Authoritative specifications, algorithm formulas, and schemas:
 
 - [EZP Package Format (v2)](reference/package-format.md) — The strict, versioned `.ezp` package contract and every supported question type.
 - [SuperMemo-2 (SM-2) Scheduling Reference](reference/srs-algorithm.md) — Mathematical formulas, review states, intervals, and Ease Factor clamping.
+- [Backup Format Reference](reference/backup-format.md) — The `.gotitbackup` archive, manifest, validation limits, and atomic restore contract.
 - [Database Schema Reference](explanation/database-design.md) — The 10 relational SQLite tables, column types, and cascade rules.
 
 ---
@@ -52,7 +53,14 @@ Engineering standards, manual testing playbooks, and release verification:
 
 ---
 
-## 6. Architecture Decision Records (ADRs)
+## 6. Legal
+
+- [Privacy Policy Template](legal/privacy-policy.md) — Data practices, AI provider egress, diagnostics, backups, and deletion.
+- [Terms of Service Template](legal/terms-of-service.md) — License, user content, AI services, local data, and liability.
+
+---
+
+## 7. Architecture Decision Records (ADRs)
 
 Historical record of critical architectural decisions and trade-offs:
 
@@ -61,3 +69,9 @@ Historical record of critical architectural decisions and trade-offs:
 - [ADR-0003: Library Interface Information Architecture and Bookshelf Ergonomics](adr/0003-library-interface-and-bookshelf-ergonomics.md)
 - [ADR-0004: Typography-First Bookshelf Architecture and Generic Icon Retirement](adr/0004-typography-first-bookshelf-and-avatar-retirement.md)
 - [ADR-0005: EZP Format v2 and Canonical-Schema Hard Reset](adr/0005-ezp-format-v2-and-hard-reset.md)
+- [ADR-0006: Production Data Lifecycle, Versioned Migrations, and Backup/Restore](adr/0006-production-data-lifecycle-and-backup.md)
+- [ADR-0007: Secret Storage and Credential Lifecycle](adr/0007-secret-storage-and-credential-lifecycle.md)
+- [ADR-0008: AI Tutor Runtime, Network Timeouts, and Stream Lifecycle](adr/0008-ai-tutor-runtime-and-network-lifecycle.md)
+- [ADR-0009: Release Engineering, Crash Reporting, and Distribution](adr/0009-release-engineering-and-crash-reporting.md)
+- [ADR-0010: Internationalization and Accessibility Baseline](adr/0010-internationalization-and-accessibility.md)
+- [ADR-0011: Isolated Package Import and Atomic Asset Installation](adr/0011-isolated-import-and-atomic-assets.md)

@@ -1,20 +1,20 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:archive/archive.dart';
-import 'package:crypto/crypto.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import '../../data/models/book.dart';
 import '../../data/repositories/book_repository.dart';
 import '../import/import_issue.dart';
-import '../import/import_validator.dart';
-import '../import/parsed_package.dart';
+import '../import/package_preparer.dart';
 import 'book_importer.dart';
 
 enum ImportStatus { success, duplicate, cancelled, failure }
+
+enum ImportPhase { readingFile, loadingAsset, verifying, saving, complete }
 
 class ImportResult {
   final ImportStatus status;
@@ -35,14 +35,26 @@ class ImportResult {
       ImportResult._(ImportStatus.success, packageName, bookId, null, const []);
 
   factory ImportResult.duplicate(String packageName, int bookId) =>
-      ImportResult._(ImportStatus.duplicate, packageName, bookId, null, const []);
+      ImportResult._(
+        ImportStatus.duplicate,
+        packageName,
+        bookId,
+        null,
+        const [],
+      );
 
   factory ImportResult.cancelled() =>
       const ImportResult._(ImportStatus.cancelled, '', null, null, []);
 
-  factory ImportResult.failure({String? message, List<ImportIssue> issues = const []}) {
-    final resolved = message ??
-        (issues.isEmpty ? 'Import failed.' : PackageFormatException(issues).summary);
+  factory ImportResult.failure({
+    String? message,
+    List<ImportIssue> issues = const [],
+  }) {
+    final resolved =
+        message ??
+        (issues.isEmpty
+            ? 'Import failed.'
+            : PackageFormatException(issues).summary);
     return ImportResult._(ImportStatus.failure, '', null, resolved, issues);
   }
 
@@ -52,20 +64,19 @@ class ImportResult {
   bool get isFailure => status == ImportStatus.failure;
 }
 
-/// Turns `.ezp` archives into books: verifies the archive, validates its
-/// `data.json`, persists it, and atomically installs its assets.
+/// Turns `.ezp` archives into books.
+///
+/// Hashing, ZIP decoding, validation, and asset extraction run in a background
+/// isolate. The database write and asset commit are coordinated with a pending
+/// marker so an interrupted import can be reconciled on the next launch instead
+/// of leaving a book that points at missing images.
 class PackageService {
   final BookImporter _importer;
   final BookRepository _bookRepository;
   final Directory? _rootOverride;
+  final PackagePreparer _preparer;
 
   static const List<String> supportedExtensions = ['ezp'];
-
-  // Archive safety limits.
-  static const int maxArchiveBytes = 100 * 1024 * 1024;
-  static const int maxEntries = 5000;
-  static const int maxEntryBytes = 50 * 1024 * 1024;
-  static const int maxTotalBytes = 200 * 1024 * 1024;
 
   static const List<String> demoPackageAssets = [
     'assets/demo_packages/demo-multiple-choice.ezp',
@@ -81,17 +92,20 @@ class PackageService {
     BookImporter? importer,
     BookRepository? bookRepository,
     Directory? rootDirectory,
-  ])  : _importer = importer ?? BookImporter(),
-        _bookRepository = bookRepository ?? BookRepository(),
-        _rootOverride = rootDirectory;
+    PackagePreparer? preparer,
+  ]) : _importer = importer ?? BookImporter(),
+       _bookRepository = bookRepository ?? BookRepository(),
+       _rootOverride = rootDirectory,
+       _preparer = preparer ?? const PackagePreparer();
 
-  Future<Directory> _packagesRoot() async {
+  /// Root directory that owns every content-hash package asset directory.
+  Future<Directory> packagesRoot() async {
     final base = _rootOverride ?? await getApplicationDocumentsDirectory();
     return Directory(p.join(base.path, 'packages'));
   }
 
   Future<int> seedDemoPackages({
-    void Function(String status, double? progress)? onProgress,
+    void Function(ImportPhase phase, double? progress)? onProgress,
   }) async {
     var successCount = 0;
     final total = demoPackageAssets.length;
@@ -110,7 +124,7 @@ class PackageService {
 
   Future<ImportResult> importFile(
     File file, {
-    void Function(String status, double? progress)? onProgress,
+    void Function(ImportPhase phase, double? progress)? onProgress,
   }) async {
     try {
       final fileName = p.basename(file.path);
@@ -121,31 +135,41 @@ class PackageService {
         );
       }
 
-      onProgress?.call('Reading package...', 0.1);
+      onProgress?.call(ImportPhase.readingFile, 0.1);
       final bytes = await file.readAsBytes();
-      return await _processArchiveBytes(bytes, fileName, onProgress: onProgress);
-    } catch (e) {
-      return ImportResult.failure(message: 'Failed to import package: $e');
+      return await _processArchiveBytes(
+        bytes,
+        fileName,
+        onProgress: onProgress,
+      );
+    } catch (error) {
+      return ImportResult.failure(message: 'Failed to import package: $error');
     }
   }
 
   Future<ImportResult> importFromAssets(
     String assetPath, {
-    void Function(String status, double? progress)? onProgress,
+    void Function(ImportPhase phase, double? progress)? onProgress,
   }) async {
     try {
       final fileName = p.basename(assetPath);
-      onProgress?.call('Loading built-in package...', 0.1);
+      onProgress?.call(ImportPhase.loadingAsset, 0.1);
       final byteData = await rootBundle.load(assetPath);
       final bytes = byteData.buffer.asUint8List();
-      return await _processArchiveBytes(bytes, fileName, onProgress: onProgress);
-    } catch (e) {
-      return ImportResult.failure(message: 'Failed to load asset package: $e');
+      return await _processArchiveBytes(
+        bytes,
+        fileName,
+        onProgress: onProgress,
+      );
+    } catch (error) {
+      return ImportResult.failure(
+        message: 'Failed to load asset package: $error',
+      );
     }
   }
 
   Future<ImportResult> pickAndImport({
-    void Function(String status, double? progress)? onProgress,
+    void Function(ImportPhase phase, double? progress)? onProgress,
   }) async {
     try {
       final files = await FilePicker.pickFiles(
@@ -159,171 +183,163 @@ class PackageService {
         return ImportResult.failure(message: 'Unable to access file path.');
       }
       return await importFile(File(path), onProgress: onProgress);
-    } catch (e) {
-      return ImportResult.failure(message: 'Picker error: $e');
+    } catch (error) {
+      return ImportResult.failure(message: 'Picker error: $error');
     }
   }
 
   Future<ImportResult> _processArchiveBytes(
     Uint8List bytes,
     String sourceName, {
-    void Function(String status, double? progress)? onProgress,
+    void Function(ImportPhase phase, double? progress)? onProgress,
   }) async {
-    Directory? tempDir;
+    final root = await packagesRoot();
+    await root.create(recursive: true);
+    final pendingDirectory = Directory(p.join(root.path, '.pending'));
+
+    PreparedImport? prepared;
+    Book? importedBook;
+    var assetsCommitted = false;
+    File? marker;
+
     try {
-      if (bytes.lengthInBytes > maxArchiveBytes) {
+      onProgress?.call(ImportPhase.verifying, 0.15);
+      final result = await _preparer.prepare(bytes: bytes, packagesRoot: root);
+      if (!result.isSuccess) {
         return ImportResult.failure(
-          message: 'Package is too large (limit ${_mb(maxArchiveBytes)} MB).',
+          message: result.errorMessage,
+          issues: result.issues,
         );
       }
+      prepared = result.prepared!;
 
-      onProgress?.call('Verifying package...', 0.15);
-      final contentHash = sha256.convert(bytes).toString();
-
-      final existing = await _bookRepository.getBookByContentHash(contentHash);
+      final existing = await _bookRepository.getBookByContentHash(
+        prepared.contentHash,
+      );
       if (existing != null) {
+        await _deleteDirectory(Directory(prepared.stagingPath));
         return ImportResult.duplicate(existing.displayName, existing.id);
       }
 
-      final archive = ZipDecoder().decodeBytes(bytes);
+      // The marker is written before the database commit. If the process dies
+      // at any point after this, startup reconciliation removes the incomplete
+      // book or preserves the completed one.
+      await pendingDirectory.create(recursive: true);
+      marker = File(p.join(pendingDirectory.path, prepared.contentHash));
+      await marker.writeAsString(
+        jsonEncode({
+          'sourceName': sourceName,
+          'createdAt': DateTime.now().toIso8601String(),
+        }),
+        flush: true,
+      );
 
-      final safetyIssue = _checkArchiveSafety(archive);
-      if (safetyIssue != null) return ImportResult.failure(message: safetyIssue);
+      onProgress?.call(ImportPhase.saving, 0.7);
+      final outcome = await _importer.import(
+        package: prepared.package,
+        contentHash: prepared.contentHash,
+        sourceName: sourceName,
+      );
+      importedBook = outcome.book;
 
-      final dataFile = _locateDataFile(archive);
-      if (dataFile == null) {
-        return ImportResult.failure(
-          message: 'Invalid package: a single data.json at the archive root is required.',
+      if (outcome.wasDuplicate) {
+        await _deleteDirectory(Directory(prepared.stagingPath));
+        await _deleteIfEmpty(Directory(p.join(root.path, '.staging')));
+        await marker.delete();
+        await _deleteIfEmpty(pendingDirectory);
+        return ImportResult.duplicate(
+          outcome.book.displayName,
+          outcome.book.id,
         );
       }
 
-      onProgress?.call('Parsing questions...', 0.3);
-      final decoded = utf8.decode(dataFile.content as List<int>);
-      final dynamic raw;
-      try {
-        raw = jsonDecode(decoded);
-      } catch (e) {
-        return ImportResult.failure(message: 'data.json is not valid JSON: $e');
-      }
-      if (raw is! Map) {
-        return ImportResult.failure(message: 'data.json must be a JSON object.');
-      }
-
-      final ParsedPackage parsed;
-      try {
-        parsed = PackageValidator.parse(Map<String, dynamic>.from(raw));
-      } on PackageFormatException catch (e) {
-        return ImportResult.failure(issues: e.issues, message: e.summary);
-      }
-
-      // Extract assets to a temp dir first so a failed import never leaves a
-      // half-written package directory behind.
-      onProgress?.call('Extracting assets...', 0.5);
-      final root = await _packagesRoot();
-      await root.create(recursive: true);
-      tempDir = Directory(p.join(root.path, '.tmp-$contentHash'));
-      if (await tempDir.exists()) await tempDir.delete(recursive: true);
-      await tempDir.create(recursive: true);
-      await _extractAssets(archive, dataFile, tempDir);
-
-      onProgress?.call('Saving questions...', 0.7);
-      final outcome = await _importer.import(
-        package: parsed,
-        contentHash: contentHash,
-        sourceName: sourceName,
-      );
-
-      if (outcome.wasDuplicate) {
-        await tempDir.delete(recursive: true);
-        tempDir = null;
-        return ImportResult.duplicate(outcome.book.displayName, outcome.book.id);
-      }
-
-      // Commit assets only if the archive actually carried any.
-      final finalDir = Directory(p.join(root.path, contentHash));
-      if (await _hasAssets(archive, dataFile)) {
-        if (await finalDir.exists()) await finalDir.delete(recursive: true);
-        await tempDir.rename(finalDir.path);
+      final finalDirectory = Directory(p.join(root.path, prepared.contentHash));
+      if (prepared.hasAssets) {
+        if (await finalDirectory.exists()) {
+          await finalDirectory.delete(recursive: true);
+        }
+        await Directory(prepared.stagingPath).rename(finalDirectory.path);
+        assetsCommitted = true;
       } else {
-        await tempDir.delete(recursive: true);
+        await _deleteDirectory(Directory(prepared.stagingPath));
       }
-      tempDir = null;
+      await _deleteIfEmpty(Directory(p.join(root.path, '.staging')));
 
-      onProgress?.call('Complete!', 1.0);
+      await marker.delete();
+      await _deleteIfEmpty(pendingDirectory);
+      onProgress?.call(ImportPhase.complete, 1.0);
       return ImportResult.success(outcome.book.displayName, outcome.book.id);
-    } catch (e) {
-      if (tempDir != null && await tempDir.exists()) {
+    } catch (error) {
+      if (importedBook != null) {
         try {
-          await tempDir.delete(recursive: true);
+          await _bookRepository.deleteBook(importedBook.id);
         } catch (_) {}
       }
-      return ImportResult.failure(message: 'Import processing error: $e');
+      if (assetsCommitted && prepared != null) {
+        await _deleteDirectory(
+          Directory(p.join(root.path, prepared.contentHash)),
+        );
+      }
+      if (prepared != null) {
+        await _deleteDirectory(Directory(prepared.stagingPath));
+      }
+      try {
+        if (marker != null && await marker.exists()) await marker.delete();
+        await _deleteIfEmpty(pendingDirectory);
+        await _deleteIfEmpty(Directory(p.join(root.path, '.staging')));
+      } catch (_) {}
+      return ImportResult.failure(message: 'Import processing error: $error');
     }
   }
 
-  String? _checkArchiveSafety(Archive archive) {
-    if (archive.files.length > maxEntries) {
-      return 'Package contains too many files (limit $maxEntries).';
+  /// Reconciles imports interrupted by process death and removes orphan asset
+  /// directories. Runs once at startup before the library is displayed.
+  Future<void> reconcilePendingImports() async {
+    final root = await packagesRoot();
+    if (!await root.exists()) return;
+
+    await _deleteDirectory(Directory(p.join(root.path, '.staging')));
+
+    final pendingDirectory = Directory(p.join(root.path, '.pending'));
+    if (await pendingDirectory.exists()) {
+      await for (final entity in pendingDirectory.list(followLinks: false)) {
+        if (entity is! File) continue;
+        final hash = p.basename(entity.path);
+        final book = await _bookRepository.getBookByContentHash(hash);
+        final assets = Directory(p.join(root.path, hash));
+        final hasAssets = await assets.exists();
+
+        if (book == null) {
+          if (hasAssets) await _deleteDirectory(assets);
+        } else if (!hasAssets) {
+          await _bookRepository.deleteBook(book.id);
+        }
+        try {
+          await entity.delete();
+        } catch (_) {}
+      }
+      await _deleteIfEmpty(pendingDirectory);
     }
-    var total = 0;
-    for (final f in archive.files) {
-      if (f.size > maxEntryBytes) {
-        return 'File "${f.name}" exceeds the ${_mb(maxEntryBytes)} MB limit.';
+
+    final books = await _bookRepository.getBooks();
+    final knownHashes = books.map((book) => book.contentHash).toSet();
+    await for (final entity in root.list(followLinks: false)) {
+      if (entity is! Directory) continue;
+      final name = p.basename(entity.path);
+      if (name == '.pending' || name == '.staging') continue;
+      if (!knownHashes.contains(name)) {
+        await _deleteDirectory(entity);
       }
-      total += f.size;
-      if (total > maxTotalBytes) {
-        return 'Package uncompressed size exceeds the ${_mb(maxTotalBytes)} MB limit.';
-      }
-      if (f.isFile && !_isSafeEntryName(f.name)) {
-        return 'Package contains an unsafe path: "${f.name}".';
-      }
-    }
-    return null;
-  }
-
-  static bool _isSafeEntryName(String name) {
-    if (name.isEmpty) return false;
-    final normalized = p.normalize(name.replaceAll('\\', '/'));
-    if (p.isAbsolute(normalized)) return false;
-    if (normalized == '..' || normalized.startsWith('../')) return false;
-    return true;
-  }
-
-  ArchiveFile? _locateDataFile(Archive archive) {
-    final namedData = archive.files
-        .where((f) => p.basename(f.name.replaceAll('\\', '/')).toLowerCase() == 'data.json')
-        .toList();
-    if (namedData.isEmpty) return null;
-    final rootData =
-        namedData.where((f) => p.normalize(f.name.replaceAll('\\', '/')) == 'data.json').toList();
-    // Exactly one, and nothing but root-level data.json files.
-    if (rootData.length != 1 || namedData.length != rootData.length) return null;
-    return rootData.first;
-  }
-
-  Future<bool> _hasAssets(Archive archive, ArchiveFile dataFile) async {
-    return archive.files.any((f) => f.isFile && f != dataFile);
-  }
-
-  Future<void> _extractAssets(Archive archive, ArchiveFile dataFile, Directory dir) async {
-    for (final f in archive.files) {
-      if (!f.isFile || f == dataFile) continue;
-      final relative = p.normalize(f.name.replaceAll('\\', '/'));
-      if (!_isSafeEntryName(relative)) continue;
-      final outFile = File(p.join(dir.path, relative));
-      if (!p.isWithin(dir.path, outFile.path)) continue;
-      await outFile.parent.create(recursive: true);
-      await outFile.writeAsBytes(f.content as List<int>);
     }
   }
 
   Future<String?> getPackageImagePath(String packageId) async {
     try {
-      final root = await _packagesRoot();
+      final root = await packagesRoot();
       final dir = Directory(p.join(root.path, packageId));
       if (await dir.exists()) return dir.path;
     } catch (_) {
-      // Fallback for headless testing environments where path_provider is unmocked.
+      // Headless test environments may not have path_provider initialized.
     }
     return null;
   }
@@ -331,18 +347,38 @@ class PackageService {
   Future<void> deletePackage(String packageId) async {
     if (packageId.isEmpty) return;
     try {
-      final root = await _packagesRoot();
-      final dir = Directory(p.join(root.path, packageId));
-      if (await dir.exists()) await dir.delete(recursive: true);
+      final root = await packagesRoot();
+      await _deleteDirectory(Directory(p.join(root.path, packageId)));
+      await _deleteDirectory(
+        Directory(p.join(root.path, '.pending', packageId)),
+      );
+      await _deleteDirectory(
+        Directory(p.join(root.path, '.staging', packageId)),
+      );
     } catch (_) {}
   }
 
   Future<void> purgeAllPackages() async {
     try {
-      final root = await _packagesRoot();
+      final root = await packagesRoot();
       if (await root.exists()) await root.delete(recursive: true);
     } catch (_) {}
   }
 
-  static String _mb(int bytes) => (bytes / (1024 * 1024)).toStringAsFixed(0);
+  static Future<void> _deleteIfEmpty(Directory directory) async {
+    try {
+      if (await directory.exists() &&
+          await directory.list(followLinks: false).isEmpty) {
+        await directory.delete();
+      }
+    } catch (_) {}
+  }
+
+  static Future<void> _deleteDirectory(Directory directory) async {
+    try {
+      if (await directory.exists()) {
+        await directory.delete(recursive: true);
+      }
+    } catch (_) {}
+  }
 }

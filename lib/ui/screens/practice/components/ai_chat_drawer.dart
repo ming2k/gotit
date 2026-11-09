@@ -1,11 +1,14 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
+
 import '../../../../core/constants/app_keys.dart';
 import '../../../../data/models/chat_message.dart';
 import '../../../../data/models/question.dart';
 import '../../../../data/repositories/chat_repository.dart';
 import '../../../../domain/services/ai_service.dart';
 import '../../../common/markdown_view.dart';
+import '../../../../l10n/l10n.dart';
 
 class AiChatDrawer extends StatefulWidget {
   final Question question;
@@ -65,13 +68,15 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
   }
 
   Future<void> _loadSessions() async {
-    final sessions = await widget.chatRepository.getChatSessions(widget.question.id);
+    final sessions = await widget.chatRepository.getChatSessions(
+      widget.question.id,
+    );
     if (!mounted) return;
 
     if (sessions.isEmpty) {
       final initialSession = await widget.chatRepository.createSession(
         widget.question.id,
-        'Question Explanation',
+        context.l10n.questionExplanation,
       );
       if (!mounted) return;
       setState(() {
@@ -125,7 +130,7 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
   Future<void> _createSession() async {
     final newSession = await widget.chatRepository.createSession(
       widget.question.id,
-      'Chat ${_sessions.length + 1}',
+      context.l10n.chat(_sessions.length + 1),
     );
     if (!mounted) return;
     setState(() {
@@ -149,6 +154,13 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
       });
       _loadHistory(remaining.first.id);
     }
+  }
+
+  String _aiErrorMessage(Object error) {
+    if (error is AiConfigurationException) return context.l10n.aiKeyMissing;
+    if (error is AiTimeoutException) return context.l10n.aiTimeout;
+    if (error is AiRequestException) return context.l10n.aiRequestFailed;
+    return context.l10n.aiError('$error');
   }
 
   Future<void> _sendMessage([String? textToSend]) async {
@@ -189,7 +201,8 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
           _scrollToBottom();
         },
         onError: (err) async {
-          final errMsg = 'Error: $err';
+          if (!mounted) return;
+          final errMsg = _aiErrorMessage(err);
           final assistantMsg = await widget.chatRepository.saveMessage(
             ChatMessage(
               sessionId: _currentSession!.id,
@@ -234,7 +247,7 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
           _messages.add(
             ChatMessage(
               sessionId: _currentSession!.id,
-              text: 'Failed to start AI stream: $e',
+              text: context.l10n.failedToStartAiStream(_aiErrorMessage(e)),
               isUser: false,
               timestamp: DateTime.now().millisecondsSinceEpoch,
               isInterrupted: true,
@@ -249,23 +262,25 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
   void _cancelStream() {
     _streamSub?.cancel();
     if (_streamingDelta.isNotEmpty && _currentSession != null) {
-      widget.chatRepository.saveMessage(
-        ChatMessage(
-          sessionId: _currentSession!.id,
-          text: '$_streamingDelta (Stopped)',
-          isUser: false,
-          timestamp: DateTime.now().millisecondsSinceEpoch,
-          isInterrupted: true,
-        ),
-      ).then((msg) {
-        if (mounted) {
-          setState(() {
-            _messages.add(msg);
-            _streamingDelta = '';
-            _isLoading = false;
+      widget.chatRepository
+          .saveMessage(
+            ChatMessage(
+              sessionId: _currentSession!.id,
+              text: context.l10n.stoppedSuffix(_streamingDelta),
+              isUser: false,
+              timestamp: DateTime.now().millisecondsSinceEpoch,
+              isInterrupted: true,
+            ),
+          )
+          .then((msg) {
+            if (mounted) {
+              setState(() {
+                _messages.add(msg);
+                _streamingDelta = '';
+                _isLoading = false;
+              });
+            }
           });
-        }
-      });
     } else {
       setState(() => _isLoading = false);
     }
@@ -299,10 +314,14 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
             child: Row(
               children: [
-                Icon(Icons.auto_awesome_rounded, size: 22, color: theme.colorScheme.primary),
+                Icon(
+                  Icons.auto_awesome_rounded,
+                  size: 22,
+                  color: theme.colorScheme.primary,
+                ),
                 const SizedBox(width: 8),
                 Text(
-                  'AI Tutor',
+                  context.l10n.aiTutor,
                   style: theme.textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.bold,
                   ),
@@ -310,14 +329,14 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
                 const Spacer(),
                 IconButton(
                   icon: const Icon(Icons.add_rounded),
-                  tooltip: 'New Session',
+                  tooltip: context.l10n.newSession,
                   onPressed: _createSession,
                 ),
                 if (_currentSession != null)
                   IconButton(
                     key: AppKeys.aiChatClearButton,
                     icon: const Icon(Icons.delete_outline_rounded, size: 20),
-                    tooltip: 'Delete Current Session',
+                    tooltip: context.l10n.deleteCurrentSession,
                     onPressed: () => _deleteSession(_currentSession!.id),
                   ),
                 IconButton(
@@ -340,7 +359,7 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
                   final s = _sessions[index];
                   final isSelected = s.id == _currentSession?.id;
                   return ChoiceChip(
-                    label: Text(s.title ?? 'Session ${index + 1}'),
+                    label: Text(s.title ?? context.l10n.session(index + 1)),
                     selected: isSelected,
                     onSelected: (_) {
                       setState(() => _currentSession = s);
@@ -357,7 +376,8 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
               children: [
                 NotificationListener<ScrollEndNotification>(
                   onNotification: (notification) {
-                    if (_currentSession != null && _scrollController.hasClients) {
+                    if (_currentSession != null &&
+                        _scrollController.hasClients) {
                       widget.chatRepository.updateScrollPosition(
                         _currentSession!.id,
                         ChatScrollPosition(
@@ -370,14 +390,22 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
                   },
                   child: ListView.builder(
                     controller: _scrollController,
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                    itemCount: _messages.length + (_streamingDelta.isNotEmpty ? 1 : 0),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 12,
+                    ),
+                    itemCount:
+                        _messages.length + (_streamingDelta.isNotEmpty ? 1 : 0),
                     itemBuilder: (context, index) {
                       if (index < _messages.length) {
                         final m = _messages[index];
                         return _buildMessageBubble(m.text, m.isUser);
                       } else {
-                        return _buildMessageBubble(_streamingDelta, false, isStreaming: true);
+                        return _buildMessageBubble(
+                          _streamingDelta,
+                          false,
+                          isStreaming: true,
+                        );
                       }
                     },
                   ),
@@ -414,7 +442,7 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
                     key: AppKeys.aiChatInputField,
                     controller: _textController,
                     decoration: InputDecoration(
-                      hintText: 'Ask about this question...',
+                      hintText: context.l10n.askAboutQuestion,
                       isDense: true,
                       contentPadding: const EdgeInsets.symmetric(
                         horizontal: 14,
@@ -454,7 +482,11 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
     );
   }
 
-  Widget _buildMessageBubble(String text, bool isUser, {bool isStreaming = false}) {
+  Widget _buildMessageBubble(
+    String text,
+    bool isUser, {
+    bool isStreaming = false,
+  }) {
     final theme = Theme.of(context);
 
     return Align(

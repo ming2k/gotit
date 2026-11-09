@@ -1,8 +1,11 @@
 import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+
 import '../../../../core/constants/app_keys.dart';
 import '../../../../data/models/question.dart';
 import '../../../common/markdown_view.dart';
+import '../../../../l10n/l10n.dart';
 
 class FlashcardView extends StatefulWidget {
   final Question question;
@@ -78,39 +81,44 @@ class _FlashcardViewState extends State<FlashcardView>
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      key: AppKeys.flashcardCard,
-      onTap: _toggleFlip,
-      child: AnimatedBuilder(
-        animation: _animation,
-        builder: (context, child) {
-          final angle = _animation.value * math.pi;
-          final isUnder = angle > (math.pi / 2);
+    return Semantics(
+      button: true,
+      label: _flipped ? context.l10n.tapToFlipBack : context.l10n.tapToFlip,
+      excludeSemantics: true,
+      child: GestureDetector(
+        key: AppKeys.flashcardCard,
+        onTap: _toggleFlip,
+        child: AnimatedBuilder(
+          animation: _animation,
+          builder: (context, child) {
+            final angle = _animation.value * math.pi;
+            final isUnder = angle > (math.pi / 2);
 
-          return Transform(
-            alignment: Alignment.center,
-            transform: Matrix4.identity()
-              ..setEntry(3, 2, 0.001)
-              ..rotateY(angle),
-            child: isUnder
-                ? Transform(
-                    alignment: Alignment.center,
-                    transform: Matrix4.identity()..rotateY(math.pi),
-                    child: _buildCardFace(
+            return Transform(
+              alignment: Alignment.center,
+              transform: Matrix4.identity()
+                ..setEntry(3, 2, 0.001)
+                ..rotateY(angle),
+              child: isUnder
+                  ? Transform(
+                      alignment: Alignment.center,
+                      transform: Matrix4.identity()..rotateY(math.pi),
+                      child: _buildCardFace(
+                        context,
+                        isFront: false,
+                        content: widget.question.displayBack,
+                        badgeText: context.l10n.answerBack,
+                      ),
+                    )
+                  : _buildCardFace(
                       context,
-                      isFront: false,
-                      content: widget.question.displayBack,
-                      badgeText: 'ANSWER / BACK',
+                      isFront: true,
+                      content: widget.question.displayFront,
+                      badgeText: context.l10n.questionFront,
                     ),
-                  )
-                : _buildCardFace(
-                    context,
-                    isFront: true,
-                    content: widget.question.displayFront,
-                    badgeText: 'QUESTION / FRONT',
-                  ),
-          );
-        },
+            );
+          },
+        ),
       ),
     );
   }
@@ -152,7 +160,10 @@ class _FlashcardViewState extends State<FlashcardView>
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
                   color: isFront
                       ? theme.colorScheme.primary.withValues(alpha: 0.12)
@@ -172,7 +183,9 @@ class _FlashcardViewState extends State<FlashcardView>
               Icon(
                 Icons.flip_rounded,
                 size: 20,
-                color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
+                color: theme.colorScheme.onSurfaceVariant.withValues(
+                  alpha: 0.7,
+                ),
               ),
             ],
           ),
@@ -191,9 +204,11 @@ class _FlashcardViewState extends State<FlashcardView>
           Align(
             alignment: Alignment.center,
             child: Text(
-              isFront ? 'Tap to flip and reveal answer' : 'Tap to flip back',
+              isFront ? context.l10n.tapToFlip : context.l10n.tapToFlipBack,
               style: theme.textTheme.labelSmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
+                color: theme.colorScheme.onSurfaceVariant.withValues(
+                  alpha: 0.7,
+                ),
               ),
             ),
           ),

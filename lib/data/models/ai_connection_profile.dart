@@ -1,7 +1,10 @@
 import 'dart:convert';
 
+/// Non-secret connection metadata for one AI provider.
+///
+/// API keys live exclusively in the platform secure store; this model must never
+/// gain a credential field or serialize one into preferences.
 class AiConnectionProfile {
-  final String apiKey;
   final String baseUrl;
   final String protocol;
   final String selectedModel;
@@ -11,7 +14,6 @@ class AiConnectionProfile {
   final String reasoningEffort;
 
   const AiConnectionProfile({
-    this.apiKey = '',
     this.baseUrl = '',
     this.protocol = '',
     this.selectedModel = '',
@@ -23,7 +25,6 @@ class AiConnectionProfile {
 
   Map<String, dynamic> toMap() {
     return {
-      'apiKey': apiKey,
       'baseUrl': baseUrl,
       'protocol': protocol,
       'selectedModel': selectedModel,
@@ -36,7 +37,6 @@ class AiConnectionProfile {
 
   factory AiConnectionProfile.fromMap(Map<String, dynamic> map) {
     return AiConnectionProfile(
-      apiKey: map['apiKey'] as String? ?? '',
       baseUrl: map['baseUrl'] as String? ?? '',
       protocol: map['protocol'] as String? ?? '',
       selectedModel: map['selectedModel'] as String? ?? '',
@@ -48,7 +48,6 @@ class AiConnectionProfile {
   }
 
   AiConnectionProfile copyWith({
-    String? apiKey,
     String? baseUrl,
     String? protocol,
     String? selectedModel,
@@ -58,7 +57,6 @@ class AiConnectionProfile {
     String? reasoningEffort,
   }) {
     return AiConnectionProfile(
-      apiKey: apiKey ?? this.apiKey,
       baseUrl: baseUrl ?? this.baseUrl,
       protocol: protocol ?? this.protocol,
       selectedModel: selectedModel ?? this.selectedModel,

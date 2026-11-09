@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  analyze-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.47.7
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze --fatal-infos
+      - run: flutter test --coverage
+      - name: Enforce line coverage floor
+        run: |
+          total=$(awk -F: '/^LF:/{lf+=$2} /^LH:/{lh+=$2} END{print lf}' coverage/lcov.info)
+          hit=$(awk -F: '/^LH:/{lh+=$2} END{print lh}' coverage/lcov.info)
+          pct=$(awk -v h="$hit" -v t="$total" 'BEGIN{printf "%.1f", (t>0?h*100/t:0)}')
+          echo "Line coverage: ${pct}% (${hit}/${total})"
+          awk -v p="$pct" 'BEGIN{exit !(p >= 50.0)}'
+      - run: flutter build apk --debug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: coverage/lcov.info
+
+  linux-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.47.7
+          channel: stable
+          cache: true
+      - run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev liblzma-dev
+      - run: flutter pub get
+      - run: flutter build linux --debug

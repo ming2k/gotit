@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
 import '../../core/constants/app_keys.dart';
 import '../../data/repositories/book_repository.dart';
 import '../../data/repositories/collection_repository.dart';
 import '../../data/repositories/study_session_repository.dart';
 import '../../domain/services/package_service.dart';
+import '../../l10n/l10n.dart';
 import 'collections/collections_screen.dart';
 import 'home/home_screen.dart';
 import 'records/records_screen.dart';
@@ -48,10 +50,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     GlobalKey<NavigatorState>(debugLabel: 'Tab_Settings'),
   ];
 
-  Widget _buildTabNavigator({
-    required int index,
-    required Widget rootPage,
-  }) {
+  Widget _buildTabNavigator({required int index, required Widget rootPage}) {
     return Navigator(
       key: _navigatorKeys[index],
       onGenerateRoute: (routeSettings) {
@@ -119,9 +118,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
             ),
             _buildTabNavigator(
               index: 3,
-              rootPage: SettingsScreen(
-                packageService: widget.packageService,
-              ),
+              rootPage: SettingsScreen(packageService: widget.packageService),
             ),
           ],
         ),
@@ -129,7 +126,8 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
           decoration: BoxDecoration(
             border: Border(
               top: BorderSide(
-                color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.6),
+                color: Theme.of(context).colorScheme.outlineVariant
+                    .withValues(alpha: 0.6),
                 width: 0.8,
               ),
             ),
@@ -138,10 +136,12 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
             key: AppKeys.mainNavigationBar,
             height: 50,
             indicatorColor: Colors.transparent,
-            overlayColor: const WidgetStatePropertyAll<Color>(Colors.transparent),
+            overlayColor: const WidgetStatePropertyAll<Color>(
+              Colors.transparent,
+            ),
             selectedIndex: _currentIndex,
             onDestinationSelected: _onDestinationSelected,
-            destinations: const [
+            destinations: [
               NavigationDestination(
                 key: AppKeys.navLibrary,
                 icon: Padding(
@@ -152,7 +152,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                   padding: EdgeInsets.only(top: 2),
                   child: Icon(Icons.book_rounded),
                 ),
-                label: 'Library',
+                label: context.l10n.navLibrary,
               ),
               NavigationDestination(
                 key: AppKeys.navRecords,
@@ -164,7 +164,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                   padding: EdgeInsets.only(top: 2),
                   child: Icon(Icons.history_rounded),
                 ),
-                label: 'Records',
+                label: context.l10n.navRecords,
               ),
               NavigationDestination(
                 key: AppKeys.navCollections,
@@ -176,7 +176,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                   padding: EdgeInsets.only(top: 2),
                   child: Icon(Icons.bookmark_rounded),
                 ),
-                label: 'Collections',
+                label: context.l10n.navCollections,
               ),
               NavigationDestination(
                 key: AppKeys.navSettings,
@@ -188,7 +188,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                   padding: EdgeInsets.only(top: 2),
                   child: Icon(Icons.settings_rounded),
                 ),
-                label: 'Settings',
+                label: context.l10n.navSettings,
               ),
             ],
           ),

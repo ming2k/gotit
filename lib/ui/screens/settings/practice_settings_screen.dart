@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../../core/constants/app_keys.dart';
 import '../../../data/repositories/settings_repository.dart';
+import '../../../l10n/l10n.dart';
 import 'components/settings_page_scaffold.dart';
 import 'components/settings_widgets.dart';
 
@@ -15,13 +16,12 @@ class PracticeSettingsScreen extends StatelessWidget {
     final settings = context.watch<SettingsRepository>();
 
     return SettingsPageScaffold(
-      title: 'Practice & Feedback',
+      title: context.l10n.practiceFeedback,
       children: [
         // ── Interaction & Tactile Behaviors ──────────────────────────
         SettingsSection(
-          title: 'Study & Quiz Experience',
-          footerText:
-              'Auto Advance proceeds immediately on correct answers. Ascending Pitch elevates chime frequency during consecutive streaks. Explanations reveal author notes upon submission.',
+          title: context.l10n.studyQuizExperience,
+          footerText: context.l10n.studyQuizDescription,
           child: SettingsCard(
             child: Column(
               children: [
@@ -31,7 +31,7 @@ class PracticeSettingsScreen extends StatelessWidget {
                     icon: Icons.skip_next_rounded,
                     color: Color(0xFFFF9500),
                   ),
-                  title: 'Auto Advance',
+                  title: context.l10n.autoAdvance,
                   value: settings.autoAdvance,
                   onChanged: (val) => settings.setAutoAdvance(val),
                 ),
@@ -42,7 +42,7 @@ class PracticeSettingsScreen extends StatelessWidget {
                     icon: Icons.lightbulb_rounded,
                     color: Color(0xFF0D9488),
                   ),
-                  title: 'Show Explanations',
+                  title: context.l10n.showExplanations,
                   value: settings.showAnalysis,
                   onChanged: (val) => settings.setShowAnalysis(val),
                 ),
@@ -53,7 +53,7 @@ class PracticeSettingsScreen extends StatelessWidget {
                     icon: Icons.linear_scale_rounded,
                     color: Color(0xFF007AFF),
                   ),
-                  title: 'Progress Bar',
+                  title: context.l10n.progressBar,
                   value: settings.showPracticeProgress,
                   onChanged: (val) => settings.setShowPracticeProgress(val),
                 ),
@@ -64,7 +64,7 @@ class PracticeSettingsScreen extends StatelessWidget {
                     icon: Icons.volume_up_rounded,
                     color: Color(0xFF5856D6),
                   ),
-                  title: 'Sound Effects',
+                  title: context.l10n.soundEffects,
                   value: settings.soundEffects,
                   onChanged: (val) => settings.setSoundEffects(val),
                 ),
@@ -75,7 +75,7 @@ class PracticeSettingsScreen extends StatelessWidget {
                     icon: Icons.music_note_rounded,
                     color: Color(0xFFAF52DE),
                   ),
-                  title: 'Ascending Pitch Streak',
+                  title: context.l10n.ascendingPitch,
                   value: settings.continuousFeedback,
                   enabled: settings.soundEffects,
                   onChanged: (val) => settings.setContinuousFeedback(val),
@@ -87,7 +87,7 @@ class PracticeSettingsScreen extends StatelessWidget {
                     icon: Icons.vibration_rounded,
                     color: Color(0xFFFF2D55),
                   ),
-                  title: 'Haptic Feedback',
+                  title: context.l10n.hapticFeedback,
                   value: settings.hapticFeedback,
                   onChanged: (val) => settings.setHapticFeedback(val),
                 ),
@@ -98,7 +98,7 @@ class PracticeSettingsScreen extends StatelessWidget {
                     icon: Icons.celebration_rounded,
                     color: Color(0xFF34C759),
                   ),
-                  title: 'Confetti Celebration',
+                  title: context.l10n.confettiCelebration,
                   value: settings.confettiEffect,
                   onChanged: (val) => settings.setConfettiEffect(val),
                 ),
@@ -109,9 +109,8 @@ class PracticeSettingsScreen extends StatelessWidget {
 
         // ── Exam volume defaults ─────────────────────────────────────
         SettingsSection(
-          title: 'Exam & Test Mode',
-          footerText:
-              'Default number of questions sampled from the active bank when starting a mock examination.',
+          title: context.l10n.examTestMode,
+          footerText: context.l10n.examDescription,
           child: SettingsCard(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             child: Column(
@@ -126,21 +125,21 @@ class PracticeSettingsScreen extends StatelessWidget {
                     const SizedBox(width: 14),
                     Expanded(
                       child: Text(
-                        'Test Question Count',
+                        context.l10n.testQuestionCount,
                         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                              fontWeight: FontWeight.w500,
-                              fontSize: 15,
-                            ),
+                          fontWeight: FontWeight.w500,
+                          fontSize: 15,
+                        ),
                       ),
                     ),
                     const SizedBox(width: 8),
                     Text(
-                      '${settings.testQuestionCount} items',
+                      context.l10n.items(settings.testQuestionCount),
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            fontWeight: FontWeight.w600,
-                            color: Theme.of(context).colorScheme.primary,
-                            fontSize: 13,
-                          ),
+                        fontWeight: FontWeight.w600,
+                        color: Theme.of(context).colorScheme.primary,
+                        fontSize: 13,
+                      ),
                     ),
                   ],
                 ),
@@ -188,7 +187,9 @@ class _QuestionCountSegmentedPicker extends StatelessWidget {
                   border: Border.all(
                     color: isSelected
                         ? theme.colorScheme.primary
-                        : theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
+                        : theme.colorScheme.outlineVariant.withValues(
+                            alpha: 0.5,
+                          ),
                     width: isSelected ? 1.6 : 0.8,
                   ),
                 ),

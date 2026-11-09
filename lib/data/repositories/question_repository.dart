@@ -36,7 +36,8 @@ class QuestionRepository {
       return await _populateQuestions(rows);
     }
 
-    final rows = await db.rawQuery('''
+    final rows = await db.rawQuery(
+      '''
       WITH RECURSIVE subtree(id) AS (
         SELECT id FROM nodes WHERE id = ?
         UNION ALL
@@ -46,7 +47,9 @@ class QuestionRepository {
       JOIN nodes n ON q.nodeId = n.id
       WHERE n.id IN (SELECT id FROM subtree)
       ORDER BY n.sortOrder ASC, q.sortOrder ASC, q.id ASC
-    ''', [nodeId]);
+    ''',
+      [nodeId],
+    );
     return await _populateQuestions(rows);
   }
 
@@ -101,7 +104,9 @@ class QuestionRepository {
     await batch.commit(noResult: true);
   }
 
-  Future<List<Question>> _populateQuestions(List<Map<String, dynamic>> rows) async {
+  Future<List<Question>> _populateQuestions(
+    List<Map<String, dynamic>> rows,
+  ) async {
     final List<int> parentIds = [];
     for (final r in rows) {
       final pid = r['parentId'] as int?;
