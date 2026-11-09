@@ -1,0 +1,52 @@
+{
+  "format": "ezp",
+  "version": 2,
+  "name": "示例：填空题",
+  "nodes": [
+    {
+      "title": "语言学习",
+      "children": [
+        {
+          "title": "英语词汇",
+          "questions": [
+            {
+              "type": "fill_blank",
+              "content": "The chemical formula for water is _________.",
+              "answer": "H₂O",
+              "explanation": "水由两个氢原子和一个氧原子组成，化学式为 H₂O。"
+            },
+            {
+              "type": "fill_blank",
+              "content": "The capital city of Japan is _________.",
+              "answer": "Tokyo",
+              "explanation": "东京（Tokyo）是日本的首都。"
+            },
+            {
+              "type": "fill_blank",
+              "content": "In the equation $E = mc^2$, $c$ represents the speed of _________.",
+              "answer": "light",
+              "explanation": "$c$ 是真空中的光速。"
+            }
+          ]
+        },
+        {
+          "title": "数学公式",
+          "questions": [
+            {
+              "type": "fill_blank",
+              "content": "圆面积公式：$S = \\pi r^{\\,?}$，指数部分的答案是 _________。",
+              "answer": "2",
+              "explanation": "圆的面积公式为 $S = \\pi r^2$。"
+            },
+            {
+              "type": "fill_blank",
+              "content": "勾股定理：$a^2 + b^2 = c^{\\,?}$，指数部分的答案是 _________。",
+              "answer": "2",
+              "explanation": "直角三角形中，两直角边的平方和等于斜边的平方。"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

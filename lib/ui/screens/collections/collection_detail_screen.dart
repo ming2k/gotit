@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import '../../../core/constants/app_keys.dart';
 import '../../../data/models/collection.dart';
 import '../../../data/models/question.dart';
+import '../../../data/repositories/book_repository.dart';
 import '../../../data/repositories/collection_repository.dart';
+import '../../../domain/services/package_service.dart';
 import '../../common/empty_state.dart';
 import '../../common/markdown_view.dart';
 import '../practice/practice_screen.dart';
@@ -18,8 +20,11 @@ class CollectionDetailScreen extends StatefulWidget {
 
 class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
   final CollectionRepository _collectionRepo = CollectionRepository();
+  final BookRepository _bookRepo = BookRepository();
+  final PackageService _packageService = PackageService();
   Collection? _collection;
   List<Question> _questions = [];
+  String? _imageBasePath;
   bool _isLoading = true;
 
   @override
@@ -38,10 +43,15 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
 
     final questions = await _collectionRepo.getQuestionsByCollection(widget.collectionId);
 
+    final book = await _bookRepo.getBookById(col.bookId);
+    final imageBasePath =
+        book == null ? null : await _packageService.getPackageImagePath(book.contentHash);
+
     if (!mounted) return;
     setState(() {
       _collection = col;
       _questions = questions;
+      _imageBasePath = imageBasePath;
       _isLoading = false;
     });
   }
@@ -142,11 +152,11 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
                                 ],
                               ),
                               const SizedBox(height: 8),
-                              MarkdownView(data: q.content),
-                              if (q.answer.isNotEmpty) ...[
+                              MarkdownView(data: q.content, imageBasePath: _imageBasePath),
+                              if (q.hasAnswer) ...[
                                 const SizedBox(height: 8),
                                 Text(
-                                  'Answer: ${q.answer}',
+                                  'Answer: ${q.answerLabel}',
                                   style: TextStyle(
                                     color: theme.colorScheme.primary,
                                     fontWeight: FontWeight.bold,

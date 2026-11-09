@@ -56,8 +56,8 @@ class UserAnswerRepository {
       questionId: questionId,
       bookId: bookId,
       isMarked: existing?.isMarked ?? answer.isMarked,
-      markedWrong: (answer.isCorrect == false) || (existing?.markedWrong ?? false),
-      timestamp: DateTime.now().millisecondsSinceEpoch,
+      everWrong: (answer.isCorrect == false) || (existing?.everWrong ?? false),
+      answeredAt: DateTime.now().millisecondsSinceEpoch,
     );
 
     await db.insert(
@@ -82,7 +82,7 @@ class UserAnswerRepository {
         questionId: questionId,
         bookId: bookId,
         isMarked: isMarked,
-        timestamp: DateTime.now().millisecondsSinceEpoch,
+        answeredAt: DateTime.now().millisecondsSinceEpoch,
       );
       await db.insert(
         'user_answers',

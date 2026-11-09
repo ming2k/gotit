@@ -21,6 +21,7 @@ import '../../../data/repositories/settings_repository.dart';
 import '../../../data/repositories/srs_repository.dart';
 import '../../../data/repositories/study_session_repository.dart';
 import '../../../data/repositories/user_answer_repository.dart';
+import '../../../domain/import/cloze_template.dart';
 import '../../../domain/services/ai_service.dart';
 import '../../../domain/services/feedback_service.dart';
 import '../../../domain/services/package_service.dart';
@@ -121,7 +122,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
       return;
     }
 
-    _imageBasePath = await _packageService.getPackageImagePath(book.filename);
+    _imageBasePath = await _packageService.getPackageImagePath(book.contentHash);
     final nodes = await _nodeRepo.getNodes(widget.bookId);
 
     List<Question> questions = [];
@@ -212,18 +213,17 @@ class _PracticeScreenState extends State<PracticeScreen> {
     );
   }
 
-  Future<void> _answerQuestion(String option) async {
+  Future<void> _submit(List<String> responses, bool? isCorrect) async {
     if (_currentIndex >= _questions.length) return;
     final q = _questions[_currentIndex];
-    final isCorrect = option.trim().toUpperCase() == q.answer.trim().toUpperCase();
 
     final answer = UserAnswer(
       questionId: q.id,
       bookId: widget.bookId,
-      selected: option,
+      responses: responses,
       isCorrect: isCorrect,
       isMarked: _markedQuestions.contains(q.id),
-      timestamp: DateTime.now().millisecondsSinceEpoch,
+      answeredAt: DateTime.now().millisecondsSinceEpoch,
     );
 
     // Save locally
@@ -233,6 +233,8 @@ class _PracticeScreenState extends State<PracticeScreen> {
 
     // Save database
     await _answerRepo.saveUserAnswer(widget.bookId, q.id, answer);
+
+    if (isCorrect == null) return;
 
     if (!isPreview) {
       await _srsRepo.applyRating(
@@ -520,6 +522,9 @@ class _PracticeScreenState extends State<PracticeScreen> {
                     final userAnswer = _userAnswers[q.id];
                     final hasAnswered = userAnswer != null;
                     final showAnswer = isPreview || hasAnswered;
+                    final stem = q.questionType == QuestionType.cloze
+                        ? ClozeTemplate.parse(q.content).stemMarkdown
+                        : q.content;
 
                     return SingleChildScrollView(
                       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -554,7 +559,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
                           // Question Stem
                           if (q.questionType != QuestionType.flashcard) ...[
                             MarkdownView(
-                              data: q.content,
+                              data: stem,
                               imageBasePath: _imageBasePath,
                               style: theme.textTheme.titleMedium?.copyWith(
                                 fontSize: 17,
@@ -608,24 +613,23 @@ class _PracticeScreenState extends State<PracticeScreen> {
         question: q,
         revealed: showAnswer,
         imageBasePath: _imageBasePath,
-        onReveal: () => _answerQuestion('REVEALED'),
+        onReveal: () => _submit(const [], null),
       );
     }
 
     if (q.choices.isEmpty) {
       return ClozeInputView(
         question: q,
-        selectedOption: userAnswer?.selected,
+        responses: userAnswer?.responses ?? const [],
         showAnswer: showAnswer,
-        onSubmit: _answerQuestion,
+        onSubmit: (responses) => _submit(responses, q.isCorrectResponse(responses)),
       );
     }
 
     return Column(
       children: q.choices.map((choice) {
-        final isSelected = userAnswer?.selected == choice.key;
-        final isCorrectChoice =
-            choice.key.trim().toUpperCase() == q.answer.trim().toUpperCase();
+        final isSelected = userAnswer?.responses.contains(choice.key) ?? false;
+        final isCorrectChoice = q.isCorrectChoiceKey(choice.key);
 
         return Padding(
           padding: const EdgeInsets.only(bottom: 10),
@@ -639,7 +643,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
             onTap: isPreview
                 ? null
                 : () {
-                    _answerQuestion(choice.key);
+                    _submit([choice.key], q.isCorrectChoiceKey(choice.key));
                   },
           ),
         );

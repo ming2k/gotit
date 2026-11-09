@@ -25,7 +25,7 @@
 ┌──────────────────────────▼─────────────────────────────┐
 │                       Data Layer                       │
 │  Repositories (BookRepo, QuestionRepo, SrsRepo, ...)   │
-│  Database (AppDatabase - SQLite schema version 21)     │
+│  Database (AppDatabase - SQLite, canonical schema)     │
 │  Security (SecretsStorage - Android KeyStore/Keychain) │
 │  Preferences (SettingsRepository - SharedPreferences)  │
 └────────────────────────────────────────────────────────┘
@@ -52,14 +52,15 @@
 
 - **`SrsService`**: Mathematical implementation of the SuperMemo-2 (SM-2) spaced repetition algorithm. Owns review rating calculations (`Again`, `Hard`, `Good`, `Easy`), Ease Factor clamping (`1.3` to `2.5`), and lapse management.
 - **`FeedbackService`**: Orchestrates auditory feedback using native `AudioPlayer` (`streak_1.mp3` through `streak_ace.mp3`, `wrong.mp3`) and subtle device haptics.
-- **`PackageService` & `BookImporter`**: Zip archive decompression, image asset file extraction, `data.json` parsing, and transactional database insertion.
+- **`PackageService` & `BookImporter`**: Verifies the `.ezp` archive (identity hash, path-safety, size limits), streams `data.json` through `PackageValidator`, and performs a single transactional database insert. Asset extraction is staged in a temporary directory and committed only after the import succeeds.
+- **`PackageValidator`**: Strict, versioned validation of the `.ezp` v2 contract. Collects every problem with a precise JSON path and rejects the whole package if any exist.
 - **`AiService` & `AiProviderCatalog`**: Multi-protocol streaming AI integration supporting modern OpenAI Responses API (`/v1/responses`), Google Gemini (`streamGenerateContent`), and OpenAI (`/v1/chat/completions`) protocols.
 
 ### 3. Data Layer
 
-- **Local Database (`AppDatabase`)**: Encapsulates `sqflite` managing `quiz.db` with 10 relational tables, foreign key constraints, and cascade delete triggers.
+- **Local Database (`AppDatabase`)**: Encapsulates `sqflite` managing `quiz.db` with 10 relational tables, foreign key constraints (including self-referential cascade on nodes and questions), and a single canonical schema version with full reset on change.
 - **Repositories**: Domain-specific data gateways providing typed CRUD operations:
-  - `BookRepository`: Querying books ordered by recent study activity (ADR-0005).
+  - `BookRepository`: Querying books ordered by recent study activity.
   - `NodeRepository`: Recursive chapter tree reconstruction.
   - `QuestionRepository`: Aggregating questions and parent passage contexts.
   - `UserAnswerRepository`: Atomic answer persistence.

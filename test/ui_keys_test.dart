@@ -62,7 +62,7 @@ void main() {
     db = await databaseFactory.openDatabase(
       inMemoryDatabasePath,
       options: OpenDatabaseOptions(
-        version: 21,
+        version: 22,
         onCreate: (db, version) async {
           await AppDatabase.createSchema(db);
         },
@@ -139,7 +139,8 @@ void main() {
         await bookRepo.insertBook(
           Book(
             id: 1,
-            filename: 'math_101',
+            contentHash: 'math_101',
+            sourceName: 'math_101',
             name: 'Advanced Calculus',
             totalQuestions: 20,
             totalNodes: 3,
@@ -193,7 +194,8 @@ void main() {
         await bookRepo.insertBook(
           Book(
             id: 1,
-            filename: 'math_101',
+            contentHash: 'math_101',
+            sourceName: 'math_101',
             name: 'Linear Algebra',
             totalQuestions: 30,
             totalNodes: 4,
@@ -237,7 +239,8 @@ void main() {
         await bookRepo.insertBook(
           Book(
             id: 1,
-            filename: 'cs_101',
+            contentHash: 'cs_101',
+            sourceName: 'cs_101',
             name: 'Data Structures',
             totalQuestions: 15,
             totalNodes: 2,
@@ -303,7 +306,8 @@ void main() {
         await bookRepo.insertBook(
           Book(
             id: 1,
-            filename: 'quiz_1',
+            contentHash: 'quiz_1',
+            sourceName: 'quiz_1',
             name: 'Algorithms',
             totalQuestions: 1,
             totalNodes: 1,
@@ -318,7 +322,7 @@ void main() {
             nodeId: 'n1',
             content: 'What is the time complexity of binary search?',
             questionType: QuestionType.multipleChoice,
-            answer: 'A',
+            answer: ['A'],
             explanation: 'Binary search halves the search space each step: O(log n).',
             choices: [
               QuestionChoice(key: 'A', content: 'O(log n)'),
@@ -333,9 +337,9 @@ void main() {
           UserAnswer(
             bookId: 1,
             questionId: 101,
-            selected: 'A',
+            responses: ['A'],
             isCorrect: true,
-            timestamp: now,
+            answeredAt: now,
           ),
         );
       });

@@ -125,7 +125,8 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
         m.contains('o1') ||
         m.contains('o3') ||
         m.contains('3.7') ||
-        m.contains('3.8');
+        m.contains('3.8') ||
+        m.contains('2.5');
   }
 
   @override

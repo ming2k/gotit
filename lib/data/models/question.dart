@@ -14,15 +14,18 @@ class Question {
   final int bookId;
   final String nodeId;
   final int? parentId;
+  final int sortOrder;
   final String content;
   final List<QuestionChoice> choices;
-  final String answer;
+
+  /// Canonical answers, ordered. A single-answer question has exactly one
+  /// element; multi-select and cloze questions have several.
+  final List<String> answer;
   final String explanation;
   final QuestionType questionType;
-  final String? frontTemplate;
-  final String? backTemplate;
+  final String? front;
+  final String? back;
   final String? parentContent;
-  final List<Question>? subQuestions;
   final String format;
 
   const Question({
@@ -30,20 +33,21 @@ class Question {
     required this.bookId,
     this.nodeId = '',
     this.parentId,
+    this.sortOrder = 0,
     this.content = '',
     this.choices = const [],
-    this.answer = '',
+    this.answer = const [],
     this.explanation = '',
     this.questionType = QuestionType.multipleChoice,
-    this.frontTemplate,
-    this.backTemplate,
+    this.front,
+    this.back,
     this.parentContent,
-    this.subQuestions,
     this.format = 'markdown',
   });
 
   bool get isPassage => questionType == QuestionType.passage;
   bool get isAnswerable => questionType != QuestionType.passage;
+  bool get hasAnswer => answer.isNotEmpty;
   bool get isChoiceBased =>
       isAnswerable &&
       (questionType == QuestionType.multipleChoice ||
@@ -52,19 +56,39 @@ class Question {
 
   bool get needsAnswerReveal => isAnswerable && choices.isEmpty;
 
+  /// Human-readable answer, e.g. `A` or `live, data`.
+  String get answerLabel => answer.join(', ');
+
   String get displayFront =>
-      (frontTemplate != null && frontTemplate!.trim().isNotEmpty)
-          ? frontTemplate!
-          : content;
+      (front != null && front!.trim().isNotEmpty) ? front! : content;
 
   String get displayBack {
-    if (backTemplate != null && backTemplate!.trim().isNotEmpty) {
-      return backTemplate!;
+    if (back != null && back!.trim().isNotEmpty) {
+      return back!;
     }
+    final joined = answer.join('\n\n');
     if (explanation.trim().isEmpty) {
-      return answer;
+      return joined;
     }
-    return '$answer\n\n$explanation';
+    return joined.isEmpty ? explanation : '$joined\n\n$explanation';
+  }
+
+  /// True when [key] is one of the correct answers (case-insensitive).
+  bool isCorrectChoiceKey(String key) {
+    final normalized = key.trim().toUpperCase();
+    return answer.any((a) => a.trim().toUpperCase() == normalized);
+  }
+
+  /// True when [responses] matches [answer] element-for-element
+  /// (case-insensitive). Handles single-answer and cloze questions alike.
+  bool isCorrectResponse(List<String> responses) {
+    if (answer.isEmpty || responses.length != answer.length) return false;
+    for (var i = 0; i < answer.length; i++) {
+      if (responses[i].trim().toLowerCase() != answer[i].trim().toLowerCase()) {
+        return false;
+      }
+    }
+    return true;
   }
 
   String getChoiceContent(String key) {
@@ -80,13 +104,14 @@ class Question {
       'bookId': bookId,
       'nodeId': nodeId.trim().isEmpty ? null : nodeId,
       'parentId': (parentId != null && parentId! > 0) ? parentId : null,
+      'sortOrder': sortOrder,
       'content': content,
       'choices': jsonEncode(choices.map((c) => c.toMap()).toList()),
-      'answer': answer,
+      'answer': jsonEncode(answer),
       'explanation': explanation,
       'questionType': questionType.protocolValue,
-      'frontTemplate': frontTemplate,
-      'backTemplate': backTemplate,
+      'front': front,
+      'back': back,
       'format': format,
     };
   }
@@ -94,41 +119,21 @@ class Question {
   factory Question.fromMap(
     Map<String, dynamic> map, {
     String? parentContent,
-    List<Question>? subQuestions,
   }) {
-    List<QuestionChoice> parsedChoices = [];
-    final choicesRaw = map['choices'];
-    if (choicesRaw is String && choicesRaw.trim().isNotEmpty) {
-      try {
-        final decoded = jsonDecode(choicesRaw);
-        if (decoded is List) {
-          parsedChoices = decoded
-              .map((item) =>
-                  QuestionChoice.fromMap(Map<String, dynamic>.from(item as Map)))
-              .toList();
-        }
-      } catch (_) {}
-    } else if (choicesRaw is List) {
-      parsedChoices = choicesRaw
-          .map((item) =>
-              QuestionChoice.fromMap(Map<String, dynamic>.from(item as Map)))
-          .toList();
-    }
-
     return Question(
       id: map['id'] as int? ?? 0,
       bookId: map['bookId'] as int? ?? 0,
       nodeId: map['nodeId'] as String? ?? '',
       parentId: map['parentId'] as int?,
+      sortOrder: map['sortOrder'] as int? ?? 0,
       content: map['content'] as String? ?? '',
-      choices: parsedChoices,
-      answer: map['answer'] as String? ?? '',
+      choices: _decodeChoices(map['choices']),
+      answer: _decodeStringList(map['answer']),
       explanation: map['explanation'] as String? ?? '',
       questionType: QuestionType.fromProtocol(map['questionType'] as String?),
-      frontTemplate: map['frontTemplate'] as String?,
-      backTemplate: map['backTemplate'] as String?,
+      front: map['front'] as String?,
+      back: map['back'] as String?,
       parentContent: parentContent,
-      subQuestions: subQuestions,
       format: map['format'] as String? ?? 'markdown',
     );
   }
@@ -138,15 +143,15 @@ class Question {
     int? bookId,
     String? nodeId,
     int? parentId,
+    int? sortOrder,
     String? content,
     List<QuestionChoice>? choices,
-    String? answer,
+    List<String>? answer,
     String? explanation,
     QuestionType? questionType,
-    String? frontTemplate,
-    String? backTemplate,
+    String? front,
+    String? back,
     String? parentContent,
-    List<Question>? subQuestions,
     String? format,
   }) {
     return Question(
@@ -154,16 +159,65 @@ class Question {
       bookId: bookId ?? this.bookId,
       nodeId: nodeId ?? this.nodeId,
       parentId: parentId ?? this.parentId,
+      sortOrder: sortOrder ?? this.sortOrder,
       content: content ?? this.content,
       choices: choices ?? this.choices,
       answer: answer ?? this.answer,
       explanation: explanation ?? this.explanation,
       questionType: questionType ?? this.questionType,
-      frontTemplate: frontTemplate ?? this.frontTemplate,
-      backTemplate: backTemplate ?? this.backTemplate,
+      front: front ?? this.front,
+      back: back ?? this.back,
       parentContent: parentContent ?? this.parentContent,
-      subQuestions: subQuestions ?? this.subQuestions,
       format: format ?? this.format,
     );
+  }
+
+  static List<QuestionChoice> _decodeChoices(dynamic raw) {
+    final List<dynamic> list;
+    if (raw is String && raw.trim().isNotEmpty) {
+      final decoded = _tryDecode(raw);
+      if (decoded is! List) return const [];
+      list = decoded;
+    } else if (raw is List) {
+      list = raw;
+    } else {
+      return const [];
+    }
+    return list
+        .whereType<Map>()
+        .map((item) => QuestionChoice.fromMap(Map<String, dynamic>.from(item)))
+        .toList();
+  }
+
+  static List<String> _decodeStringList(dynamic raw) {
+    final List<dynamic> list;
+    if (raw is String) {
+      if (raw.trim().isEmpty) return const [];
+      final decoded = _tryDecode(raw);
+      if (decoded is List) {
+        list = decoded;
+      } else {
+        return [raw];
+      }
+    } else if (raw is List) {
+      list = raw;
+    } else if (raw == null) {
+      return const [];
+    } else {
+      return [raw.toString()];
+    }
+    return list
+        .map((e) => e is String ? e : e.toString())
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+  }
+
+  static dynamic _tryDecode(String source) {
+    try {
+      return jsonDecode(source);
+    } catch (_) {
+      return null;
+    }
   }
 }

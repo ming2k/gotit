@@ -18,12 +18,12 @@ void main() {
       expect(fromMap.content, 'Option 1');
     });
 
-    test('Question serialization with choices and types', () {
+    test('Question serialization keeps answers as an ordered list', () {
       const question = Question(
         id: 10,
         bookId: 1,
         content: 'What is 2+2?',
-        answer: 'B',
+        answer: ['B'],
         explanation: 'Because 2+2 = 4',
         choices: [
           QuestionChoice(key: 'A', content: '3'),
@@ -38,39 +38,59 @@ void main() {
 
       final fromMap = Question.fromMap(map);
       expect(fromMap.id, 10);
+      expect(fromMap.answer, ['B']);
       expect(fromMap.choices.length, 2);
       expect(fromMap.getChoiceContent('B'), '4');
       expect(fromMap.isChoiceBased, true);
     });
 
-    test('Book displayName fallback', () {
+    test('Question supports multi-value answers and flashcard front/back', () {
+      const cloze = Question(bookId: 1, answer: ['live', 'data'], questionType: QuestionType.cloze);
+      expect(cloze.answerLabel, 'live, data');
+      expect(cloze.isCorrectResponse(['live', 'data']), true);
+      expect(cloze.isCorrectResponse(['live', 'wrong']), false);
+      expect(cloze.isCorrectResponse(['live']), false);
+
+      const card = Question(
+        bookId: 1,
+        questionType: QuestionType.flashcard,
+        front: 'Front side',
+        back: 'Back side',
+      );
+      expect(card.displayFront, 'Front side');
+      expect(card.displayBack, 'Back side');
+    });
+
+    test('Book displayName falls back to sourceName', () {
       const bookWithName = Book(
         id: 1,
-        filename: 'math_pkg',
+        contentHash: 'hash-a',
+        sourceName: 'math.ezp',
         name: 'Calculus 101',
         createdAt: 0,
         updatedAt: 0,
       );
       expect(bookWithName.displayName, 'Calculus 101');
+      expect(bookWithName.packageId, 'hash-a');
 
       const bookWithoutName = Book(
         id: 2,
-        filename: 'physics_pkg',
-        name: null,
+        contentHash: 'hash-b',
+        sourceName: 'physics.ezp',
         createdAt: 0,
         updatedAt: 0,
       );
-      expect(bookWithoutName.displayName, 'physics_pkg');
+      expect(bookWithoutName.displayName, 'physics.ezp');
     });
 
-    test('UserAnswer mapping boolean values', () {
+    test('UserAnswer maps responses and boolean flags', () {
       const answer = UserAnswer(
         questionId: 5,
         bookId: 1,
-        selected: 'B',
+        responses: ['B'],
         isCorrect: true,
         isMarked: true,
-        timestamp: 12345,
+        answeredAt: 12345,
       );
 
       final map = answer.toMap();
@@ -78,8 +98,10 @@ void main() {
       expect(map['isMarked'], 1);
 
       final fromMap = UserAnswer.fromMap(map);
+      expect(fromMap.responses, ['B']);
       expect(fromMap.isCorrect, true);
       expect(fromMap.isMarked, true);
+      expect(fromMap.everWrong, false);
     });
   });
 }

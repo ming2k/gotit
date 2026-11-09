@@ -19,7 +19,7 @@ Step-by-step practical walk-throughs for new learners and developers:
 Direct, problem-solving recipes for common procedures:
 
 - [How to Create a Question Package](how-to/create-a-quiz-package.md) — Authoring, formatting `data.json`, and bundling `.ezp` question archives.
-- [How to Configure AI Providers](how-to/configure-custom-ai-provider.md) — Setting up Google Gemini, OpenAI, or custom self-hosted gateways.
+- [How to Configure AI Providers](how-to/configure-custom-ai-provider.md) — Setting up Google AI Studio (Gemini), OpenAI, or custom self-hosted gateways.
 - [How to Develop and Debug GotIt](how-to/development-and-debugging.md) — Hot reload workflow, IDE breakpoints, DevTools, and TDD testing.
 
 ---
@@ -28,6 +28,7 @@ Direct, problem-solving recipes for common procedures:
 
 Authoritative specifications, algorithm formulas, and schemas:
 
+- [EZP Package Format (v2)](reference/package-format.md) — The strict, versioned `.ezp` package contract and every supported question type.
 - [SuperMemo-2 (SM-2) Scheduling Reference](reference/srs-algorithm.md) — Mathematical formulas, review states, intervals, and Ease Factor clamping.
 - [Database Schema Reference](explanation/database-design.md) — The 10 relational SQLite tables, column types, and cascade rules.
 
@@ -59,3 +60,4 @@ Historical record of critical architectural decisions and trade-offs:
 - [ADR-0002: Settings Information Architecture and Navigation Ergonomics](adr/0002-settings-information-architecture-and-navigation.md)
 - [ADR-0003: Library Interface Information Architecture and Bookshelf Ergonomics](adr/0003-library-interface-and-bookshelf-ergonomics.md)
 - [ADR-0004: Typography-First Bookshelf Architecture and Generic Icon Retirement](adr/0004-typography-first-bookshelf-and-avatar-retirement.md)
+- [ADR-0005: EZP Format v2 and Canonical-Schema Hard Reset](adr/0005-ezp-format-v2-and-hard-reset.md)

@@ -5,14 +5,14 @@ import '../../../../data/models/question.dart';
 
 class ClozeInputView extends StatefulWidget {
   final Question question;
-  final String? selectedOption;
+  final List<String> responses;
   final bool showAnswer;
-  final void Function(String answer)? onSubmit;
+  final void Function(List<String> responses)? onSubmit;
 
   const ClozeInputView({
     super.key,
     required this.question,
-    required this.selectedOption,
+    required this.responses,
     required this.showAnswer,
     this.onSubmit,
   });
@@ -32,13 +32,10 @@ class _ClozeInputViewState extends State<ClozeInputView> {
   }
 
   void _initParts() {
-    final rawParts = widget.question.answer.split(';').map((s) => s.trim()).toList();
-    _expectedParts = rawParts.isEmpty ? [''] : rawParts;
-
-    final userParts = (widget.selectedOption ?? '').split(';');
+    _expectedParts = widget.question.answer.isEmpty ? const [''] : widget.question.answer;
     _controllers = List.generate(_expectedParts.length, (i) {
-      final initialVal = i < userParts.length ? userParts[i].trim() : '';
-      return TextEditingController(text: initialVal);
+      final initial = i < widget.responses.length ? widget.responses[i] : '';
+      return TextEditingController(text: initial);
     });
   }
 
@@ -46,7 +43,7 @@ class _ClozeInputViewState extends State<ClozeInputView> {
   void didUpdateWidget(covariant ClozeInputView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.question.id != oldWidget.question.id ||
-        widget.selectedOption != oldWidget.selectedOption) {
+        !_listEquals(widget.responses, oldWidget.responses)) {
       for (final c in _controllers) {
         c.dispose();
       }
@@ -65,7 +62,7 @@ class _ClozeInputViewState extends State<ClozeInputView> {
   void _submit() {
     final values = _controllers.map((c) => c.text.trim()).toList();
     if (values.any((v) => v.isNotEmpty)) {
-      widget.onSubmit?.call(values.join(';'));
+      widget.onSubmit?.call(values);
     }
   }
 
@@ -184,15 +181,13 @@ class _ClozeInputViewState extends State<ClozeInputView> {
     }
 
     // Answer revealed state
-    final userParts = (widget.selectedOption ?? '').split(';');
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (int i = 0; i < _expectedParts.length; i++) ...[
           Builder(builder: (context) {
             final expected = _expectedParts[i].trim();
-            final answered = (i < userParts.length ? userParts[i] : '').trim();
+            final answered = i < widget.responses.length ? widget.responses[i].trim() : '';
             final isPartCorrect =
                 answered.isNotEmpty && answered.toLowerCase() == expected.toLowerCase();
 
@@ -253,5 +248,13 @@ class _ClozeInputViewState extends State<ClozeInputView> {
         ],
       ],
     );
+  }
+
+  static bool _listEquals(List<String> a, List<String> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
   }
 }

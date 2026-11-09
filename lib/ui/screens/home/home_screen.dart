@@ -209,6 +209,11 @@ class _HomeScreenState extends State<HomeScreen> {
         SnackBar(content: Text('Imported "${result.packageName}" successfully')),
       );
       _loadData();
+    } else if (result.isDuplicate) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('"${result.packageName}" is already in your library')),
+      );
+      _loadData();
     } else if (!result.isCancelled) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Import failed: ${result.errorMessage}')),
@@ -227,6 +232,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
     if (confirmed) {
       await widget.bookRepository.deleteBook(book.id);
+      await widget.packageService.deletePackage(book.contentHash);
       _loadData();
     }
   }
@@ -689,8 +695,10 @@ class _HomeScreenState extends State<HomeScreen> {
               confirmText: 'Delete',
               isDestructive: true,
             ),
-            onDismissed: (_) {
-              widget.bookRepository.deleteBook(book.id);
+            onDismissed: (_) async {
+              await widget.bookRepository.deleteBook(book.id);
+              await widget.packageService.deletePackage(book.contentHash);
+              _loadData();
             },
             child: _buildCleanBookCard(book, progress, dueCount),
           );

@@ -1,0 +1,47 @@
+{
+  "format": "ezp",
+  "version": 2,
+  "name": "示例：闪卡",
+  "nodes": [
+    {
+      "title": "日语入门",
+      "children": [
+        {
+          "title": "平假名",
+          "questions": [
+            {
+              "type": "flashcard",
+              "front": "**あ**",
+              "back": "读音：**a**（啊）\n\n是日语五十音图的第一个假名。"
+            },
+            {
+              "type": "flashcard",
+              "front": "**い**",
+              "back": "读音：**i**（衣）"
+            },
+            {
+              "type": "flashcard",
+              "front": "**う**",
+              "back": "读音：**u**（乌）"
+            }
+          ]
+        },
+        {
+          "title": "常用单词",
+          "questions": [
+            {
+              "type": "flashcard",
+              "front": "**こんにちは**",
+              "back": "意思：**你好**（白天用问候语）\n\n罗马音：konnichiwa"
+            },
+            {
+              "type": "flashcard",
+              "front": "**ありがとう**",
+              "back": "意思：**谢谢**\n\n罗马音：arigatou"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

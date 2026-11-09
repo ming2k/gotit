@@ -1,6 +1,6 @@
 # How to Configure AI Tutor Providers
 
-This guide explains how to configure **GotIt**'s in-quiz AI companion with official providers (Google Gemini, OpenAI, DeepSeek), custom reverse proxies, or the Estuary gateway.
+This guide explains how to configure **GotIt**'s in-quiz AI companion with official providers (Google AI Studio, OpenAI, DeepSeek), custom reverse proxies, or the Estuary gateway.
 
 ---
 
@@ -12,9 +12,9 @@ GotIt separates **Provider** (service authority and credentials), **Protocol** (
 | :--- | :--- | :--- | :--- | :--- |
 | **Estuary** | Responses API, Gemini SSE | Responses API | Yes | `https://ai.hihusky.com` |
 | **DeepSeek** | Responses API | Responses API | No | `https://api.deepseek.com` |
-| **Google Gemini** | Gemini SSE | Gemini SSE | No | `https://generativelanguage.googleapis.com` |
+| **Google AI Studio** | Native SSE, OpenAI Chat Completions | Native SSE | No | `https://generativelanguage.googleapis.com` |
 | **OpenAI** | Responses API | Responses API | No | `https://api.openai.com` |
-| **Custom Gateway** | Responses API, Gemini SSE | Responses API | Yes | User-provided reverse proxy / relay |
+| **Custom Gateway** | Responses API, Native SSE, OpenAI Chat Completions | Responses API | Yes | User-provided reverse proxy / relay |
 
 ---
 
@@ -25,19 +25,32 @@ GotIt separates **Provider** (service authority and credentials), **Protocol** (
 3. Select your desired **Provider Gateway**:
    - Choose `Estuary` to use the primary gateway.
    - Choose `DeepSeek` to connect directly via modern Responses API protocol with an official DeepSeek API key.
-   - Choose `Google Gemini` if using a Google AI Studio API key directly.
+   - Choose `Google AI Studio` if using an API key from Google AI Studio (`aistudio.google.com`).
    - Choose `OpenAI` to connect directly via modern Responses API with an official OpenAI API key.
    - Choose `Custom Gateway` if connecting to private relays, Ollama, or third-party proxies.
-4. If using a multi-protocol provider (`Estuary` or `Custom Gateway`), select the **Wire Protocol**:
+4. If using a multi-protocol provider (`Google AI Studio`, `Estuary`, or `Custom Gateway`), select the **Wire Protocol**:
+   - `Google AI Studio (Native SSE)` sends native requests to `{Base URL}/v1beta/models/...:streamGenerateContent` with native top-level `system_instruction`, strict alternating role contents, and thinking budget controls.
+   - `OpenAI (Chat Completions)` connects via standard completions (e.g. Google AI Studio's `/v1beta/openai/chat/completions` or custom proxy `/v1/chat/completions`).
    - `OpenAI (Responses API)` sends modern Responses requests to `{Base URL}/v1/responses`.
-   - `Google Gemini (Native SSE)` sends requests to `{Base URL}/v1beta/models/...:streamGenerateContent`.
 5. Select or enter the **Model**:
-   - Choose a curated preset (e.g. `gemini-3.8-flash-tiered`, `gpt-4o`, `deepseek-chat`, `deepseek-reasoner`).
-   - Or choose `Custom Model...` to enter any arbitrary model identifier (e.g. `deepseek-v3`, `claude-3-7-sonnet`).
+   - For Google AI Studio: Choose from `gemini-2.5-flash`, `gemini-2.5-pro`, `gemini-3.8-flash`, `gemini-3.7-flash`, `gemini-2.0-flash`, `gemini-1.5-flash`, `gemini-1.5-pro`.
+   - Or choose `Custom Model...` to enter any arbitrary model identifier (e.g. `deepseek-v3`, `claude-3-7-sonnet`). Model IDs with or without the `models/` prefix are automatically normalized.
 6. If the provider uses a custom host, verify or enter the **Custom Base URL** (e.g. `https://relay.example.com`). Do not append protocol paths; the service appends standard paths automatically.
-7. Enter your **API Key**. The key is sealed into platform hardware secure storage (`Android KeyStore` / `iOS Keychain`).
+7. Enter your **API Key**. The key is sealed into platform hardware secure storage (`Android KeyStore` / `iOS Keychain`). For Google AI Studio, paste your `AIzaSy...` key generated from [Google AI Studio](https://aistudio.google.com/).
 8. Tap **Test AI Gateway Connection** to verify latency and authentication.
 9. (Optional) Customize the **System Persona** or toggle prompt context inclusions (question stem, choices, answer, explanation).
+
+---
+
+### 2.1 Google AI Studio Setup Details
+
+1. Visit [Google AI Studio](https://aistudio.google.com/) and sign in with your Google account.
+2. Click **Get API key** and generate a key for your project.
+3. In GotIt **AI Tutor Settings**, select provider `Google AI Studio`.
+4. Choose your preferred wire protocol:
+   - **Google AI Studio (Native SSE)** (Recommended): Direct native streaming to Google's Generative Language API (`https://generativelanguage.googleapis.com`). Supports native system instructions, thinking budget configuration, and safety filters.
+   - **OpenAI (Chat Completions)**: Automatically routes to Google AI Studio's OpenAI compatibility gateway (`/v1beta/openai/chat/completions`).
+5. Paste your API key into the **API Key** field and tap **Test AI Gateway Connection**.
 
 ---
 

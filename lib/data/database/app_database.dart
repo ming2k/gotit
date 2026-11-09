@@ -3,7 +3,24 @@ import 'package:sqflite/sqflite.dart';
 
 class AppDatabase {
   static const String databaseName = 'quiz.db';
-  static const int databaseVersion = 21;
+
+  /// Canonical schema version. Bumping this triggers a full [resetSchema]
+  /// (this app deliberately ships a clean break with no data migration).
+  static const int schemaVersion = 22;
+
+  /// Dropped child-first so foreign-key cascades never fire during a reset.
+  static const List<String> _tablesInDropOrder = [
+    'ai_chat_history',
+    'ai_chat_sessions',
+    'collection_items',
+    'collections',
+    'study_sessions',
+    'srs_reviews',
+    'user_answers',
+    'questions',
+    'nodes',
+    'books',
+  ];
 
   static AppDatabase? _instance;
   Database? _db;
@@ -31,18 +48,31 @@ class AppDatabase {
 
     return await openDatabase(
       path,
-      version: databaseVersion,
+      version: schemaVersion,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON;');
+        await db.execute('PRAGMA busy_timeout = 5000;');
       },
       onCreate: (db, version) async {
         await createSchema(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
-        // Full schema migration or recreate if needed
-        await createSchema(db);
+        await resetSchema(db);
+      },
+      onDowngrade: (db, oldVersion, newVersion) async {
+        await resetSchema(db);
       },
     );
+  }
+
+  /// Drops every table and rebuilds the canonical schema. Used both for
+  /// version changes and for a full user-initiated reset.
+  static Future<void> resetSchema(DatabaseExecutor db) async {
+    for (final table in _tablesInDropOrder) {
+      await db.execute('DROP TABLE IF EXISTS $table;');
+    }
+    await db.delete('sqlite_sequence');
+    await createSchema(db);
   }
 
   static Future<void> createSchema(DatabaseExecutor db) async {
@@ -50,12 +80,13 @@ class AppDatabase {
     await db.execute('''
       CREATE TABLE IF NOT EXISTS books (
         id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
-        filename TEXT NOT NULL,
+        contentHash TEXT NOT NULL UNIQUE,
+        sourceName TEXT NOT NULL,
         name TEXT,
         description TEXT,
-        totalQuestions INTEGER NOT NULL,
-        totalNodes INTEGER NOT NULL,
-        sortOrder INTEGER NOT NULL,
+        totalQuestions INTEGER NOT NULL DEFAULT 0,
+        totalNodes INTEGER NOT NULL DEFAULT 0,
+        sortOrder INTEGER NOT NULL DEFAULT 0,
         createdAt INTEGER NOT NULL,
         updatedAt INTEGER NOT NULL
       );
@@ -68,10 +99,11 @@ class AppDatabase {
         bookId INTEGER NOT NULL,
         parentId TEXT,
         title TEXT,
-        questionCount INTEGER NOT NULL,
+        questionCount INTEGER NOT NULL DEFAULT 0,
         sortOrder INTEGER NOT NULL,
         depth INTEGER NOT NULL,
-        FOREIGN KEY(bookId) REFERENCES books(id) ON UPDATE NO ACTION ON DELETE CASCADE
+        FOREIGN KEY(bookId) REFERENCES books(id) ON UPDATE NO ACTION ON DELETE CASCADE,
+        FOREIGN KEY(parentId) REFERENCES nodes(id) ON UPDATE NO ACTION ON DELETE CASCADE
       );
     ''');
     await db.execute('CREATE INDEX IF NOT EXISTS index_nodes_bookId ON nodes (bookId);');
@@ -84,31 +116,34 @@ class AppDatabase {
         bookId INTEGER NOT NULL,
         nodeId TEXT,
         parentId INTEGER,
-        content TEXT,
-        choices TEXT,
-        answer TEXT,
-        explanation TEXT,
+        sortOrder INTEGER NOT NULL DEFAULT 0,
+        content TEXT NOT NULL DEFAULT '',
+        choices TEXT NOT NULL DEFAULT '[]',
+        answer TEXT NOT NULL DEFAULT '[]',
+        explanation TEXT NOT NULL DEFAULT '',
         questionType TEXT NOT NULL,
-        frontTemplate TEXT,
-        backTemplate TEXT,
+        front TEXT,
+        back TEXT,
         format TEXT NOT NULL DEFAULT 'markdown',
         FOREIGN KEY(bookId) REFERENCES books(id) ON UPDATE NO ACTION ON DELETE CASCADE,
-        FOREIGN KEY(nodeId) REFERENCES nodes(id) ON UPDATE NO ACTION ON DELETE CASCADE
+        FOREIGN KEY(nodeId) REFERENCES nodes(id) ON UPDATE NO ACTION ON DELETE CASCADE,
+        FOREIGN KEY(parentId) REFERENCES questions(id) ON UPDATE NO ACTION ON DELETE CASCADE
       );
     ''');
     await db.execute('CREATE INDEX IF NOT EXISTS index_questions_bookId ON questions (bookId);');
     await db.execute('CREATE INDEX IF NOT EXISTS index_questions_nodeId ON questions (nodeId);');
+    await db.execute('CREATE INDEX IF NOT EXISTS index_questions_parentId ON questions (parentId);');
 
     // 4. user_answers
     await db.execute('''
       CREATE TABLE IF NOT EXISTS user_answers (
         questionId INTEGER NOT NULL PRIMARY KEY,
         bookId INTEGER NOT NULL,
-        selected TEXT,
+        response TEXT,
         isCorrect INTEGER,
-        markedWrong INTEGER NOT NULL,
-        isMarked INTEGER NOT NULL,
-        timestamp INTEGER NOT NULL,
+        everWrong INTEGER NOT NULL DEFAULT 0,
+        isMarked INTEGER NOT NULL DEFAULT 0,
+        answeredAt INTEGER NOT NULL,
         FOREIGN KEY(questionId) REFERENCES questions(id) ON UPDATE NO ACTION ON DELETE CASCADE,
         FOREIGN KEY(bookId) REFERENCES books(id) ON UPDATE NO ACTION ON DELETE CASCADE
       );
@@ -163,11 +198,11 @@ class AppDatabase {
     ''');
     await db.execute('CREATE INDEX IF NOT EXISTS index_ai_chat_history_sessionId ON ai_chat_history (sessionId);');
 
-    // 8. collections
+    // 8. collections (bookId NULL => global collection)
     await db.execute('''
       CREATE TABLE IF NOT EXISTS collections (
         id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
-        bookId INTEGER NOT NULL,
+        bookId INTEGER,
         kind TEXT NOT NULL,
         behavior TEXT NOT NULL,
         name TEXT NOT NULL,
@@ -218,6 +253,7 @@ class AppDatabase {
     ''');
     await db.execute('CREATE INDEX IF NOT EXISTS index_study_sessions_bookId_mode_isActive ON study_sessions (bookId, mode, isActive);');
     await db.execute('CREATE INDEX IF NOT EXISTS index_study_sessions_bookId_startTime ON study_sessions (bookId, startTime);');
+    await db.execute('CREATE UNIQUE INDEX IF NOT EXISTS index_study_sessions_active ON study_sessions (bookId, mode) WHERE isActive = 1;');
   }
 
   Future<Map<String, int>> getDatabaseStats() async {
@@ -234,19 +270,15 @@ class AppDatabase {
     };
   }
 
+  /// Removes every row and resets identity sequences. On-disk package assets
+  /// are owned by `PackageService` and cleaned up separately by the caller.
   Future<void> clearAll() async {
     final db = await database;
     await db.transaction((txn) async {
-      await txn.delete('study_sessions');
-      await txn.delete('collection_items');
-      await txn.delete('collections');
-      await txn.delete('ai_chat_history');
-      await txn.delete('ai_chat_sessions');
-      await txn.delete('srs_reviews');
-      await txn.delete('user_answers');
-      await txn.delete('questions');
-      await txn.delete('nodes');
-      await txn.delete('books');
+      for (final table in _tablesInDropOrder) {
+        await txn.delete(table);
+      }
+      await txn.delete('sqlite_sequence');
     });
   }
 }

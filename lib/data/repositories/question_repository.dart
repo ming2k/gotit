@@ -1,5 +1,6 @@
 import '../database/app_database.dart';
 import '../models/question.dart';
+import '../models/question_type.dart';
 
 class QuestionRepository {
   final AppDatabase _db;
@@ -12,19 +13,40 @@ class QuestionRepository {
       'questions',
       where: 'bookId = ?',
       whereArgs: [bookId],
-      orderBy: 'id ASC',
+      orderBy: 'sortOrder ASC, id ASC',
     );
     return await _populateQuestions(rows);
   }
 
-  Future<List<Question>> getQuestionsByNode(String nodeId) async {
+  /// Questions belonging to [nodeId]. By default the entire subtree (the node
+  /// plus all descendant chapters) is included, which is what "practice this
+  /// chapter" means to a learner.
+  Future<List<Question>> getQuestionsByNode(
+    String nodeId, {
+    bool includeDescendants = true,
+  }) async {
     final db = await _db.database;
-    final rows = await db.query(
-      'questions',
-      where: 'nodeId = ?',
-      whereArgs: [nodeId],
-      orderBy: 'id ASC',
-    );
+    if (!includeDescendants) {
+      final rows = await db.query(
+        'questions',
+        where: 'nodeId = ?',
+        whereArgs: [nodeId],
+        orderBy: 'sortOrder ASC, id ASC',
+      );
+      return await _populateQuestions(rows);
+    }
+
+    final rows = await db.rawQuery('''
+      WITH RECURSIVE subtree(id) AS (
+        SELECT id FROM nodes WHERE id = ?
+        UNION ALL
+        SELECT n.id FROM nodes n JOIN subtree s ON n.parentId = s.id
+      )
+      SELECT q.* FROM questions q
+      JOIN nodes n ON q.nodeId = n.id
+      WHERE n.id IN (SELECT id FROM subtree)
+      ORDER BY n.sortOrder ASC, q.sortOrder ASC, q.id ASC
+    ''', [nodeId]);
     return await _populateQuestions(rows);
   }
 
@@ -36,7 +58,7 @@ class QuestionRepository {
       'questions',
       where: 'id IN ($placeholders)',
       whereArgs: ids,
-      orderBy: 'id ASC',
+      orderBy: 'sortOrder ASC, id ASC',
     );
     return await _populateQuestions(rows);
   }
@@ -54,13 +76,15 @@ class QuestionRepository {
     return list.isNotEmpty ? list.first : null;
   }
 
-  Future<List<int>> getAnswerableQuestionIds(int bookId) async {
+  /// All questions that can actually be answered (passage containers excluded).
+  Future<List<Question>> getAnswerableQuestions(int bookId) async {
     final db = await _db.database;
     final rows = await db.rawQuery(
-      "SELECT id FROM questions WHERE bookId = ? AND questionType != 'passage' ORDER BY id ASC",
-      [bookId],
+      'SELECT * FROM questions WHERE bookId = ? AND questionType != ? '
+      'ORDER BY sortOrder ASC, id ASC',
+      [bookId, QuestionType.passage.protocolValue],
     );
-    return rows.map((r) => r['id'] as int).toList();
+    return await _populateQuestions(rows);
   }
 
   Future<int> insertQuestion(Question question) async {

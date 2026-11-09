@@ -1,0 +1,75 @@
+{
+  "format": "ezp",
+  "version": 2,
+  "name": "示例：单项选择题",
+  "nodes": [
+    {
+      "title": "数学基础",
+      "children": [
+        {
+          "title": "算术",
+          "questions": [
+            {
+              "type": "multiple_choice",
+              "content": "计算 $3^2 + 4^2$ 的值。",
+              "choices": [
+                { "key": "A", "content": "16" },
+                { "key": "B", "content": "25" },
+                { "key": "C", "content": "36" },
+                { "key": "D", "content": "49" }
+              ],
+              "answer": "B",
+              "explanation": "$3^2 + 4^2 = 9 + 16 = 25$"
+            },
+            {
+              "type": "multiple_choice",
+              "content": "求导数：$\\frac{d}{dx}(x^3)$",
+              "choices": [
+                { "key": "A", "content": "$3x^2$" },
+                { "key": "B", "content": "$x^2$" },
+                { "key": "C", "content": "$\\frac{x^4}{4}$" },
+                { "key": "D", "content": "$3x$" }
+              ],
+              "answer": "A",
+              "explanation": "根据幂函数求导法则 $\\frac{d}{dx}(x^n) = n x^{n-1}$，故结果为 $3x^2$。"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "计算机科学",
+      "children": [
+        {
+          "title": "数据结构",
+          "questions": [
+            {
+              "type": "multiple_choice",
+              "content": "在二叉搜索树中，中序遍历的结果是什么顺序？",
+              "choices": [
+                { "key": "A", "content": "按节点深度递增" },
+                { "key": "B", "content": "按键值递增" },
+                { "key": "C", "content": "按键值递减" },
+                { "key": "D", "content": "按插入顺序" }
+              ],
+              "answer": "B",
+              "explanation": "二叉搜索树的中序遍历会按键值从小到大依次访问节点。"
+            },
+            {
+              "type": "multiple_choice",
+              "content": "以下哪种排序算法的平均时间复杂度为 $O(n \\log n)$？",
+              "choices": [
+                { "key": "A", "content": "冒泡排序" },
+                { "key": "B", "content": "快速排序" },
+                { "key": "C", "content": "插入排序" },
+                { "key": "D", "content": "选择排序" }
+              ],
+              "answer": "B",
+              "explanation": "快速排序的平均时间复杂度为 $O(n \\log n)$，其余三种为 $O(n^2)$。"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

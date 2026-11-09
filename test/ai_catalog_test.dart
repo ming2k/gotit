@@ -18,10 +18,26 @@ void main() {
       expect(providers.length, 5);
 
       final ids = providers.map((p) => p.id).toList();
-      expect(ids, ['estuary', 'deepseek', 'google-gemini', 'openai', 'custom']);
+      expect(ids, ['estuary', 'deepseek', 'google-ai-studio', 'openai', 'custom']);
 
       final names = providers.map((p) => p.name).toList();
-      expect(names, ['Estuary', 'DeepSeek', 'Google Gemini', 'OpenAI', 'Custom Gateway']);
+      expect(names, ['Estuary', 'DeepSeek', 'Google AI Studio', 'OpenAI', 'Custom Gateway']);
+    });
+
+    test('Google AI Studio provider supports Native Gemini SSE and OpenAI compatibility', () {
+      final google = AiProviderCatalog.resolve('google-ai-studio');
+      expect(google.name, 'Google AI Studio');
+      expect(google.supportsMultipleProtocols, true);
+      expect(google.supportedProtocols, [AiProtocol.gemini, AiProtocol.openai]);
+      expect(google.defaultProtocol, AiProtocol.gemini);
+      expect(google.defaultBaseUrl, 'https://generativelanguage.googleapis.com');
+      expect(google.usesCustomHost, false);
+
+      // Provider ID alias resolution
+      expect(AiProviderCatalog.resolve('google-aistudio').id, 'google-ai-studio');
+      expect(AiProviderCatalog.resolve('google-gemini').id, 'google-ai-studio');
+      expect(AiProviderCatalog.resolve('gemini').id, 'google-ai-studio');
+      expect(AiProviderCatalog.resolve('aistudio').id, 'google-ai-studio');
     });
 
     test('Estuary supports Responses and Gemini native protocols', () {
@@ -207,6 +223,166 @@ void main() {
       );
       expect(openAiBody.contains('messages'), true);
       expect(openAiBody.contains('"stream":true'), true);
+    });
+
+    test('Google AI Studio endpoints normalize model prefixes and route OpenAI compatibility', () {
+      // Strips leading models/ prefix
+      final nativeUrl = AiProtocol.gemini.buildStreamEndpoint(
+        baseUrl: 'https://generativelanguage.googleapis.com',
+        model: 'models/gemini-2.5-flash',
+      );
+      expect(
+        nativeUrl,
+        'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse',
+      );
+
+      final nativeTestUrl = AiProtocol.gemini.buildTestEndpoint(
+        baseUrl: 'https://generativelanguage.googleapis.com',
+        model: 'models/gemini-2.5-flash',
+      );
+      expect(
+        nativeTestUrl,
+        'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
+      );
+
+      // Google AI Studio OpenAI-compatible endpoint routing
+      final openAiStreamUrl = AiProtocol.openai.buildStreamEndpoint(
+        baseUrl: 'https://generativelanguage.googleapis.com',
+        model: 'gemini-2.5-flash',
+      );
+      expect(
+        openAiStreamUrl,
+        'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
+      );
+
+      final openAiTestUrl = AiProtocol.openai.buildTestEndpoint(
+        baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+        model: 'gemini-2.5-flash',
+      );
+      expect(
+        openAiTestUrl,
+        'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
+      );
+    });
+
+    test('Google AI Studio Gemini request body conforms to system_instruction, alternating roles and thinkingConfig', () {
+      final bodyStr = AiProtocol.gemini.buildStreamRequestBody(
+        model: 'gemini-2.5-flash',
+        systemPrompt: 'You are an expert tutor.',
+        context: 'Question: Solve x + 2 = 5.',
+        history: [
+          ChatMessage(sessionId: 1, text: 'First user prompt', isUser: true, timestamp: 1),
+          ChatMessage(sessionId: 1, text: 'Second user prompt consecutive', isUser: true, timestamp: 2),
+          ChatMessage(sessionId: 1, text: 'Model response', isUser: false, timestamp: 3),
+        ],
+        thinkingMode: 'enabled',
+        reasoningEffort: 'high',
+      );
+
+      final decoded = jsonDecode(bodyStr) as Map<String, dynamic>;
+
+      // 1. Top-level system_instruction
+      expect(decoded.containsKey('system_instruction'), true);
+      final sysParts = decoded['system_instruction']['parts'] as List;
+      final sysText = sysParts.first['text'] as String;
+      expect(sysText.contains('You are an expert tutor.'), true);
+      expect(sysText.contains('Study Context:\nQuestion: Solve x + 2 = 5.'), true);
+
+      // 2. Strict alternating contents: consecutive user turns are merged
+      final contents = decoded['contents'] as List;
+      expect(contents.length, 2); // 1 merged user turn + 1 model turn
+      expect(contents[0]['role'], 'user');
+      final userParts = contents[0]['parts'] as List;
+      expect(userParts.length, 2);
+      expect(userParts[0]['text'], 'First user prompt');
+      expect(userParts[1]['text'], 'Second user prompt consecutive');
+      expect(contents[1]['role'], 'model');
+
+      // 3. ThinkingConfig with reasoning budget and thoughts suppression
+      expect(decoded.containsKey('generationConfig'), true);
+      final genConfig = decoded['generationConfig'] as Map<String, dynamic>;
+      expect(genConfig['thinkingConfig']['thinkingBudget'], 8192);
+      expect(genConfig['thinkingConfig']['includeThoughts'], false);
+
+      // 4. Educational safety settings configured to BLOCK_ONLY_HIGH
+      expect(decoded.containsKey('safetySettings'), true);
+      final safetySettings = decoded['safetySettings'] as List;
+      expect(safetySettings.length, 4);
+      expect(safetySettings.every((s) => s['threshold'] == 'BLOCK_ONLY_HIGH'), true);
+    });
+
+    test('Google AI Studio Gemini SSE parser handles normal text, thoughts, errors, and safety blocks', () {
+      // 1. Chunk with thinking part + text part: thought is filtered, text is yielded
+      final chunkWithThought = jsonEncode({
+        'candidates': [
+          {
+            'content': {
+              'parts': [
+                {'thought': true, 'text': 'Internal reasoning scratchpad...'},
+                {'text': 'The solution is x = 3.'},
+              ],
+              'role': 'model',
+            },
+          }
+        ],
+      });
+      final parsed = AiProtocol.gemini.parseSseDataChunk(chunkWithThought);
+      expect(parsed, ['The solution is x = 3.']);
+
+      // 2. Mid-stream error event
+      final errorChunk = jsonEncode({
+        'error': {
+          'code': 429,
+          'message': 'Resource has been exhausted',
+          'status': 'RESOURCE_EXHAUSTED',
+        }
+      });
+      final errorParsed = AiProtocol.gemini.parseSseDataChunk(errorChunk);
+      expect(errorParsed, ['\n[Google AI Studio Error: Resource has been exhausted]']);
+
+      // 3. Prompt feedback block reason
+      final blockedChunk = jsonEncode({
+        'promptFeedback': {
+          'blockReason': 'SAFETY',
+        }
+      });
+      final blockedParsed = AiProtocol.gemini.parseSseDataChunk(blockedChunk);
+      expect(blockedParsed, ['\n[Response blocked by safety filter: SAFETY]']);
+
+      // 4. Abnormal finishReason with no text
+      final finishReasonChunk = jsonEncode({
+        'candidates': [
+          {
+            'finishReason': 'SAFETY',
+            'index': 0,
+          }
+        ]
+      });
+      final finishParsed = AiProtocol.gemini.parseSseDataChunk(finishReasonChunk);
+      expect(finishParsed, ['\n[Generation ended: SAFETY]']);
+    });
+
+    test('Model IDs with models/ prefix are normalized across all request builders', () {
+      final geminiBody = AiProtocol.gemini.buildTestRequestBody('models/gemini-2.5-flash');
+      expect(geminiBody.contains('contents'), true);
+
+      final openAiBody = AiProtocol.openai.buildStreamRequestBody(
+        model: 'models/gemini-2.5-flash',
+        systemPrompt: 'System',
+        context: '',
+        history: [],
+      );
+      final decodedOpenAi = jsonDecode(openAiBody) as Map<String, dynamic>;
+      expect(decodedOpenAi['model'], 'gemini-2.5-flash');
+
+      final responsesBody = AiProtocol.responses.buildStreamRequestBody(
+        model: 'models/gemini-2.5-flash',
+        systemPrompt: 'System',
+        context: '',
+        history: [],
+      );
+      final decodedResponses = jsonDecode(responsesBody) as Map<String, dynamic>;
+      expect(decodedResponses['model'], 'gemini-2.5-flash');
     });
   });
 

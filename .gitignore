@@ -52,6 +52,9 @@ app.*.map.json
 # DevTools related
 devtools_options.yaml
 
+# Local agent/tooling state
+.commandcode/
+
 # Environment and version managers (mise, direnv, dotenv)
 .mise.toml
 .mise.*.toml

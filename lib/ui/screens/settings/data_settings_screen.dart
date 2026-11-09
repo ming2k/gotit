@@ -95,6 +95,7 @@ class _DataSettingsScreenState extends State<DataSettingsScreen> {
 
     if (confirmed) {
       await AppDatabase.instance.clearAll();
+      await widget.packageService.purgeAllPackages();
       await _loadDatabaseStats();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

@@ -1,11 +1,47 @@
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gotit/data/database/app_database.dart';
+import 'package:gotit/data/models/question_type.dart';
 import 'package:gotit/data/repositories/book_repository.dart';
 import 'package:gotit/data/repositories/question_repository.dart';
 import 'package:gotit/domain/services/book_importer.dart';
 import 'package:gotit/domain/services/package_service.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+Uint8List _buildArchive(Map<String, dynamic> files) {
+  final archive = Archive();
+  files.forEach((name, content) {
+    final bytes = content is String ? utf8.encode(content) : content as List<int>;
+    archive.addFile(ArchiveFile(name, bytes.length, bytes));
+  });
+  return Uint8List.fromList(ZipEncoder().encode(archive));
+}
+
+Map<String, dynamic> _validData() => {
+      'format': 'ezp',
+      'version': 2,
+      'name': 'Sample Bank',
+      'nodes': [
+        {
+          'title': 'Chapter 1',
+          'questions': [
+            {
+              'type': 'multiple_choice',
+              'content': 'Pick B',
+              'choices': [
+                {'key': 'A', 'content': 'no'},
+                {'key': 'B', 'content': 'yes'},
+              ],
+              'answer': 'B',
+            },
+          ],
+        },
+      ],
+    };
 
 void main() {
   setUpAll(() {
@@ -13,144 +49,183 @@ void main() {
     databaseFactory = databaseFactoryFfi;
   });
 
-  group('BookImporter Native Import Test', () {
-    late Database db;
-    late BookImporter importer;
-    late BookRepository bookRepo;
-    late QuestionRepository questionRepo;
+  late Database db;
+  late Directory tmp;
+  late PackageService service;
+  late BookRepository bookRepo;
+  late QuestionRepository questionRepo;
 
-    setUp(() async {
-      db = await databaseFactory.openDatabase(
-        inMemoryDatabasePath,
-        options: OpenDatabaseOptions(
-          version: 21,
-          onCreate: (db, version) async {
-            await AppDatabase.createSchema(db);
-          },
-        ),
-      );
-      AppDatabase.setMockInstance(db);
-      importer = BookImporter(AppDatabase.instance);
-      bookRepo = BookRepository(AppDatabase.instance);
-      questionRepo = QuestionRepository(AppDatabase.instance);
+  setUp(() async {
+    tmp = Directory.systemTemp.createTempSync('gotit_test_');
+    db = await databaseFactory.openDatabase(
+      inMemoryDatabasePath,
+      options: OpenDatabaseOptions(
+        version: AppDatabase.schemaVersion,
+        onConfigure: (db) async => db.execute('PRAGMA foreign_keys = ON;'),
+        onCreate: (db, version) async => AppDatabase.createSchema(db),
+      ),
+    );
+    AppDatabase.setMockInstance(db);
+    bookRepo = BookRepository(AppDatabase.instance);
+    questionRepo = QuestionRepository(AppDatabase.instance);
+    service = PackageService(
+      BookImporter(AppDatabase.instance),
+      BookRepository(AppDatabase.instance),
+      tmp,
+    );
+  });
+
+  tearDown(() async {
+    await db.close();
+    if (tmp.existsSync()) tmp.deleteSync(recursive: true);
+  });
+
+  Future<File> writePackage(String name, Map<String, dynamic> files) async {
+    final file = File('${tmp.path}/$name.ezp');
+    await file.writeAsBytes(_buildArchive(files));
+    return file;
+  }
+
+  List<Directory> packageDirs() {
+    final root = Directory('${tmp.path}/packages');
+    if (!root.existsSync()) return [];
+    return root.listSync().whereType<Directory>().toList();
+  }
+
+  group('Extension gate', () {
+    test('Supported extension is strictly .ezp', () {
+      expect(PackageService.supportedExtensions, equals(['ezp']));
     });
 
-    tearDown(() async {
-      await db.close();
+    test('Rejects legacy and unsupported extensions', () async {
+      for (final ext in ['zip', 'mnq', 'ezq', 'quizpkg', 'rar']) {
+        final result = await service.importFile(File('${tmp.path}/x.$ext'));
+        expect(result.isFailure, isTrue);
+        expect(result.errorMessage, contains('.ezp'));
+      }
     });
+  });
 
-    test('Imports structured package data with hierarchy and questions', () async {
-      final sampleData = {
-        'name': 'Sample Biology',
-        'description': 'Basic Biology Quiz',
-        'icon': 'science',
-        'nodes': [
-          {
-            'title': 'Cell Structure',
-            'questions': [
-              {
-                'content': 'What is the powerhouse of the cell?',
-                'choices': [
-                  {'key': 'A', 'content': 'Nucleus'},
-                  {'key': 'B', 'content': 'Mitochondria'},
-                  {'key': 'C', 'content': 'Ribosome'},
-                ],
-                'answer': 'B',
-                'explanation': 'Mitochondria generate ATP.',
-                'question_type': 'multiple_choice',
-              },
-            ],
-            'children': [
-              {
-                'title': 'Organelles',
-                'questions': [
-                  {
-                    'content': 'The rough ER has ribosomes attached.',
-                    'choices': [
-                      {'key': 'A', 'content': 'True'},
-                      {'key': 'B', 'content': 'False'},
-                    ],
-                    'answer': 'A',
-                    'question_type': 'true_false',
-                  },
-                ],
-              },
-            ],
-          },
-        ],
-      };
+  group('Import pipeline', () {
+    test('Imports a valid package and installs its assets', () async {
+      final file = await writePackage('valid', {
+        'data.json': jsonEncode(_validData()),
+        'images/pic.txt': 'not really a png',
+      });
 
-      final error = await importer.importData(sampleData, 'bio_pkg_001');
-      expect(error, isNull);
+      final result = await service.importFile(file);
+      expect(result.isSuccess, isTrue);
+      expect(result.bookId, isNotNull);
 
       final books = await bookRepo.getBooks();
       expect(books.length, 1);
-      final book = books.first;
-      expect(book.name, 'Sample Biology');
-      expect(book.totalQuestions, 2);
-      expect(book.totalNodes, 2);
+      expect(books.first.contentHash, isNotEmpty);
 
-      final questions = await questionRepo.getQuestions(book.id);
-      expect(questions.length, 2);
-      expect(questions[0].content, 'What is the powerhouse of the cell?');
-      expect(questions[0].answer, 'B');
-      expect(questions[1].content, 'The rough ER has ribosomes attached.');
-      expect(questions[1].answer, 'A');
+      // Assets committed under packages/<contentHash>/
+      final dirs = packageDirs();
+      expect(dirs.length, 1);
+      expect(dirs.first.path.endsWith(books.first.contentHash), isTrue);
     });
 
-    test('Duplicate import is ignored gracefully', () async {
-      final sampleData = {
-        'name': 'Sample',
-        'nodes': [],
-      };
+    test('Re-importing the same archive is idempotent', () async {
+      final file = await writePackage('dup', {
+        'data.json': jsonEncode(_validData()),
+      });
 
-      await importer.importData(sampleData, 'duplicate_pkg');
-      final error = await importer.importData(sampleData, 'duplicate_pkg');
-      expect(error, isNull);
+      final first = await service.importFile(file);
+      expect(first.isSuccess, isTrue);
 
-      final books = await bookRepo.getBooks();
-      expect(books.length, 1);
+      final second = await service.importFile(file);
+      expect(second.isDuplicate, isTrue);
+      expect((await bookRepo.getBooks()).length, 1);
     });
 
-    test('Parses array-based cloze answers into standardized semicolon format', () async {
-      final sampleData = {
-        'schema_version': '1.0',
-        'name': 'Cloze Test',
+    test('Rejects an unsupported package version', () async {
+      final data = Map<String, dynamic>.from(_validData())..['version'] = 1;
+      final file = await writePackage('old', {'data.json': jsonEncode(data)});
+
+      final result = await service.importFile(file);
+      expect(result.isFailure, isTrue);
+      expect(result.errorMessage, contains('version'));
+      expect(await bookRepo.getBooks(), isEmpty);
+    });
+
+    test('Rejects unknown fields', () async {
+      final data = Map<String, dynamic>.from(_validData())..['icon'] = 'science';
+      final file = await writePackage('unknown', {'data.json': jsonEncode(data)});
+
+      final result = await service.importFile(file);
+      expect(result.isFailure, isTrue);
+      expect(result.errorMessage, contains('icon'));
+    });
+
+    test('Rejects zip-slip path traversal', () async {
+      final file = await writePackage('evil', {
+        'data.json': jsonEncode(_validData()),
+        '../evil.txt': 'pwned',
+      });
+
+      final result = await service.importFile(file);
+      expect(result.isFailure, isTrue);
+      expect(result.errorMessage, contains('unsafe'));
+      expect(File('${tmp.path}/evil.txt').existsSync(), isFalse);
+    });
+
+    test('Leaves no orphan directories when a package fails to validate', () async {
+      final data = Map<String, dynamic>.from(_validData())..['version'] = 99;
+      final file = await writePackage('bad', {
+        'data.json': jsonEncode(data),
+        'images/pic.txt': 'x',
+      });
+
+      final result = await service.importFile(file);
+      expect(result.isFailure, isTrue);
+      expect(packageDirs(), isEmpty);
+    });
+
+    test('Derives cloze answers from {{...}} markers', () async {
+      final data = {
+        'format': 'ezp',
+        'version': 2,
+        'name': 'Cloze',
         'nodes': [
           {
             'title': 'Grammar',
             'questions': [
               {
-                'content': 'He went to the _______ to buy some _______.',
-                'answer': ['store', 'groceries'],
-                'question_type': 'cloze',
+                'type': 'cloze',
+                'content': 'The {{cat}} sat on the {{mat}}.',
               },
             ],
           },
         ],
       };
+      final file = await writePackage('cloze', {'data.json': jsonEncode(data)});
 
-      final error = await importer.importData(sampleData, 'cloze_pkg_001');
-      expect(error, isNull);
+      final result = await service.importFile(file);
+      expect(result.isSuccess, isTrue);
 
       final books = await bookRepo.getBooks();
       final questions = await questionRepo.getQuestions(books.first.id);
-      expect(questions.first.answer, 'store;groceries');
+      expect(questions.single.questionType, QuestionType.cloze);
+      expect(questions.single.answer, ['cat', 'mat']);
     });
   });
 
-  group('PackageService Extensions Specification Test', () {
-    test('Supported extension is strictly .ezp with no legacy baggage', () {
-      expect(PackageService.supportedExtensions, equals(['ezp']));
-    });
+  group('Bundled demo packages', () {
+    test('every bundled demo imports cleanly', () async {
+      for (final asset in PackageService.demoPackageAssets) {
+        final file = File(asset);
+        expect(file.existsSync(), isTrue, reason: 'missing $asset');
 
-    test('Rejects legacy and unsupported file extensions (.zip, .mnq, .ezq, .quizpkg, .rar)', () async {
-      final service = PackageService();
-      for (final ext in ['zip', 'mnq', 'ezq', 'quizpkg', 'mnemorapkg', 'rar', 'tar.gz']) {
-        final result = await service.importFile(File('/tmp/test_package.$ext'));
-        expect(result.isSuccess, isFalse, reason: 'Extension .$ext must be rejected');
-        expect(result.errorMessage, contains('.ezp'));
+        final result = await service.importFile(file);
+        expect(
+          result.isSuccess,
+          isTrue,
+          reason: '$asset failed: ${result.errorMessage}',
+        );
       }
+      expect((await bookRepo.getBooks()).length, PackageService.demoPackageAssets.length);
     });
   });
 }

@@ -24,7 +24,7 @@ void main() {
     db = await databaseFactory.openDatabase(
       inMemoryDatabasePath,
       options: OpenDatabaseOptions(
-        version: 21,
+        version: 22,
         onCreate: (db, version) async {
           await AppDatabase.createSchema(db);
         },
@@ -73,7 +73,8 @@ void main() {
       await bookRepo.insertBook(
         Book(
           id: 1,
-          filename: 'os_201',
+          contentHash: 'os_201',
+          sourceName: 'os_201',
           name: 'Operating Systems Course Book with Very Long Name',
           totalQuestions: 60,
           totalNodes: 6,

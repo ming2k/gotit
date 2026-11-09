@@ -1,0 +1,183 @@
+# EZP Package Format (v2)
+
+This is the authoritative specification of the **EZP** (Easy Quiz Package) format consumed by GotIt. A package is a ZIP archive with the `.ezp` extension containing a single `data.json` at its root and, optionally, image assets.
+
+```text
+my-question-bank.ezp
+├── data.json              # Required: package manifest and question tree
+└── images/                # Optional: assets referenced from question content
+    ├── diagram.png
+    └── chart.jpg
+```
+
+The format is **versioned and strictly validated**. Every field is checked by `PackageValidator` (`lib/domain/import/import_validator.dart`); a package that violates any rule is rejected as a whole, with every problem reported together and located by JSON path. Nothing is imported partially.
+
+---
+
+## Root Object
+
+```json
+{
+  "format": "ezp",
+  "version": 2,
+  "name": "General Science & Physics",
+  "description": "Fundamentals of mechanics and thermodynamics.",
+  "nodes": []
+}
+```
+
+| Field | Type | Required | Notes |
+| :--- | :--- | :--- | :--- |
+| `format` | string | Yes | Must be exactly `"ezp"`. |
+| `version` | integer | Yes | Must be exactly `2`. Any other value is rejected. |
+| `name` | string | Yes | Display name of the bank. |
+| `description` | string | No | Optional subtitle. |
+| `nodes` | array | Yes | At least one node, containing at least one answerable question. |
+
+Unknown fields at any level are rejected — this catches typos instead of silently ignoring them.
+
+---
+
+## Node Object
+
+Nodes form the chapter hierarchy.
+
+```json
+{
+  "title": "Chapter 1",
+  "questions": [],
+  "children": []
+}
+```
+
+| Field | Type | Required | Notes |
+| :--- | :--- | :--- | :--- |
+| `title` | string | No | Chapter heading. |
+| `questions` | array | No | Questions belonging directly to this node. |
+| `children` | array | No | Nested nodes. Maximum nesting depth is 10. |
+
+---
+
+## Question Object
+
+Every question is discriminated by its `type`. The allowed fields depend on the type:
+
+| `type` | `choices` | `answer` | `content` | `questions` | `front`/`back` |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `multiple_choice` | required | required | required | forbidden | forbidden |
+| `true_false` | required | required | required | forbidden | forbidden |
+| `fill_blank` | forbidden | required (one value) | required | forbidden | forbidden |
+| `cloze` | forbidden | forbidden (derived) | required | forbidden | forbidden |
+| `flashcard` | forbidden | forbidden | forbidden | forbidden | required |
+| `passage` | forbidden | forbidden | required | required (≥ 1) | forbidden |
+
+Shared fields:
+
+| Field | Type | Notes |
+| :--- | :--- | :--- |
+| `type` | string | One of the six type strings above. Unknown values are rejected. |
+| `content` | string | Markdown with optional LaTeX (`$...$`, `$$...$$`) and image references. |
+| `explanation` | string | Optional solution commentary. |
+| `format` | string | Markdown dialect. Defaults to `"markdown"`. |
+
+### `multiple_choice` / `true_false`
+
+```json
+{
+  "type": "multiple_choice",
+  "content": "Which value equals $3^2 + 4^2$?",
+  "choices": [
+    { "key": "A", "content": "16" },
+    { "key": "B", "content": "25" }
+  ],
+  "answer": "B",
+  "explanation": "$9 + 16 = 25$."
+}
+```
+
+- Choice `key` values must be unique and non-empty.
+- `answer` may be a single string or an array (multi-select). Every value must match a choice key.
+
+### `fill_blank`
+
+```json
+{
+  "type": "fill_blank",
+  "content": "The capital of Japan is __________.",
+  "answer": "Tokyo"
+}
+```
+
+- Exactly one answer value. The blank marker in `content` is cosmetic.
+
+### `cloze`
+
+```json
+{
+  "type": "cloze",
+  "content": "Machine learning lets computers learn from {{data}} without explicit programming."
+}
+```
+
+- Blanks are written inline as `{{answer}}`. The text inside the braces **is** the correct answer.
+- The answer list is derived from the markers; the `answer` field must be omitted. The number of input fields always matches the number of markers, so they can never disagree.
+- `{{` markers must be balanced and non-empty.
+
+### `flashcard`
+
+```json
+{
+  "type": "flashcard",
+  "front": "**Front** of the card",
+  "back": "**Back** of the card"
+}
+```
+
+- Both `front` and `back` are required. `content`, `answer`, and `choices` are forbidden.
+
+### `passage`
+
+```json
+{
+  "type": "passage",
+  "content": "A long reading passage...",
+  "questions": [
+    {
+      "type": "multiple_choice",
+      "content": "According to the passage, ...",
+      "choices": [{ "key": "A", "content": "..." }],
+      "answer": "A"
+    }
+  ]
+}
+```
+
+- Sub-questions are listed under `questions` (there is no separate `sub_questions` key).
+- At least one nested question is required. A passage must not contain another passage.
+
+---
+
+## Images
+
+Reference a package asset with standard Markdown:
+
+```markdown
+![Diagram](images/diagram.png)
+```
+
+Paths are resolved relative to the extracted package directory. For safety, archive entries with absolute paths, `..` traversal, or symlinks are rejected before extraction.
+
+---
+
+## Identity, Limits, and Validation
+
+- **Identity:** a package's identity is the SHA-256 hash of the archive bytes. Importing the same file twice is a no-op (the second import reports a duplicate). The hash also names the on-disk asset directory.
+- **Archive limits:** at most 5000 entries, 50 MB per entry, 200 MB total uncompressed, 100 MB archive size.
+- **Exactly one** root-level `data.json` is permitted; nested or duplicate `data.json` files are rejected.
+
+---
+
+## Related
+
+- [How to Create a Question Package](../how-to/create-a-quiz-package.md)
+- [ADR-0005: EZP Format v2](../adr/0005-ezp-format-v2-and-hard-reset.md)

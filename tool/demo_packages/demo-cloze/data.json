@@ -1,0 +1,27 @@
+{
+  "format": "ezp",
+  "version": 2,
+  "name": "示例：完形填空",
+  "nodes": [
+    {
+      "title": "阅读理解",
+      "children": [
+        {
+          "title": "科技短文",
+          "questions": [
+            {
+              "type": "cloze",
+              "content": "Artificial intelligence (AI) is transforming the way we {{live}}. Machine learning, a subset of AI, enables computers to learn from {{data}} without being explicitly programmed.",
+              "explanation": "第一空：AI 正在改变我们的生活方式（live）。第二空：机器学习让计算机从数据（data）中学习。"
+            },
+            {
+              "type": "cloze",
+              "content": "光合作用的基本过程可以概括为：植物吸收 {{二氧化碳}} 和 {{水}}，在叶绿体中利用光能合成 {{有机物（葡萄糖）}}，同时释放 {{氧气}}。",
+              "explanation": "光合作用的原料是二氧化碳和水，产物是有机物（如葡萄糖）和氧气。"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

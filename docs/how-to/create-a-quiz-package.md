@@ -1,50 +1,55 @@
 # How to Create a Question Package
 
-This guide explains how to structure, format, and bundle an **EZP** (Easy Quiz Package) archive for import into **GotIt**.
+This guide walks through authoring an **EZP** (Easy Quiz Package) and importing it into GotIt. For the full field-by-field contract, see the [EZP Package Format reference](../reference/package-format.md).
 
 ---
 
-## Package Structure
+## 1. Create the Package Folder
 
-A question package is a compressed archive with the `.ezp` file extension (short for **E**asy Qui**z** **P**ackage). Only the `.ezp` format is supported for importing question banks into GotIt.
+Create a folder for your question bank:
 
-Inside the root of the archive:
-
-```
-my-question-bank.ezp
-├── data.json              # Required: Questions and chapter hierarchy schema
-└── images/                # Optional: Referenced image media
-    ├── diagram1.png
-    └── diagram2.jpg
+```text
+my-question-bank/
+├── data.json              # Required
+└── images/                # Optional
+    └── diagram.png
 ```
 
----
+## 2. Write `data.json`
 
-## `data.json` Schema
-
-The root of `data.json` is a JSON object with the following fields:
+The file is a single JSON object. Start with the manifest:
 
 ```json
 {
-  "schema_version": "1.0",
+  "format": "ezp",
+  "version": 2,
   "name": "General Science & Physics",
   "description": "Comprehensive fundamentals of mechanics and thermodynamics.",
-  "icon": "science",
+  "nodes": []
+}
+```
+
+Add chapters as `nodes`, and questions under each node's `questions` array:
+
+```json
+{
+  "format": "ezp",
+  "version": 2,
+  "name": "General Science & Physics",
   "nodes": [
     {
       "title": "Classical Mechanics",
       "questions": [
         {
+          "type": "multiple_choice",
           "content": "What is Newton's Second Law of Motion?",
           "choices": [
             { "key": "A", "content": "$F = ma$" },
             { "key": "B", "content": "$E = mc^2$" },
-            { "key": "C", "content": "$v = u + at$" },
-            { "key": "D", "content": "$p = mv$" }
+            { "key": "C", "content": "$p = mv$" }
           ],
           "answer": "A",
-          "explanation": "Newton's second law states force equals mass times acceleration ($F = ma$).",
-          "question_type": "multiple_choice"
+          "explanation": "Force equals mass times acceleration ($F = ma$)."
         }
       ],
       "children": [
@@ -52,10 +57,9 @@ The root of `data.json` is a JSON object with the following fields:
           "title": "Kinematics",
           "questions": [
             {
-              "content": "In free fall near Earth's surface, acceleration due to gravity is approximately _______ $\\text{m/s}^2$.",
-              "answer": "9.8",
-              "explanation": "$g \\approx 9.8 \\text{ m/s}^2$ at sea level.",
-              "question_type": "fill_blank"
+              "type": "fill_blank",
+              "content": "In free fall near Earth's surface, $g \\approx$ __________ $\\text{m/s}^2$.",
+              "answer": "9.8"
             }
           ]
         }
@@ -65,31 +69,63 @@ The root of `data.json` is a JSON object with the following fields:
 }
 ```
 
----
+Nest chapters by adding `children` arrays to any node (up to 10 levels deep).
 
-## Supported Question Types
+## 3. Choose Question Types
 
-| Type Name | Protocol String | Choices Required | Format Behavior |
-| :--- | :--- | :--- | :--- |
-| **Multiple Choice** | `multiple_choice` | Yes | Renders selectable choice cards with instantaneous verification. |
-| **True / False** | `true_false` | Yes (`A`/`B`) | Binary true/false question. |
-| **Fill in the Blank** | `fill_blank` | No | Text field input compared against `answer`. |
-| **Cloze** | `cloze` | No | Multiple blanks separated by semicolons (`live;data`) or JSON array `["live", "data"]`. |
-| **Flashcard** | `flashcard` | No | 3D perspective flip card between `front_template` and `back_template`. |
-| **Passage** | `passage` | No | Parent context displayed above nested `sub_questions`. |
+| Type | Protocol String | Choices | Answer | Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| Multiple Choice | `multiple_choice` | Required | Required | Selectable cards with instant verification. |
+| True / False | `true_false` | Required (`A`/`B`) | Required | Binary question. |
+| Fill in the Blank | `fill_blank` | Not allowed | Required (one value) | Single text field. |
+| Cloze | `cloze` | Not allowed | Derived from markers | Inline `{{answer}}` blanks. |
+| Flashcard | `flashcard` | Not allowed | Not allowed | Flip card between `front` and `back`. |
+| Passage | `passage` | Not allowed | Not allowed | Contains nested `questions`. |
 
----
+For complete examples of every type, see the [format reference](../reference/package-format.md#question-object).
 
-## Bundling the Package
+### Cloze answers
 
-To create the `.ezp` file from your terminal:
+Write the answer directly in the text — there is no separate answer list:
+
+```json
+{
+  "type": "cloze",
+  "content": "AI is transforming how we {{live}} and how machines learn from {{data}}."
+}
+```
+
+## 4. Reference Images (Optional)
+
+Place files under `images/` and reference them with Markdown:
+
+```json
+{
+  "type": "multiple_choice",
+  "content": "Identify the shape below.\n\n![Diagram](images/diagram.png)",
+  "choices": [{ "key": "A", "content": "A circle" }],
+  "answer": "A"
+}
+```
+
+## 5. Bundle the Package
+
+Compress `data.json` (and `images/`, if present) **at the archive root** into a file ending in `.ezp`:
 
 ```bash
-# Navigate to the folder containing data.json
-cd my-quiz-folder
-
-# Bundle into archive
+cd my-question-bank
 zip -r ../my-question-bank.ezp data.json images/
 ```
 
-Once zipped, transfer the `.ezp` file to your device or import via the top-bar **Import** button in GotIt.
+> The `data.json` must sit at the archive root — do not zip the containing folder itself.
+
+## 6. Import into GotIt
+
+Open GotIt, tap **Import** on the library screen, and select your `.ezp` file. Import either succeeds fully or fails with a list of problems to fix; it never imports a partial bank. Re-importing an identical file is a safe no-op.
+
+---
+
+## Related
+
+- [EZP Package Format reference](../reference/package-format.md)
+- [Getting Started tutorial](../tutorials/getting-started.md)

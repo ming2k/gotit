@@ -33,8 +33,8 @@ class AiService {
       }
     }
 
-    if (_settings.aiContextIncludeAnswer && question.answer.isNotEmpty) {
-      buffer.writeln('\nCorrect Answer: ${question.answer}');
+    if (_settings.aiContextIncludeAnswer && question.hasAnswer) {
+      buffer.writeln('\nCorrect Answer: ${question.answerLabel}');
     }
 
     if (_settings.aiContextIncludeExplanation &&
@@ -86,7 +86,15 @@ class AiService {
 
     if (streamedResponse.statusCode != 200) {
       final errorText = await streamedResponse.stream.bytesToString();
-      throw Exception('AI request failed (${streamedResponse.statusCode}): $errorText');
+      String errorMsg = errorText;
+      try {
+        final decoded = jsonDecode(errorText);
+        if (decoded is Map && decoded['error'] != null) {
+          final err = decoded['error'];
+          errorMsg = err is Map ? (err['message'] ?? errorText) : err.toString();
+        }
+      } catch (_) {}
+      throw Exception('AI request failed (${streamedResponse.statusCode}): $errorMsg');
     }
 
     final lineStream = streamedResponse.stream

@@ -28,7 +28,7 @@ void main() {
       db = await databaseFactory.openDatabase(
         inMemoryDatabasePath,
         options: OpenDatabaseOptions(
-          version: 21,
+          version: 22,
           onCreate: (db, version) async {
             await AppDatabase.createSchema(db);
           },
@@ -142,7 +142,7 @@ void main() {
       db = await databaseFactory.openDatabase(
         inMemoryDatabasePath,
         options: OpenDatabaseOptions(
-          version: 21,
+          version: 22,
           onCreate: (db, version) async {
             await AppDatabase.createSchema(db);
           },

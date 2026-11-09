@@ -6,12 +6,15 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../data/models/book.dart';
 import '../../../data/models/question.dart';
+import '../../../data/models/question_type.dart';
 import '../../../data/models/study_session.dart';
 import '../../../data/models/user_answer.dart';
 import '../../../data/repositories/book_repository.dart';
 import '../../../data/repositories/question_repository.dart';
 import '../../../data/repositories/settings_repository.dart';
 import '../../../data/repositories/study_session_repository.dart';
+import '../../../domain/import/cloze_template.dart';
+import '../../../domain/services/package_service.dart';
 import '../../common/confirmation_dialog.dart';
 import '../../common/empty_state.dart';
 import '../../common/markdown_view.dart';
@@ -32,6 +35,7 @@ class _TestScreenState extends State<TestScreen> {
   final BookRepository _bookRepo = BookRepository();
   final QuestionRepository _questionRepo = QuestionRepository();
   final StudySessionRepository _sessionRepo = StudySessionRepository();
+  final PackageService _packageService = PackageService();
 
   Book? _book;
   List<Question> _questions = [];
@@ -39,6 +43,7 @@ class _TestScreenState extends State<TestScreen> {
   int _currentIndex = 0;
   int _elapsedSeconds = 0;
   int _sessionId = -1;
+  String? _imageBasePath;
   Timer? _timer;
   bool _isLoading = true;
   bool _isSubmitted = false;
@@ -64,8 +69,12 @@ class _TestScreenState extends State<TestScreen> {
       return;
     }
 
-    final all = await _questionRepo.getQuestions(widget.bookId);
-    final answerable = all.where((q) => q.isAnswerable).toList()..shuffle();
+    _imageBasePath = await _packageService.getPackageImagePath(book.contentHash);
+
+    final answerable = (await _questionRepo.getAnswerableQuestions(widget.bookId))
+        .where((q) => q.questionType != QuestionType.flashcard)
+        .toList()
+      ..shuffle();
 
     final count = settings.testQuestionCount.clamp(1, answerable.length);
     final selectedQuestions = answerable.take(count).toList();
@@ -97,18 +106,17 @@ class _TestScreenState extends State<TestScreen> {
     });
   }
 
-  void _answerQuestion(String option) {
+  void _answerQuestion(List<String> responses, bool? isCorrect) {
     if (_isSubmitted || _currentIndex >= _questions.length) return;
     final q = _questions[_currentIndex];
-    final isCorrect = option.trim().toUpperCase() == q.answer.trim().toUpperCase();
 
     setState(() {
       _answers[q.id] = UserAnswer(
         questionId: q.id,
         bookId: widget.bookId,
-        selected: option,
+        responses: responses,
         isCorrect: isCorrect,
-        timestamp: DateTime.now().millisecondsSinceEpoch,
+        answeredAt: DateTime.now().millisecondsSinceEpoch,
       );
     });
 
@@ -168,6 +176,9 @@ class _TestScreenState extends State<TestScreen> {
     final total = _questions.length;
     final currentQ = _questions[_currentIndex];
     final currentAns = _answers[currentQ.id];
+    final stem = currentQ.questionType == QuestionType.cloze
+        ? ClozeTemplate.parse(currentQ.content).stemMarkdown
+        : currentQ.content;
 
     return Scaffold(
       appBar: AppBar(
@@ -205,7 +216,8 @@ class _TestScreenState extends State<TestScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   MarkdownView(
-                    data: currentQ.content,
+                    data: stem,
+                    imageBasePath: _imageBasePath,
                     style: theme.textTheme.titleMedium?.copyWith(
                       fontSize: 17,
                       fontWeight: FontWeight.w600,
@@ -215,14 +227,16 @@ class _TestScreenState extends State<TestScreen> {
                   if (currentQ.choices.isEmpty)
                     ClozeInputView(
                       question: currentQ,
-                      selectedOption: currentAns?.selected,
+                      responses: currentAns?.responses ?? const [],
                       showAnswer: false,
-                      onSubmit: _answerQuestion,
+                      onSubmit: (responses) =>
+                          _answerQuestion(responses, currentQ.isCorrectResponse(responses)),
                     )
                   else
                     Column(
                       children: currentQ.choices.map((choice) {
-                        final isSelected = currentAns?.selected == choice.key;
+                        final isSelected =
+                            currentAns?.responses.contains(choice.key) ?? false;
                         return Padding(
                           padding: const EdgeInsets.only(bottom: 10),
                           child: QuizChoiceCard(
@@ -231,7 +245,11 @@ class _TestScreenState extends State<TestScreen> {
                             isSelected: isSelected,
                             showAnswer: false,
                             isCorrectChoice: false,
-                            onTap: () => _answerQuestion(choice.key),
+                            imageBasePath: _imageBasePath,
+                            onTap: () => _answerQuestion(
+                              [choice.key],
+                              currentQ.isCorrectChoiceKey(choice.key),
+                            ),
                           ),
                         );
                       }).toList(),
@@ -385,8 +403,8 @@ class _TestScreenState extends State<TestScreen> {
                 ),
                 subtitle: Text(
                   isUnanswered
-                      ? 'Not answered • Answer: ${q.answer}'
-                      : 'Your answer: ${ans.selected} • Correct: ${q.answer}',
+                      ? 'Not answered • Answer: ${q.answerLabel}'
+                      : 'Your answer: ${ans.responseLabel} • Correct: ${q.answerLabel}',
                   style: TextStyle(
                     color: isCorrect ? AppColors.successColor : AppColors.errorColor,
                     fontSize: 12,
@@ -398,7 +416,7 @@ class _TestScreenState extends State<TestScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        MarkdownView(data: q.content),
+                        MarkdownView(data: q.content, imageBasePath: _imageBasePath),
                         if (q.explanation.isNotEmpty) ...[
                           const SizedBox(height: 10),
                           const Divider(),
@@ -410,7 +428,7 @@ class _TestScreenState extends State<TestScreen> {
                             ),
                           ),
                           const SizedBox(height: 4),
-                          MarkdownView(data: q.explanation),
+                          MarkdownView(data: q.explanation, imageBasePath: _imageBasePath),
                         ],
                       ],
                     ),

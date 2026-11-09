@@ -73,9 +73,21 @@ class StudySessionRepository {
         whereArgs: [session.id],
       );
       return session.id;
-    } else {
-      return await db.insert('study_sessions', session.toMap());
     }
+
+    // A partial unique index allows only one active session per (book, mode),
+    // so retiring any existing active session first keeps the model coherent.
+    return await db.transaction((txn) async {
+      if (session.isActive) {
+        await txn.update(
+          'study_sessions',
+          {'isActive': 0},
+          where: 'bookId = ? AND mode = ? AND isActive = 1',
+          whereArgs: [session.bookId, session.mode],
+        );
+      }
+      return txn.insert('study_sessions', session.toMap());
+    });
   }
 
   Future<void> updateSessionProgress(

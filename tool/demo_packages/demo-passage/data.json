@@ -1,0 +1,82 @@
+{
+  "format": "ezp",
+  "version": 2,
+  "name": "示例：阅读理解",
+  "nodes": [
+    {
+      "title": "科普阅读",
+      "children": [
+        {
+          "title": "黑洞简介",
+          "questions": [
+            {
+              "type": "passage",
+              "content": "A black hole is a region of spacetime where gravity is so strong that nothing—no particles or even electromagnetic radiation such as light—can escape from it. The theory of general relativity predicts that a sufficiently compact mass can deform spacetime to form a black hole. The boundary of no escape is called the event horizon.",
+              "questions": [
+                {
+                  "type": "multiple_choice",
+                  "content": "According to the passage, what can escape from a black hole?",
+                  "choices": [
+                    { "key": "A", "content": "Light" },
+                    { "key": "B", "content": "Particles" },
+                    { "key": "C", "content": "Nothing" },
+                    { "key": "D", "content": "Electromagnetic radiation" }
+                  ],
+                  "answer": "C",
+                  "explanation": "文中明确指出：nothing... can escape from it。"
+                },
+                {
+                  "type": "multiple_choice",
+                  "content": "What does general relativity predict about compact mass?",
+                  "choices": [
+                    { "key": "A", "content": "It creates a wormhole" },
+                    { "key": "B", "content": "It deforms spacetime to form a black hole" },
+                    { "key": "C", "content": "It emits strong radiation" },
+                    { "key": "D", "content": "It disappears instantly" }
+                  ],
+                  "answer": "B",
+                  "explanation": "文中提到 sufficiently compact mass can deform spacetime to form a black hole。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "title": "历史短文",
+          "questions": [
+            {
+              "type": "passage",
+              "content": "The Great Wall of China is an ancient series of walls and fortifications located in northern China, built around 500 years ago. In fact, it is a series of multiple walls spanning approximately 21,196 kilometers. The best-known and best-preserved section was built during the Ming Dynasty.",
+              "questions": [
+                {
+                  "type": "multiple_choice",
+                  "content": "The best-preserved section of the Great Wall was built during which dynasty?",
+                  "choices": [
+                    { "key": "A", "content": "Tang Dynasty" },
+                    { "key": "B", "content": "Song Dynasty" },
+                    { "key": "C", "content": "Ming Dynasty" },
+                    { "key": "D", "content": "Qing Dynasty" }
+                  ],
+                  "answer": "C",
+                  "explanation": "文中明确指出 the best-preserved section was built during the Ming Dynasty。"
+                },
+                {
+                  "type": "multiple_choice",
+                  "content": "Approximately how long is the Great Wall series?",
+                  "choices": [
+                    { "key": "A", "content": "About 10,000 km" },
+                    { "key": "B", "content": "About 21,196 km" },
+                    { "key": "C", "content": "About 5,000 km" },
+                    { "key": "D", "content": "About 30,000 km" }
+                  ],
+                  "answer": "B",
+                  "explanation": "文中提到 spanning approximately 21,196 kilometers。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

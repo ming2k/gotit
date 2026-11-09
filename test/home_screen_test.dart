@@ -33,7 +33,7 @@ void main() {
     db = await databaseFactory.openDatabase(
       inMemoryDatabasePath,
       options: OpenDatabaseOptions(
-        version: 21,
+        version: 22,
         onCreate: (db, version) async {
           await AppDatabase.createSchema(db);
         },
@@ -77,7 +77,8 @@ void main() {
       await bookRepo.insertBook(
         Book(
           id: 1,
-          filename: 'net_101',
+          contentHash: 'net_101',
+          sourceName: 'net_101',
           name: 'Computer Networks',
           totalQuestions: 50,
           totalNodes: 5,
@@ -122,7 +123,8 @@ void main() {
       await bookRepo.insertBook(
         Book(
           id: 1,
-          filename: 'os_201',
+          contentHash: 'os_201',
+          sourceName: 'os_201',
           name: 'Operating Systems',
           totalQuestions: 60,
           totalNodes: 6,
@@ -161,7 +163,8 @@ void main() {
       await bookRepo.insertBook(
         Book(
           id: 1,
-          filename: 'db_301',
+          contentHash: 'db_301',
+          sourceName: 'db_301',
           name: 'Database Principles',
           totalQuestions: 40,
           totalNodes: 4,
@@ -196,7 +199,8 @@ void main() {
       await bookRepo.insertBook(
         Book(
           id: 1,
-          filename: 'algo',
+          contentHash: 'algo',
+          sourceName: 'algo',
           name: 'Algorithms',
           totalQuestions: 30,
           createdAt: now,
@@ -206,7 +210,8 @@ void main() {
       await bookRepo.insertBook(
         Book(
           id: 2,
-          filename: 'math',
+          contentHash: 'math',
+          sourceName: 'math',
           name: 'Discrete Math',
           totalQuestions: 25,
           createdAt: now,

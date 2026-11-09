@@ -1,0 +1,62 @@
+{
+  "format": "ezp",
+  "version": 2,
+  "name": "示例：判断题",
+  "nodes": [
+    {
+      "title": "科学常识",
+      "children": [
+        {
+          "title": "物理",
+          "questions": [
+            {
+              "type": "true_false",
+              "content": "光在真空中的传播速度约为 $3 \\times 10^8$ m/s。",
+              "choices": [
+                { "key": "A", "content": "正确" },
+                { "key": "B", "content": "错误" }
+              ],
+              "answer": "A",
+              "explanation": "真空中的光速精确值为 299,792,458 m/s，约等于 $3 \\times 10^8$ m/s。"
+            },
+            {
+              "type": "true_false",
+              "content": "水的沸点在标准大气压下是 $90^{\\circ}C$。",
+              "choices": [
+                { "key": "A", "content": "正确" },
+                { "key": "B", "content": "错误" }
+              ],
+              "answer": "B",
+              "explanation": "标准大气压下，水的沸点是 $100^{\\circ}C$。"
+            }
+          ]
+        },
+        {
+          "title": "生物",
+          "questions": [
+            {
+              "type": "true_false",
+              "content": "DNA 的全称是脱氧核糖核酸。",
+              "choices": [
+                { "key": "A", "content": "正确" },
+                { "key": "B", "content": "错误" }
+              ],
+              "answer": "A",
+              "explanation": "DNA = Deoxyribonucleic Acid，即脱氧核糖核酸。"
+            },
+            {
+              "type": "true_false",
+              "content": "植物细胞没有细胞壁。",
+              "choices": [
+                { "key": "A", "content": "正确" },
+                { "key": "B", "content": "错误" }
+              ],
+              "answer": "B",
+              "explanation": "植物细胞具有由纤维素构成的细胞壁。"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,6 +1,13 @@
 class Book {
   final int id;
-  final String filename;
+
+  /// SHA-256 of the source `.ezp` archive. Serves as the book's stable identity
+  /// and the name of its on-disk asset directory.
+  final String contentHash;
+
+  /// Original file name (e.g. `biology.ezp`), used as a display fallback.
+  final String sourceName;
+
   final String? name;
   final String? description;
   final int totalQuestions;
@@ -11,7 +18,8 @@ class Book {
 
   const Book({
     required this.id,
-    required this.filename,
+    required this.contentHash,
+    required this.sourceName,
     this.name,
     this.description,
     this.totalQuestions = 0,
@@ -22,12 +30,16 @@ class Book {
   });
 
   String get displayName =>
-      (name != null && name!.trim().isNotEmpty) ? name! : filename;
+      (name != null && name!.trim().isNotEmpty) ? name! : sourceName;
+
+  /// Directory name of this book's extracted assets under `packages/`.
+  String get packageId => contentHash;
 
   Map<String, dynamic> toMap() {
     return {
       if (id > 0) 'id': id,
-      'filename': filename,
+      'contentHash': contentHash,
+      'sourceName': sourceName,
       'name': name,
       'description': description,
       'totalQuestions': totalQuestions,
@@ -41,7 +53,8 @@ class Book {
   factory Book.fromMap(Map<String, dynamic> map) {
     return Book(
       id: map['id'] as int? ?? 0,
-      filename: map['filename'] as String? ?? '',
+      contentHash: map['contentHash'] as String? ?? '',
+      sourceName: map['sourceName'] as String? ?? '',
       name: map['name'] as String?,
       description: map['description'] as String?,
       totalQuestions: map['totalQuestions'] as int? ?? 0,
@@ -54,7 +67,8 @@ class Book {
 
   Book copyWith({
     int? id,
-    String? filename,
+    String? contentHash,
+    String? sourceName,
     String? name,
     String? description,
     int? totalQuestions,
@@ -65,7 +79,8 @@ class Book {
   }) {
     return Book(
       id: id ?? this.id,
-      filename: filename ?? this.filename,
+      contentHash: contentHash ?? this.contentHash,
+      sourceName: sourceName ?? this.sourceName,
       name: name ?? this.name,
       description: description ?? this.description,
       totalQuestions: totalQuestions ?? this.totalQuestions,

@@ -2,12 +2,17 @@
 
 ## Overview
 
-**GotIt** stores all question banks, study states, user answers, and AI chat sessions in a local SQLite database named `quiz.db` managed by `AppDatabase` (version 21).
+**GotIt** stores all question banks, study state, user answers, and AI chat sessions in a local SQLite database named `quiz.db`, managed by `AppDatabase` (`lib/data/database/app_database.dart`).
 
-Foreign key enforcement is strictly enabled on every connection:
+Foreign key enforcement is enabled on every connection, along with WAL journaling and a busy timeout:
+
 ```sql
 PRAGMA foreign_keys = ON;
+PRAGMA journal_mode = WAL;
+PRAGMA busy_timeout = 5000;
 ```
+
+The schema has a single canonical version (`AppDatabase.schemaVersion`). Changing the version triggers a full rebuild: `onUpgrade` and `onDowngrade` both drop every table and recreate the schema (`AppDatabase.resetSchema`). This is a deliberate clean-break policy — there is no incremental migration path, and it is the reason every version bump today is a reset.
 
 ---
 
@@ -21,7 +26,9 @@ erDiagram
     books ||--o{ srs_reviews : schedules
     books ||--o{ study_sessions : logs
     books ||--o{ collections : owns
+    nodes ||--o{ nodes : "parent of"
     nodes ||--o{ questions : groups
+    questions ||--o{ questions : "parent of"
     questions ||--o{ user_answers : "answered_as"
     questions ||--o{ srs_reviews : "scheduled_as"
     questions ||--o{ ai_chat_sessions : "discussed_in"
@@ -35,103 +42,135 @@ erDiagram
 ## Schema Specifications
 
 ### 1. `books`
-The top-level container for an imported question bank package.
+
+The top-level container for an imported question bank. A book's identity is the SHA-256 hash of its source archive.
 
 | Column | Type | Constraints | Description |
 | :--- | :--- | :--- | :--- |
 | `id` | INTEGER | PRIMARY KEY AUTOINCREMENT | Unique book ID |
-| `filename` | TEXT | NOT NULL | Package identifier (e.g. `bio_pkg_1680000000`) |
+| `contentHash` | TEXT | NOT NULL, UNIQUE | SHA-256 of the `.ezp` archive; dedup key and asset directory name |
+| `sourceName` | TEXT | NOT NULL | Original file name (e.g. `biology.ezp`) |
 | `name` | TEXT | NULLABLE | Human-readable title |
-| `description` | TEXT | NULLABLE | Optional subtitle / summary |
-| `totalQuestions`| INTEGER | NOT NULL | Cached count of total questions |
+| `description` | TEXT | NULLABLE | Optional subtitle |
+| `totalQuestions` | INTEGER | NOT NULL | Cached count of answerable questions |
 | `totalNodes` | INTEGER | NOT NULL | Cached count of chapter nodes |
 | `sortOrder` | INTEGER | NOT NULL | Manual reorder index |
-| `icon` | TEXT | NULLABLE | Semantic icon name (`science`, `school`, etc.) |
-| `createdAt` | INTEGER | NOT NULL | Creation timestamp in ms |
-| `updatedAt` | INTEGER | NOT NULL | Last update timestamp in ms |
+| `createdAt` | INTEGER | NOT NULL | Creation timestamp (ms) |
+| `updatedAt` | INTEGER | NOT NULL | Last update timestamp (ms) |
 
 ### 2. `nodes`
-Represents hierarchical chapter headings or topic partitions.
+
+Hierarchical chapter headings.
 
 | Column | Type | Constraints | Description |
 | :--- | :--- | :--- | :--- |
-| `id` | TEXT | PRIMARY KEY | Unique node ID (e.g. `pkg_n0_0`) |
+| `id` | TEXT | PRIMARY KEY | Deterministic id: `<contentHash>/<indexPath>` |
 | `bookId` | INTEGER | NOT NULL, FK `books(id)` ON DELETE CASCADE | Parent book |
-| `parentId` | TEXT | NULLABLE | Recursive parent node ID |
+| `parentId` | TEXT | NULLABLE, FK `nodes(id)` ON DELETE CASCADE | Recursive parent node |
 | `title` | TEXT | NULLABLE | Chapter title |
-| `questionCount` | INTEGER | NOT NULL | Number of questions under this node |
+| `questionCount` | INTEGER | NOT NULL | Answerable questions in this node's **subtree** |
 | `sortOrder` | INTEGER | NOT NULL | Sibling ordering index |
-| `depth` | INTEGER | NOT NULL | Hierarchy nesting depth (0 = root) |
+| `depth` | INTEGER | NOT NULL | Nesting depth (0 = root) |
 
 ### 3. `questions`
-Individual question items supporting multiple formats.
+
+Individual question items.
 
 | Column | Type | Constraints | Description |
 | :--- | :--- | :--- | :--- |
 | `id` | INTEGER | PRIMARY KEY AUTOINCREMENT | Unique question ID |
 | `bookId` | INTEGER | NOT NULL, FK `books(id)` ON DELETE CASCADE | Owning book |
-| `nodeId` | TEXT | NULLABLE, FK `nodes(id)` ON DELETE CASCADE | Owning chapter node |
-| `parentId` | INTEGER | NULLABLE | Parent question ID (for passage sub-questions) |
-| `content` | TEXT | NOT NULL | Question stem (Markdown + LaTeX) |
-| `choices` | TEXT | NULLABLE | JSON array of `QuestionChoice` |
-| `answer` | TEXT | NOT NULL | Correct answer key (`A`, `live;data`, etc.) |
-| `explanation` | TEXT | NULLABLE | Official explanation text |
+| `nodeId` | TEXT | NULLABLE, FK `nodes(id)` ON DELETE CASCADE | Owning node |
+| `parentId` | INTEGER | NULLABLE, FK `questions(id)` ON DELETE CASCADE | Passage parent (for sub-questions) |
+| `sortOrder` | INTEGER | NOT NULL | Document order within its node / parent |
+| `content` | TEXT | NOT NULL | Stem, passage text, or Markdown (with LaTeX) |
+| `choices` | TEXT | NOT NULL | JSON array of `{key, content, format}` |
+| `answer` | TEXT | NOT NULL | JSON array of answer strings |
+| `explanation` | TEXT | NOT NULL | Explanation text |
 | `questionType` | TEXT | NOT NULL | `multiple_choice`, `true_false`, `fill_blank`, `cloze`, `flashcard`, `passage` |
-| `frontTemplate`| TEXT | NULLABLE | Flashcard front override template |
-| `backTemplate` | TEXT | NULLABLE | Flashcard back override template |
-| `format` | TEXT | NOT NULL DEFAULT `'markdown'` | Format dialect |
+| `front` | TEXT | NULLABLE | Flashcard front |
+| `back` | TEXT | NULLABLE | Flashcard back |
+| `format` | TEXT | NOT NULL | Markdown dialect (default `markdown`) |
+
+Answers are stored as a JSON array so a question with several values (multi-select, cloze) needs no delimiter convention. `parentId` carries a self-referential foreign key with `ON DELETE CASCADE`, so deleting a passage removes its sub-questions.
 
 ### 4. `user_answers`
-Stores the latest user answer state for every question.
+
+The latest answer state for each question.
 
 | Column | Type | Constraints | Description |
 | :--- | :--- | :--- | :--- |
 | `questionId` | INTEGER | PRIMARY KEY, FK `questions(id)` ON DELETE CASCADE | Answered question |
 | `bookId` | INTEGER | NOT NULL, FK `books(id)` ON DELETE CASCADE | Owning book |
-| `selected` | TEXT | NULLABLE | Selected choice key or entered text |
-| `isCorrect` | INTEGER | NULLABLE | `1` = Correct, `0` = Wrong, `NULL` = Flashcard |
-| `markedWrong` | INTEGER | NOT NULL | `1` if answered wrong at least once |
-| `isMarked` | INTEGER | NOT NULL | `1` = Starred / Bookmarked by user |
-| `timestamp` | INTEGER | NOT NULL | Timestamp of last submission |
+| `response` | TEXT | NULLABLE | JSON array of submitted values |
+| `isCorrect` | INTEGER | NULLABLE | `1` correct, `0` wrong, `NULL` ungraded |
+| `everWrong` | INTEGER | NOT NULL | `1` if ever answered incorrectly |
+| `isMarked` | INTEGER | NOT NULL | `1` if bookmarked |
+| `answeredAt` | INTEGER | NOT NULL | Timestamp of last submission (ms) |
 
 ### 5. `srs_reviews`
-Spaced repetition scheduling records (SM-2).
+
+Spaced repetition scheduling records (SM-2). See [SM-2 algorithm reference](../reference/srs-algorithm.md).
 
 | Column | Type | Constraints | Description |
 | :--- | :--- | :--- | :--- |
 | `questionId` | INTEGER | PRIMARY KEY, FK `questions(id)` ON DELETE CASCADE | Scheduled question |
 | `bookId` | INTEGER | NOT NULL, FK `books(id)` ON DELETE CASCADE | Owning book |
-| `intervalDays` | INTEGER | NOT NULL | Scheduled interval in days |
-| `easeFactor` | REAL | NOT NULL | Difficulty multiplier (clamped 1.3 - 2.5) |
+| `intervalDays` | INTEGER | NOT NULL | Scheduled interval (days) |
+| `easeFactor` | REAL | NOT NULL | Difficulty multiplier (1.3–2.5) |
 | `repetitions` | INTEGER | NOT NULL | Consecutive correct reviews |
-| `lapses` | INTEGER | NOT NULL | Times card was forgotten (`Again`) |
-| `dueDate` | INTEGER | NULLABLE | Timestamp when card becomes due |
-| `lastReviewed`| INTEGER | NULLABLE | Timestamp of last review |
-| `reviewState` | INTEGER | NOT NULL | `0` = New, `1` = Learning, `2` = Review, `3` = Relearning |
+| `lapses` | INTEGER | NOT NULL | Times forgotten |
+| `dueDate` | INTEGER | NULLABLE | When the card becomes due (ms) |
+| `lastReviewed` | INTEGER | NULLABLE | Last review timestamp (ms) |
+| `reviewState` | INTEGER | NOT NULL | `0` New, `1` Learning, `2` Review, `3` Relearning |
 
 ### 6. `study_sessions`
-Tracks active and historical study runs across Practice, Test, and Preview modes.
+
+Active and historical runs across Practice, Test, and Preview modes.
 
 | Column | Type | Constraints | Description |
 | :--- | :--- | :--- | :--- |
 | `id` | INTEGER | PRIMARY KEY AUTOINCREMENT | Session ID |
 | `bookId` | INTEGER | NOT NULL, FK `books(id)` ON DELETE CASCADE | Associated book |
-| `mode` | TEXT | NOT NULL | `'Practice'`, `'Test'`, `'Preview'` |
-| `startTime` | INTEGER | NOT NULL | Session started timestamp |
-| `lastActiveTime`| INTEGER| NOT NULL | Last user activity timestamp |
-| `currentIndex` | INTEGER | NOT NULL | Last viewed question index |
-| `totalQuestions`| INTEGER | NOT NULL | Total questions in session |
-| `isCompleted` | INTEGER | NOT NULL | `1` if completed, `0` otherwise |
-| `isActive` | INTEGER | NOT NULL | `1` if resumable, `0` if archived |
+| `mode` | TEXT | NOT NULL | `Practice`, `Test`, `Preview` |
+| `startTime` | INTEGER | NOT NULL | Session start (ms) |
+| `lastActiveTime` | INTEGER | NOT NULL | Last activity (ms) |
+| `currentIndex` | INTEGER | NOT NULL | Last viewed index |
+| `totalQuestions` | INTEGER | NOT NULL | Questions in the session |
+| `isCompleted` | INTEGER | NOT NULL | `1` if completed |
+| `isActive` | INTEGER | NOT NULL | `1` if resumable |
+| `answersJson` | TEXT | NULLABLE | Opaque per-session answer snapshot |
+| `collectionId` | INTEGER | NULLABLE | Source collection, if any |
+| `nodeId` | TEXT | NULLABLE | Source node, if any |
+
+A partial unique index guarantees at most one resumable session per book and mode:
+
+```sql
+CREATE UNIQUE INDEX index_study_sessions_active
+  ON study_sessions (bookId, mode) WHERE isActive = 1;
+```
 
 ### 7. `collections` & `collection_items`
-Manages custom user tags, favorites, and mistake notebooks.
 
-- `collections`: Defines metadata (`name`, `kind = 'custom' | 'smart'`, `behavior = 'manual' | 'smart_filter'`).
-- `collection_items`: Unique pairing of `(collectionId, questionId)` with sort order position.
+Custom and smart collections. `collection_items` enforces a unique `(collectionId, questionId)` pairing and tracks insertion order via `position`.
 
 ### 8. `ai_chat_sessions` & `ai_chat_history`
-Maintains conversational history with the AI Tutor companion for each question.
 
-- `ai_chat_sessions`: Records question conversation threads along with settled scroll anchor offsets (`lastScrollIndex`, `lastScrollOffset`, `lastScrollAtBottom`).
-- `ai_chat_history`: Individual message bubbles with sender role (`isUser = 1 | 0`) and interruption status.
+Conversational history with the AI tutor. Sessions record settled scroll anchors (`lastScrollIndex`, `lastScrollOffset`, `lastScrollAtBottom`); history rows carry the sender role (`isUser`) and interruption status.
+
+---
+
+## Referential Integrity
+
+Every relationship is enforced at the database level (verified by `test/database_test.dart`):
+
+- Deleting a **book** cascades to its nodes, questions, answers, SRS records, sessions, and collections.
+- Deleting a **node** cascades to its questions.
+- Deleting a **passage question** cascades to its sub-questions.
+
+---
+
+## Related
+
+- [Architecture Overview](architecture-overview.md)
+- [EZP Package Format](../reference/package-format.md)

@@ -21,7 +21,7 @@ class BookRepository {
 
     List<dynamic> args = [];
     if (trimmed.isNotEmpty) {
-      sql += ' WHERE (b.name LIKE ? OR b.filename LIKE ?)';
+      sql += ' WHERE (b.name LIKE ? OR b.sourceName LIKE ?)';
       final pattern = '%$trimmed%';
       args.addAll([pattern, pattern]);
     }
@@ -48,12 +48,12 @@ class BookRepository {
     return Book.fromMap(rows.first);
   }
 
-  Future<Book?> getBookByFilename(String filename) async {
+  Future<Book?> getBookByContentHash(String contentHash) async {
     final db = await _db.database;
     final rows = await db.query(
       'books',
-      where: 'filename = ?',
-      whereArgs: [filename],
+      where: 'contentHash = ?',
+      whereArgs: [contentHash],
       limit: 1,
     );
     if (rows.isEmpty) return null;

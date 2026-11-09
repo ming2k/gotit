@@ -84,10 +84,16 @@ class CollectionRepository {
     ));
     if ((count ?? 0) > 0) return;
 
+    final nextPosition = Sqflite.firstIntValue(await db.rawQuery(
+          'SELECT COALESCE(MAX(position), -1) + 1 FROM collection_items WHERE collectionId = ?',
+          [collectionId],
+        )) ??
+        0;
+
     await db.insert('collection_items', {
       'collectionId': collectionId,
       'questionId': questionId,
-      'position': 0,
+      'position': nextPosition,
       'addedAt': DateTime.now().millisecondsSinceEpoch,
     });
   }
