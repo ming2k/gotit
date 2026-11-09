@@ -989,4 +989,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get diagnosticsExport => 'GotIt diagnostics';
+
+  @override
+  String get continueWithoutAi => 'Continue without AI';
+
+  @override
+  String get secureStorageUnavailable =>
+      'Secure storage is unavailable. Your API key was not saved.';
 }

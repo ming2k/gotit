@@ -963,4 +963,10 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get diagnosticsExport => 'GotIt 诊断日志';
+
+  @override
+  String get continueWithoutAi => '不使用 AI 继续';
+
+  @override
+  String get secureStorageUnavailable => '安全存储不可用，API 密钥未保存。';
 }

@@ -106,6 +106,21 @@ void main() {
     expect(await store.read('ai.api_key.estuary'), 'old-key');
   });
 
+  test(
+    'degraded store starts without AI but refuses to fake a saved key',
+    () async {
+      final settings = await SettingsRepository.create(
+        secretStore: const UnavailableSecretStore(),
+      );
+      expect(settings.aiApiKey, '');
+      await expectLater(
+        settings.setAiApiKey('sk-should-not-save'),
+        throwsA(isA<SecretStoreException>()),
+      );
+      expect(settings.aiApiKey, '');
+    },
+  );
+
   test('startup fails closed when secure storage cannot be read', () async {
     final store = InMemorySecretStore(failReads: true);
     await expectLater(

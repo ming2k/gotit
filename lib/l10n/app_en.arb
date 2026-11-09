@@ -692,5 +692,7 @@
   "aiRequestFailed": "The AI request failed. Check your provider configuration and network.",
   "exportDiagnostics": "Export Diagnostics",
   "diagnosticsUnavailable": "No local diagnostics are available yet.",
-  "diagnosticsExport": "GotIt diagnostics"
+  "diagnosticsExport": "GotIt diagnostics",
+  "continueWithoutAi": "Continue without AI",
+  "secureStorageUnavailable": "Secure storage is unavailable. Your API key was not saved."
 }

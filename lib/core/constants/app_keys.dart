@@ -187,6 +187,9 @@ abstract final class AppKeys {
   );
   static const errorRetryButton = Key('error_retry_button');
   static const startupRetryButton = Key('startup_retry_button');
+  static const startupContinueWithoutAiButton = Key(
+    'startup_continue_without_ai_button',
+  );
 
   // ── Common Dialogs ───────────────────────────────────────────────────────
   static const confirmationDialog = Key('confirmation_dialog');

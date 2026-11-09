@@ -14,6 +14,7 @@ import 'data/database/app_database.dart';
 import 'data/repositories/book_repository.dart';
 import 'data/repositories/collection_repository.dart';
 import 'data/repositories/settings_repository.dart';
+import 'data/security/secret_store.dart';
 import 'data/repositories/study_session_repository.dart';
 import 'domain/services/backup_service.dart';
 import 'domain/services/package_service.dart';
@@ -75,10 +76,15 @@ void _installErrorHandlers(CrashReporter reporter) {
   };
 }
 
-Future<void> _startApp(CrashReporter reporter) async {
+Future<void> _startApp(
+  CrashReporter reporter, {
+  bool allowWithoutSecrets = false,
+}) async {
   try {
     await AppDatabase.discardPreProductionDatabase();
-    final settings = await SettingsRepository.create();
+    final settings = await SettingsRepository.create(
+      secretStore: allowWithoutSecrets ? const UnavailableSecretStore() : null,
+    );
     try {
       await BackupService.create().then(
         (service) => service.recoverInterruptedRestore(),
@@ -99,7 +105,14 @@ Future<void> _startApp(CrashReporter reporter) async {
     );
   } catch (error, stack) {
     reporter.recordError(error, stack, operation: 'startup', fatal: true);
-    runApp(StartupFailureApp(error: error, onRetry: () => _startApp(reporter)));
+    runApp(
+      StartupFailureApp(
+        error: error,
+        onRetry: () => _startApp(reporter),
+        onContinueWithoutAi: () =>
+            _startApp(reporter, allowWithoutSecrets: true),
+      ),
+    );
   }
 }
 

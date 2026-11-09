@@ -333,7 +333,20 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
                       },
                     ),
                   ),
-                  onChanged: (val) => settings.setAiApiKey(val),
+                  onChanged: (val) async {
+                    final l10n = context.l10n;
+                    final messenger = ScaffoldMessenger.of(context);
+                    try {
+                      await settings.setAiApiKey(val);
+                    } catch (_) {
+                      messenger.showSnackBar(
+                        SnackBar(
+                          behavior: SnackBarBehavior.floating,
+                          content: Text(l10n.secureStorageUnavailable),
+                        ),
+                      );
+                    }
+                  },
                 ),
                 const SizedBox(height: 16),
 

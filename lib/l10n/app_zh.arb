@@ -289,5 +289,7 @@
   "aiRequestFailed": "AI 请求失败，请检查服务商配置与网络。",
   "exportDiagnostics": "导出诊断日志",
   "diagnosticsUnavailable": "暂无本地诊断日志。",
-  "diagnosticsExport": "GotIt 诊断日志"
+  "diagnosticsExport": "GotIt 诊断日志",
+  "continueWithoutAi": "不使用 AI 继续",
+  "secureStorageUnavailable": "安全存储不可用，API 密钥未保存。"
 }

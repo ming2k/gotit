@@ -1783,6 +1783,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'GotIt diagnostics'**
   String get diagnosticsExport;
+
+  /// No description provided for @continueWithoutAi.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue without AI'**
+  String get continueWithoutAi;
+
+  /// No description provided for @secureStorageUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Secure storage is unavailable. Your API key was not saved.'**
+  String get secureStorageUnavailable;
 }
 
 class _AppLocalizationsDelegate

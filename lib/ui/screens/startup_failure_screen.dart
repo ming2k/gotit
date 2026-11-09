@@ -8,11 +8,13 @@ import '../../l10n/l10n.dart';
 class StartupFailureApp extends StatelessWidget {
   final Object error;
   final Future<void> Function() onRetry;
+  final Future<void> Function()? onContinueWithoutAi;
 
   const StartupFailureApp({
     super.key,
     required this.error,
     required this.onRetry,
+    this.onContinueWithoutAi,
   });
 
   @override
@@ -24,7 +26,11 @@ class StartupFailureApp extends StatelessWidget {
       themeMode: ThemeMode.system,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
-      home: StartupFailureScreen(error: error, onRetry: onRetry),
+      home: StartupFailureScreen(
+        error: error,
+        onRetry: onRetry,
+        onContinueWithoutAi: onContinueWithoutAi,
+      ),
     );
   }
 }
@@ -32,11 +38,13 @@ class StartupFailureApp extends StatelessWidget {
 class StartupFailureScreen extends StatefulWidget {
   final Object error;
   final Future<void> Function() onRetry;
+  final Future<void> Function()? onContinueWithoutAi;
 
   const StartupFailureScreen({
     super.key,
     required this.error,
     required this.onRetry,
+    this.onContinueWithoutAi,
   });
 
   @override
@@ -114,6 +122,19 @@ class _StartupFailureScreenState extends State<StartupFailureScreen> {
                           )
                         : Text(context.l10n.retry),
                   ),
+                  if (widget.onContinueWithoutAi != null) ...[
+                    const SizedBox(height: 8),
+                    TextButton(
+                      key: AppKeys.startupContinueWithoutAiButton,
+                      onPressed: _retrying
+                          ? null
+                          : () async {
+                              setState(() => _retrying = true);
+                              await widget.onContinueWithoutAi!();
+                            },
+                      child: Text(context.l10n.continueWithoutAi),
+                    ),
+                  ],
                 ],
               ),
             ),

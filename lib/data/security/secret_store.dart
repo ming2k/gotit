@@ -81,6 +81,30 @@ class FlutterSecureSecretStore implements SecretStore {
   }
 }
 
+/// Degraded adapter used only when the user explicitly chooses to continue
+/// without AI after secure storage failed. Reads return no credential; writes
+/// fail loudly so the app never pretends a key was saved.
+class UnavailableSecretStore implements SecretStore {
+  const UnavailableSecretStore();
+
+  @override
+  Future<String?> read(String key) async => null;
+
+  @override
+  Future<void> write(String key, String value) async {
+    throw const SecretStoreException(
+      'Secure storage is unavailable on this device.',
+    );
+  }
+
+  @override
+  Future<void> delete(String key) async {
+    throw const SecretStoreException(
+      'Secure storage is unavailable on this device.',
+    );
+  }
+}
+
 /// Deterministic in-memory adapter for tests and development tooling.
 class InMemorySecretStore implements SecretStore {
   final Map<String, String> _values;

@@ -60,7 +60,7 @@ A single plaintext preference read therefore exposed all configured provider cre
 
 ### Negative / Trade-offs
 
-- `SettingsRepository.create()` becomes an I/O boundary that can fail; the app needs a startup failure screen with retry.
+- `SettingsRepository.create()` becomes an I/O boundary that can fail; the startup failure screen offers retry and an explicit "Continue without AI" path backed by `UnavailableSecretStore`. That path never pretends a key was saved: reads return no credential and writes fail loudly.
 - Pre-production users lose their saved keys once.
 - Per-provider key management adds a small amount of asynchronous state to provider switching.
 
