@@ -193,6 +193,7 @@ class _FlashcardViewState extends State<FlashcardView>
           Center(
             child: MarkdownView(
               data: content,
+              selectable: false,
               imageBasePath: widget.imageBasePath,
               style: theme.textTheme.titleMedium?.copyWith(
                 fontSize: 18,

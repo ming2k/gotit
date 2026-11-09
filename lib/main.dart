@@ -23,16 +23,29 @@ import 'ui/screens/main_navigation_screen.dart';
 import 'ui/screens/startup_failure_screen.dart';
 
 Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
-  SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  CrashReporter? reporter;
 
-  final context = await CrashContext.load(AppDatabase.schemaVersion);
-  final reporter = await _createReporter(context);
-  _installErrorHandlers(reporter);
+  await runZonedGuarded(
+    () async {
+      // Binding initialization and runApp must happen in the same zone.
+      WidgetsFlutterBinding.ensureInitialized();
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
 
-  runZonedGuarded(() => _startApp(reporter), (error, stack) {
-    reporter.recordError(error, stack, operation: 'uncaught_zone', fatal: true);
-  });
+      final context = await CrashContext.load(AppDatabase.schemaVersion);
+      final createdReporter = await _createReporter(context);
+      reporter = createdReporter;
+      _installErrorHandlers(createdReporter);
+      await _startApp(createdReporter);
+    },
+    (error, stack) {
+      reporter?.recordError(
+        error,
+        stack,
+        operation: 'uncaught_zone',
+        fatal: true,
+      );
+    },
+  );
 }
 
 Future<CrashReporter> _createReporter(CrashContext context) async {

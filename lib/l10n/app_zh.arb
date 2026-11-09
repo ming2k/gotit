@@ -291,5 +291,8 @@
   "diagnosticsUnavailable": "暂无本地诊断日志。",
   "diagnosticsExport": "GotIt 诊断日志",
   "continueWithoutAi": "不使用 AI 继续",
-  "secureStorageUnavailable": "安全存储不可用，API 密钥未保存。"
+  "secureStorageUnavailable": "安全存储不可用，API 密钥未保存。",
+  "modePractice": "练习",
+  "modeTest": "测试",
+  "modePreview": "预览"
 }

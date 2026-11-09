@@ -969,4 +969,13 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get secureStorageUnavailable => '安全存储不可用，API 密钥未保存。';
+
+  @override
+  String get modePractice => '练习';
+
+  @override
+  String get modeTest => '测试';
+
+  @override
+  String get modePreview => '预览';
 }

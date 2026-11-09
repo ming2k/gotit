@@ -996,4 +996,13 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get secureStorageUnavailable =>
       'Secure storage is unavailable. Your API key was not saved.';
+
+  @override
+  String get modePractice => 'Practice';
+
+  @override
+  String get modeTest => 'Test';
+
+  @override
+  String get modePreview => 'Preview';
 }

@@ -364,7 +364,11 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                     ),
                     child: ListTile(
                       leading: const Icon(Icons.history_toggle_off_rounded),
-                      title: Text(context.l10n.continueSession(active.mode)),
+                      title: Text(
+                        context.l10n.continueSession(
+                          context.sessionModeLabel(active.mode),
+                        ),
+                      ),
                       subtitle: Text(
                         context.l10n.progressInline(
                           active.currentIndex + 1,

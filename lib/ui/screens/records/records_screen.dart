@@ -172,7 +172,7 @@ class _RecordsScreenState extends State<RecordsScreen> {
                         ),
                         subtitle: Text(
                           context.l10n.sessionProgress(
-                            s.mode,
+                            context.sessionModeLabel(s.mode),
                             s.currentIndex + 1,
                             s.totalQuestions,
                             Formatters.formatRelativeDate(s.lastActiveTime),

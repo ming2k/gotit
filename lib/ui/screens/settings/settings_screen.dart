@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
@@ -20,8 +21,13 @@ import 'practice_settings_screen.dart';
 /// live values, and zero in-tile subtitle wrapping.
 class SettingsScreen extends StatefulWidget {
   final PackageService packageService;
+  final ValueListenable<int>? refreshSignal;
 
-  const SettingsScreen({super.key, required this.packageService});
+  const SettingsScreen({
+    super.key,
+    required this.packageService,
+    this.refreshSignal,
+  });
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -36,6 +42,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
     super.initState();
     _loadStats();
     _loadVersion();
+    widget.refreshSignal?.addListener(_loadStats);
+  }
+
+  @override
+  void dispose() {
+    widget.refreshSignal?.removeListener(_loadStats);
+    super.dispose();
   }
 
   Future<void> _loadVersion() async {

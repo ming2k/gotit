@@ -42,6 +42,7 @@ class MainNavigationScreen extends StatefulWidget {
 
 class _MainNavigationScreenState extends State<MainNavigationScreen> {
   int _currentIndex = 0;
+  final ValueNotifier<int> _settingsRefresh = ValueNotifier<int>(0);
 
   final List<GlobalKey<NavigatorState>> _navigatorKeys = [
     GlobalKey<NavigatorState>(debugLabel: 'Tab_Library'),
@@ -62,7 +63,14 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     );
   }
 
+  @override
+  void dispose() {
+    _settingsRefresh.dispose();
+    super.dispose();
+  }
+
   void _onDestinationSelected(int index) {
+    if (index == 3) _settingsRefresh.value++;
     if (_currentIndex == index) {
       // Native behavior: tapping the active tab pops back to its root.
       _navigatorKeys[index].currentState?.popUntil((route) => route.isFirst);

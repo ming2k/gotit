@@ -815,7 +815,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Text(
-                        session.mode,
+                        context.sessionModeLabel(session.mode),
                         style: theme.textTheme.labelSmall?.copyWith(
                           fontWeight: FontWeight.w600,
                           color: theme.colorScheme.onSurfaceVariant,
@@ -890,7 +890,11 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                       onPressed: () => _resumeSession(book, session),
                       icon: const Icon(Icons.play_arrow_rounded, size: 18),
-                      label: Text(context.l10n.resumeMode(session.mode)),
+                      label: Text(
+                        context.l10n.resumeMode(
+                          context.sessionModeLabel(session.mode),
+                        ),
+                      ),
                     ),
                   ],
                 ),

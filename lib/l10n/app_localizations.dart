@@ -1795,6 +1795,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Secure storage is unavailable. Your API key was not saved.'**
   String get secureStorageUnavailable;
+
+  /// No description provided for @modePractice.
+  ///
+  /// In en, this message translates to:
+  /// **'Practice'**
+  String get modePractice;
+
+  /// No description provided for @modeTest.
+  ///
+  /// In en, this message translates to:
+  /// **'Test'**
+  String get modeTest;
+
+  /// No description provided for @modePreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview'**
+  String get modePreview;
 }
 
 class _AppLocalizationsDelegate

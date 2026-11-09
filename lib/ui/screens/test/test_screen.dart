@@ -31,8 +31,9 @@ import '../practice/components/quiz_choice_card.dart';
 
 class TestScreen extends StatefulWidget {
   final int bookId;
+  final PackageService? packageService;
 
-  const TestScreen({super.key, required this.bookId});
+  const TestScreen({super.key, required this.bookId, this.packageService});
 
   @override
   State<TestScreen> createState() => _TestScreenState();
@@ -44,7 +45,8 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
   final StudySessionRepository _sessionRepo = StudySessionRepository();
   final StudyResultRepository _resultRepo = StudyResultRepository();
   final UserAnswerRepository _answerRepo = UserAnswerRepository();
-  final PackageService _packageService = PackageService();
+  late final PackageService _packageService =
+      widget.packageService ?? PackageService();
 
   Book? _book;
   List<Question> _questions = [];

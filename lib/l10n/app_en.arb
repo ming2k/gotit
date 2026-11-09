@@ -694,5 +694,8 @@
   "diagnosticsUnavailable": "No local diagnostics are available yet.",
   "diagnosticsExport": "GotIt diagnostics",
   "continueWithoutAi": "Continue without AI",
-  "secureStorageUnavailable": "Secure storage is unavailable. Your API key was not saved."
+  "secureStorageUnavailable": "Secure storage is unavailable. Your API key was not saved.",
+  "modePractice": "Practice",
+  "modeTest": "Test",
+  "modePreview": "Preview"
 }

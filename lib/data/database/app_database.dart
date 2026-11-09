@@ -174,8 +174,8 @@ class AppDatabase {
   /// WAL is mandatory: it keeps readers from blocking the write path and makes
   /// the snapshot used by backup export consistent.
   static Future<void> configureConnection(Database db) async {
-    await db.execute('PRAGMA foreign_keys = ON;');
-    await db.execute('PRAGMA busy_timeout = 5000;');
+    await db.rawQuery('PRAGMA foreign_keys = ON;');
+    await db.rawQuery('PRAGMA busy_timeout = 5000;');
     await db.rawQuery('PRAGMA journal_mode = WAL;');
   }
 

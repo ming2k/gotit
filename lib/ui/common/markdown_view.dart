@@ -10,6 +10,7 @@ class MarkdownView extends StatelessWidget {
   final String? imageBasePath;
   final TextStyle? style;
   final Color? color;
+  final bool selectable;
 
   const MarkdownView({
     super.key,
@@ -17,6 +18,7 @@ class MarkdownView extends StatelessWidget {
     this.imageBasePath,
     this.style,
     this.color,
+    this.selectable = true,
   });
 
   @override
@@ -28,7 +30,7 @@ class MarkdownView extends StatelessWidget {
     if (!data.contains(r'$')) {
       return MarkdownBody(
         data: data,
-        selectable: true,
+        selectable: selectable,
         imageBuilder: _buildImage,
         styleSheet: MarkdownStyleSheet.fromTheme(theme).copyWith(
           p: baseStyle.copyWith(
@@ -94,14 +96,16 @@ class MarkdownView extends StatelessWidget {
         widgets.add(
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 2),
-            child: SelectableText.rich(TextSpan(children: spans)),
+            child: selectable
+                ? SelectableText.rich(TextSpan(children: spans))
+                : Text.rich(TextSpan(children: spans)),
           ),
         );
       } else {
         widgets.add(
           MarkdownBody(
             data: line,
-            selectable: true,
+            selectable: selectable,
             imageBuilder: _buildImage,
             styleSheet: MarkdownStyleSheet.fromTheme(theme).copyWith(
               p: baseStyle.copyWith(
