@@ -231,6 +231,9 @@ class AppLocalizationsZh extends AppLocalizations {
       '加载覆盖全部题型的 7 个内置示例题库即可立即体验，也可以导入自己的学习题库包。';
 
   @override
+  String get readyToPracticePureMessage => '从设备导入 .ezp 题库包即可开始刷题学习。';
+
+  @override
   String noResults(String query) {
     return '未找到“$query”';
   }
@@ -635,6 +638,11 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String versionLabelDev(String version) {
+    return 'GotIt Dev · 版本 $version';
+  }
+
+  @override
   String get craftedFor => '为专注、刻意与愉悦的学习而打造';
 
   @override
@@ -927,9 +935,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get readingPackage => '正在读取题库包…';
-
-  @override
-  String get loadingBuiltInPackage => '正在加载内置题库包…';
 
   @override
   String get verifyingPackage => '正在校验并解析题库包…';

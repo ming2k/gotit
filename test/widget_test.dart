@@ -8,6 +8,7 @@ import 'package:gotit/data/repositories/settings_repository.dart';
 import 'package:gotit/data/security/secret_store.dart';
 import 'package:gotit/data/repositories/study_session_repository.dart';
 import 'package:gotit/domain/services/package_service.dart';
+import 'package:gotit/core/constants/app_keys.dart';
 import 'package:gotit/core/theme/app_theme.dart';
 import 'package:gotit/ui/screens/main_navigation_screen.dart';
 import 'package:provider/provider.dart';
@@ -69,7 +70,10 @@ void main() {
     expect(find.text('Records'), findsOneWidget);
     expect(find.text('Collections'), findsOneWidget);
     expect(find.text('Settings'), findsOneWidget);
-    expect(find.text('Load 7 Built-in Demo Banks'), findsOneWidget);
+    expect(find.text('Load 7 Built-in Demo Banks'), findsNothing);
+    expect(find.byKey(AppKeys.homeSeedDemoButton), findsNothing);
+    expect(find.byKey(AppKeys.homeImportFromFileButton), findsOneWidget);
+    expect(find.text('Import from File (.ezp)'), findsOneWidget);
 
     // Bottom navigation stays compact, low-profile, and capsule-free:
     // the selected destination is conveyed by its solid icon and theme color,

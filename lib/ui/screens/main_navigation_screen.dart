@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/config/app_environment.dart';
 import '../../core/constants/app_keys.dart';
 import '../../data/repositories/book_repository.dart';
 import '../../data/repositories/collection_repository.dart';
@@ -27,6 +28,7 @@ class MainNavigationScreen extends StatefulWidget {
   final StudySessionRepository sessionRepository;
   final CollectionRepository collectionRepository;
   final PackageService packageService;
+  final AppEnvironment environment;
 
   const MainNavigationScreen({
     super.key,
@@ -34,6 +36,7 @@ class MainNavigationScreen extends StatefulWidget {
     required this.sessionRepository,
     required this.collectionRepository,
     required this.packageService,
+    this.environment = const AppEnvironment.prod(),
   });
 
   @override
@@ -109,6 +112,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                 bookRepository: widget.bookRepository,
                 sessionRepository: widget.sessionRepository,
                 packageService: widget.packageService,
+                demoSeeder: widget.environment.demoSeeder,
               ),
             ),
             _buildTabNavigator(
@@ -126,7 +130,11 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
             ),
             _buildTabNavigator(
               index: 3,
-              rootPage: SettingsScreen(packageService: widget.packageService),
+              rootPage: SettingsScreen(
+                packageService: widget.packageService,
+                refreshSignal: _settingsRefresh,
+                environment: widget.environment,
+              ),
             ),
           ],
         ),

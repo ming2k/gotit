@@ -6,23 +6,28 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import 'core/config/app_environment.dart';
 import 'core/errors/crash_reporter.dart';
 import 'core/state/app_data_revision.dart';
-import 'l10n/l10n.dart';
 import 'core/theme/app_theme.dart';
 import 'data/database/app_database.dart';
 import 'data/repositories/book_repository.dart';
 import 'data/repositories/collection_repository.dart';
 import 'data/repositories/settings_repository.dart';
-import 'data/security/secret_store.dart';
 import 'data/repositories/study_session_repository.dart';
+import 'data/security/secret_store.dart';
 import 'domain/services/backup_service.dart';
 import 'domain/services/package_service.dart';
+import 'l10n/l10n.dart';
 import 'ui/common/app_error_widget.dart';
 import 'ui/screens/main_navigation_screen.dart';
 import 'ui/screens/startup_failure_screen.dart';
 
-Future<void> main() async {
+/// Shared application entrypoint parameterized by [AppEnvironment].
+///
+/// Invoked strictly from flavor-specific entrypoints (`main_dev.dart` and
+/// `main_prod.dart`).
+Future<void> bootstrapApp(AppEnvironment environment) async {
   CrashReporter? reporter;
 
   await runZonedGuarded(
@@ -32,10 +37,10 @@ Future<void> main() async {
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
 
       final context = await CrashContext.load(AppDatabase.schemaVersion);
-      final createdReporter = await _createReporter(context);
+      final createdReporter = await _createReporter(context, environment);
       reporter = createdReporter;
-      _installErrorHandlers(createdReporter);
-      await _startApp(createdReporter);
+      _installErrorHandlers(createdReporter, environment);
+      await _startApp(createdReporter, environment);
     },
     (error, stack) {
       reporter?.recordError(
@@ -48,9 +53,16 @@ Future<void> main() async {
   );
 }
 
-Future<CrashReporter> _createReporter(CrashContext context) async {
+Future<CrashReporter> _createReporter(
+  CrashContext context,
+  AppEnvironment environment,
+) async {
   try {
-    return await createCrashReporter(context);
+    return await createCrashReporter(
+      context,
+      environment: environment.sentryEnvironment,
+      flavor: environment.flavor.name,
+    );
   } catch (_) {
     final fallback = LocalCrashReporter(context);
     await fallback.initialize();
@@ -58,7 +70,10 @@ Future<CrashReporter> _createReporter(CrashContext context) async {
   }
 }
 
-void _installErrorHandlers(CrashReporter reporter) {
+void _installErrorHandlers(
+  CrashReporter reporter,
+  AppEnvironment environment,
+) {
   FlutterError.onError = (details) {
     reporter.recordError(
       details.exception,
@@ -82,7 +97,7 @@ void _installErrorHandlers(CrashReporter reporter) {
   };
 
   ErrorWidget.builder = (details) {
-    if (kDebugMode) {
+    if (environment.exposeErrorDetails) {
       return const AppErrorWidget(debugMessage: 'A widget failed to build.');
     }
     return const AppErrorWidget();
@@ -90,7 +105,8 @@ void _installErrorHandlers(CrashReporter reporter) {
 }
 
 Future<void> _startApp(
-  CrashReporter reporter, {
+  CrashReporter reporter,
+  AppEnvironment environment, {
   bool allowWithoutSecrets = false,
 }) async {
   try {
@@ -106,14 +122,18 @@ Future<void> _startApp(
     } catch (error, stack) {
       reporter.recordError(error, stack, operation: 'package_reconciliation');
     }
-    await reporter.recordBreadcrumb('application_started');
+    if (environment.demoSeeder != null) {
+      await environment.demoSeeder!.seedOnFirstLaunch(reporter);
+    }
+    await reporter.recordBreadcrumb('application_started:${environment.flavor.name}');
     runApp(
       MultiProvider(
         providers: [
+          Provider<AppEnvironment>.value(value: environment),
           ChangeNotifierProvider.value(value: settings),
           Provider<CrashReporter>.value(value: reporter),
         ],
-        child: GotItApp(settings: settings),
+        child: GotItApp(settings: settings, environment: environment),
       ),
     );
   } catch (error, stack) {
@@ -121,9 +141,10 @@ Future<void> _startApp(
     runApp(
       StartupFailureApp(
         error: error,
-        onRetry: () => _startApp(reporter),
+        exposeErrorDetails: environment.exposeErrorDetails,
+        onRetry: () => _startApp(reporter, environment),
         onContinueWithoutAi: () =>
-            _startApp(reporter, allowWithoutSecrets: true),
+            _startApp(reporter, environment, allowWithoutSecrets: true),
       ),
     );
   }
@@ -131,8 +152,13 @@ Future<void> _startApp(
 
 class GotItApp extends StatefulWidget {
   final SettingsRepository settings;
+  final AppEnvironment environment;
 
-  const GotItApp({super.key, required this.settings});
+  const GotItApp({
+    super.key,
+    required this.settings,
+    this.environment = const AppEnvironment.prod(),
+  });
 
   @override
   State<GotItApp> createState() => _GotItAppState();
@@ -195,7 +221,7 @@ class _GotItAppState extends State<GotItApp> {
         builder: (context) {
           final revision = context.watch<AppDataRevision>().revision;
           return MaterialApp(
-            title: 'GotIt',
+            title: widget.environment.appTitle,
             debugShowCheckedModeBanner: false,
             theme: AppTheme.lightTheme,
             darkTheme: AppTheme.darkTheme,
@@ -209,6 +235,7 @@ class _GotItAppState extends State<GotItApp> {
               sessionRepository: _sessionRepository,
               collectionRepository: _collectionRepository,
               packageService: _packageService,
+              environment: widget.environment,
             ),
           );
         },

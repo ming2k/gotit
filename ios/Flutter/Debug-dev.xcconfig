@@ -1,0 +1,3 @@
+#include "Debug.xcconfig"
+PRODUCT_BUNDLE_IDENTIFIER = com.hihusky.gotit.dev
+APP_DISPLAY_NAME = GotIt Dev

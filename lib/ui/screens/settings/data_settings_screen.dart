@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../../core/config/app_environment.dart';
 import '../../../core/constants/app_keys.dart';
 import '../../../core/errors/crash_reporter.dart';
 import '../../../core/state/app_data_revision.dart';
@@ -18,11 +19,16 @@ import '../../common/confirmation_dialog.dart';
 import 'components/settings_page_scaffold.dart';
 import 'components/settings_widgets.dart';
 
-/// Second-level settings screen: sample data seeding, storage metrics, and full database reset.
+/// Second-level settings screen: backup/restore, storage metrics, and full database reset.
 class DataSettingsScreen extends StatefulWidget {
   final PackageService packageService;
+  final DemoSeedPort? demoSeeder;
 
-  const DataSettingsScreen({super.key, required this.packageService});
+  const DataSettingsScreen({
+    super.key,
+    required this.packageService,
+    this.demoSeeder,
+  });
 
   @override
   State<DataSettingsScreen> createState() => _DataSettingsScreenState();
@@ -62,13 +68,16 @@ class _DataSettingsScreenState extends State<DataSettingsScreen> {
   }
 
   Future<void> _seedDemoPackages() async {
+    final seeder = widget.demoSeeder;
+    if (seeder == null) return;
+
     setState(() {
       _isSeeding = true;
       _seedStatus = context.l10n.preparingDemo;
       _seedProgress = 0.0;
     });
 
-    final successCount = await widget.packageService.seedDemoPackages(
+    final successCount = await seeder.seedDemoPackages(
       onProgress: (phase, p) {
         if (mounted) {
           setState(() {
@@ -124,8 +133,6 @@ class _DataSettingsScreenState extends State<DataSettingsScreen> {
     switch (phase) {
       case ImportPhase.readingFile:
         return context.l10n.readingPackage;
-      case ImportPhase.loadingAsset:
-        return context.l10n.loadingBuiltInPackage;
       case ImportPhase.verifying:
         return context.l10n.verifyingPackage;
       case ImportPhase.saving:
@@ -366,93 +373,98 @@ class _DataSettingsScreenState extends State<DataSettingsScreen> {
     return SettingsPageScaffold(
       title: context.l10n.dataStorage,
       children: [
-        // ── Built-in Demo Packages ───────────────────────────────────
-        SettingsSection(
-          title: context.l10n.sampleDataQa,
-          footerText: context.l10n.sampleDataDescription,
-          child: SettingsCard(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    const SettingsIconBadge(
-                      icon: Icons.folder_zip_rounded,
-                      color: Color(0xFF0D9488),
+        if (widget.demoSeeder != null)
+          // ── Built-in Demo Packages (Dev Only) ───────────────────────
+          SettingsSection(
+            title: context.l10n.sampleDataQa,
+            footerText: context.l10n.sampleDataDescription,
+            child: SettingsCard(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const SettingsIconBadge(
+                        icon: Icons.folder_zip_rounded,
+                        color: Color(0xFF0D9488),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Text(
+                          context.l10n.builtInDemoBanks,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            fontWeight: FontWeight.w500,
+                            fontSize: 15,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  if (_isSeeding) ...[
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.surfaceContainerHigh
+                            .withValues(alpha: 0.5),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              const SizedBox(
+                                width: 14,
+                                height: 14,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  _seedStatus,
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          LinearProgressIndicator(
+                            value: _seedProgress > 0 ? _seedProgress : null,
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                        ],
+                      ),
                     ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Text(
-                        context.l10n.builtInDemoBanks,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          fontWeight: FontWeight.w500,
-                          fontSize: 15,
+                  ] else ...[
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.tonalIcon(
+                        key: AppKeys.dataSeedDemoButton,
+                        onPressed: _seedDemoPackages,
+                        icon: const Icon(
+                          Icons.file_download_rounded,
+                          size: 18,
+                        ),
+                        label: Text(context.l10n.importDemoBanks),
+                        style: FilledButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 11),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
                         ),
                       ),
                     ),
                   ],
-                ),
-                const SizedBox(height: 14),
-                if (_isSeeding) ...[
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.surfaceContainerHigh.withValues(
-                        alpha: 0.5,
-                      ),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            const SizedBox(
-                              width: 14,
-                              height: 14,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                _seedStatus,
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        LinearProgressIndicator(
-                          value: _seedProgress > 0 ? _seedProgress : null,
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                      ],
-                    ),
-                  ),
-                ] else ...[
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton.tonalIcon(
-                      key: AppKeys.dataSeedDemoButton,
-                      onPressed: _seedDemoPackages,
-                      icon: const Icon(Icons.file_download_rounded, size: 18),
-                      label: Text(context.l10n.importDemoBanks),
-                      style: FilledButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 11),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                      ),
-                    ),
-                  ),
                 ],
-              ],
+              ),
             ),
           ),
-        ),
 
         // ── Backup & Restore ─────────────────────────────────────────
         SettingsSection(

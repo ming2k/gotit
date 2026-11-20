@@ -40,7 +40,8 @@
   - `TestScreen`: Exam simulation with timer countdown, question grid, and diagnostic results report.
   - `RecordsScreen`: Study session telemetry, recency grouping, and learning duration stats.
   - `CollectionsScreen` & `CollectionDetailScreen`: Custom bookmarks and smart mistake notebook.
-  - `SettingsScreen`: Root settings hub exposing four second-level pages — `AppearanceSettingsScreen` (theme mode), `PracticeSettingsScreen` (interaction toggles and exam defaults), `AiTutorSettingsScreen` (gateway, model, credentials, persona, prompt context), and `DataSettingsScreen` (demo seeding, storage counters, full reset).
+  - `SettingsScreen`: Root settings hub exposing four second-level pages — `AppearanceSettingsScreen` (theme mode), `PracticeSettingsScreen` (interaction toggles and exam defaults), `AiTutorSettingsScreen` (gateway, model, credentials, persona, prompt context), and `DataSettingsScreen` (backup/restore, diagnostics export, storage counters, full reset; `dev` flavor also renders QA demo seeding).
+- **Environment Isolation (`AppEnvironment` & Flavors)**: `main_dev.dart` (`dev` flavor, `com.hihusky.gotit.dev`) injects `DevDemoSeeder` (`DemoSeedPort`) and enables automatic first-install sample seeding and QA controls; `main_prod.dart` (`prod` flavor, `com.hihusky.gotit`) supplies `AppEnvironment.prod()` with `demoSeeder == null` and zero `lib/dev/` imports or `assets/demo_packages/` assets.
 - **Components**: Reusable, tactile widgets in `lib/ui/common/` and `lib/ui/screens/practice/components/`:
   - `QuizChoiceCard`: Spring-scaled card with green verification and red error shake physics.
   - `FlashcardView`: 3D perspective flip card rotating around the Y-axis.

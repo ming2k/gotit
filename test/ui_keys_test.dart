@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gotit/l10n/l10n.dart';
+import 'package:gotit/core/config/app_environment.dart';
 import 'package:gotit/core/constants/app_keys.dart';
+import 'package:gotit/core/errors/crash_reporter.dart';
 import 'package:gotit/core/theme/app_theme.dart';
 import 'package:gotit/data/database/app_database.dart';
 import 'package:gotit/data/models/book.dart';
@@ -54,7 +56,6 @@ void main() {
 
   setUp(() async {
     SharedPreferences.setMockInitialValues({
-      'has_auto_seeded_demo': true,
       'sound_enabled': false,
       'vibration_enabled': false,
     });
@@ -453,17 +454,30 @@ void main() {
       expect(find.byKey(AppKeys.switchAiIncludeExplanation), findsOneWidget);
     });
 
-    testWidgets('mounts keys on Data & Storage actions', (tester) async {
+    testWidgets('mounts keys on Data & Storage actions across flavors', (
+      tester,
+    ) async {
       await pumpScreen(
         tester,
         DataSettingsScreen(packageService: packageService),
       );
 
-      expect(find.byKey(AppKeys.dataSeedDemoButton), findsOneWidget);
+      expect(find.byKey(AppKeys.dataSeedDemoButton), findsNothing);
       expect(find.byKey(AppKeys.dataClearAllButton), findsOneWidget);
       expect(find.byKey(AppKeys.dataExportBackupButton), findsOneWidget);
       expect(find.byKey(AppKeys.dataRestoreBackupButton), findsOneWidget);
       expect(find.byKey(AppKeys.dataExportDiagnosticsButton), findsOneWidget);
+
+      await pumpScreen(
+        tester,
+        DataSettingsScreen(
+          packageService: packageService,
+          demoSeeder: _NoopDemoSeeder(),
+        ),
+      );
+
+      expect(find.byKey(AppKeys.dataSeedDemoButton), findsOneWidget);
+      expect(find.byKey(AppKeys.dataClearAllButton), findsOneWidget);
     });
   });
 
@@ -496,4 +510,13 @@ void main() {
       expect(find.byKey(AppKeys.dialogConfirmButton), findsOneWidget);
     });
   });
+}
+
+class _NoopDemoSeeder implements DemoSeedPort {
+  @override
+  Future<void> seedOnFirstLaunch(CrashReporter reporter) async {}
+
+  @override
+  Future<int> seedDemoPackages({DemoSeedProgressCallback? onProgress}) async =>
+      0;
 }

@@ -16,11 +16,10 @@ Step-by-step practical walk-throughs for new learners and developers:
 
 ## 2. How-To Guides (Task-Oriented)
 
-Direct, problem-solving recipes for common procedures:
+Direct, problem-solving recipes for end users and content authors:
 
 - [How to Create a Question Package](how-to/create-a-quiz-package.md) — Authoring, formatting `data.json`, and bundling `.ezp` question archives.
 - [How to Configure AI Providers](how-to/configure-custom-ai-provider.md) — Setting up Google AI Studio (Gemini), OpenAI, or custom self-hosted gateways.
-- [How to Develop and Debug GotIt](how-to/development-and-debugging.md) — Hot reload workflow, IDE breakpoints, DevTools, and TDD testing.
 
 ---
 
@@ -46,8 +45,10 @@ High-level architecture, design rationale, and domain concepts:
 
 ## 5. Developer & Quality Assurance Guides
 
-Engineering standards, manual testing playbooks, and release verification:
+Engineering standards, build procedures, manual testing playbooks, and release verification:
 
+- [Development and Debugging Guide](dev/development-and-debugging.md) — Hot reload workflow, IDE breakpoints, DevTools, TDD testing, and `dev` sample seeding.
+- [Build & Release Engineering Guide](dev/build-and-release.md) — `dev` / `prod` flavor matrix, Android signing, iOS/Linux builds, fail-closed guards, and CI workflows.
 - [Documentation Style Guide](dev/documentation/style-guide.md) — Documentation standards, Diátaxis taxonomy, and relative hyperlink hygiene.
 - [Manual Testing & Full-Stack Verification Guide](dev/manual-testing.md) — Comprehensive manual testing suites, testing invariants, exploratory playbooks, and release sign-off checklist.
 
@@ -75,3 +76,4 @@ Historical record of critical architectural decisions and trade-offs:
 - [ADR-0009: Release Engineering, Crash Reporting, and Distribution](adr/0009-release-engineering-and-crash-reporting.md)
 - [ADR-0010: Internationalization and Accessibility Baseline](adr/0010-internationalization-and-accessibility.md)
 - [ADR-0011: Isolated Package Import and Atomic Asset Installation](adr/0011-isolated-import-and-atomic-assets.md)
+- [ADR-0012: Environment Flavors and Pure Production Builds](adr/0012-environment-flavors-and-pure-production.md)

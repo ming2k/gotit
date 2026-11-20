@@ -147,6 +147,7 @@
   "importFromFile": "Import from File (.ezp)",
   "readyToPractice": "Ready to Practice",
   "readyToPracticeMessage": "Load 7 built-in sample question banks covering all question types to test immediately, or import your own study packages.",
+  "readyToPracticePureMessage": "Import a .ezp question package from your device to start learning.",
   "noResults": "No results for \"{query}\"",
   "@noResults": {
     "placeholders": {
@@ -518,6 +519,14 @@
       }
     }
   },
+  "versionLabelDev": "GotIt Dev · Version {version}",
+  "@versionLabelDev": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
   "craftedFor": "Crafted for focused, deliberate, and delightful learning",
   "bankCount": "{count} Banks",
   "@bankCount": {
@@ -681,7 +690,6 @@
   "dueTodayLabel": "Due Today",
   "importDemoBanks": "Import 7 Built-in Demo Banks",
   "readingPackage": "Reading package...",
-  "loadingBuiltInPackage": "Loading built-in package...",
   "verifyingPackage": "Verifying and parsing package...",
   "savingQuestions": "Saving questions...",
   "importComplete": "Import complete.",

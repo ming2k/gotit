@@ -1,8 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
@@ -14,7 +14,7 @@ import 'book_importer.dart';
 
 enum ImportStatus { success, duplicate, cancelled, failure }
 
-enum ImportPhase { readingFile, loadingAsset, verifying, saving, complete }
+enum ImportPhase { readingFile, verifying, saving, complete }
 
 class ImportResult {
   final ImportStatus status;
@@ -78,16 +78,6 @@ class PackageService {
 
   static const List<String> supportedExtensions = ['ezp'];
 
-  static const List<String> demoPackageAssets = [
-    'assets/demo_packages/demo-multiple-choice.ezp',
-    'assets/demo_packages/demo-true-false.ezp',
-    'assets/demo_packages/demo-fill-blank.ezp',
-    'assets/demo_packages/demo-cloze.ezp',
-    'assets/demo_packages/demo-flashcard.ezp',
-    'assets/demo_packages/demo-passage.ezp',
-    'assets/demo_packages/demo-comprehensive.ezp',
-  ];
-
   PackageService([
     BookImporter? importer,
     BookRepository? bookRepository,
@@ -102,24 +92,6 @@ class PackageService {
   Future<Directory> packagesRoot() async {
     final base = _rootOverride ?? await getApplicationDocumentsDirectory();
     return Directory(p.join(base.path, 'packages'));
-  }
-
-  Future<int> seedDemoPackages({
-    void Function(ImportPhase phase, double? progress)? onProgress,
-  }) async {
-    var successCount = 0;
-    final total = demoPackageAssets.length;
-    for (var i = 0; i < total; i++) {
-      final assetPath = demoPackageAssets[i];
-      final res = await importFromAssets(
-        assetPath,
-        onProgress: (status, progress) {
-          onProgress?.call(status, (i + (progress ?? 0.5)) / total);
-        },
-      );
-      if (res.isSuccess || res.isDuplicate) successCount++;
-    }
-    return successCount;
   }
 
   Future<ImportResult> importFile(
@@ -137,34 +109,13 @@ class PackageService {
 
       onProgress?.call(ImportPhase.readingFile, 0.1);
       final bytes = await file.readAsBytes();
-      return await _processArchiveBytes(
+      return await importArchiveBytes(
         bytes,
         fileName,
         onProgress: onProgress,
       );
     } catch (error) {
       return ImportResult.failure(message: 'Failed to import package: $error');
-    }
-  }
-
-  Future<ImportResult> importFromAssets(
-    String assetPath, {
-    void Function(ImportPhase phase, double? progress)? onProgress,
-  }) async {
-    try {
-      final fileName = p.basename(assetPath);
-      onProgress?.call(ImportPhase.loadingAsset, 0.1);
-      final byteData = await rootBundle.load(assetPath);
-      final bytes = byteData.buffer.asUint8List();
-      return await _processArchiveBytes(
-        bytes,
-        fileName,
-        onProgress: onProgress,
-      );
-    } catch (error) {
-      return ImportResult.failure(
-        message: 'Failed to load asset package: $error',
-      );
     }
   }
 
@@ -188,7 +139,8 @@ class PackageService {
     }
   }
 
-  Future<ImportResult> _processArchiveBytes(
+  /// Validates and installs an `.ezp` archive from raw bytes.
+  Future<ImportResult> importArchiveBytes(
     Uint8List bytes,
     String sourceName, {
     void Function(ImportPhase phase, double? progress)? onProgress,

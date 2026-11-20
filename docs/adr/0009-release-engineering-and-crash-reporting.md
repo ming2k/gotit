@@ -78,5 +78,6 @@ A debug-signed build cannot be published to Google Play and cannot be updated sa
 ## 5. Related
 
 - [Manual Testing Guide](../dev/manual-testing.md)
-- [Development and Debugging](../how-to/development-and-debugging.md)
+- [Development and Debugging](../dev/development-and-debugging.md)
+- [Build & Release Engineering Guide](../dev/build-and-release.md)
 - [ADR-0007: Secret Storage and Credential Lifecycle](0007-secret-storage-and-credential-lifecycle.md)

@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gotit/l10n/l10n.dart';
+import 'package:gotit/core/config/app_environment.dart';
 import 'package:gotit/core/constants/app_keys.dart';
+import 'package:gotit/core/errors/crash_reporter.dart';
 import 'package:gotit/data/database/app_database.dart';
 import 'package:gotit/data/repositories/settings_repository.dart';
 import 'package:gotit/data/security/secret_store.dart';
@@ -43,13 +45,19 @@ void main() {
     await db.close();
   });
 
-  Widget createSettingsScreen() {
+  Widget createSettingsScreen({
+    AppEnvironment environment = const AppEnvironment.prod(),
+  }) {
     return ChangeNotifierProvider.value(
       value: settingsRepo,
       child: MaterialApp(
+        key: ValueKey(environment.flavor),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: SettingsScreen(packageService: packageService),
+        home: SettingsScreen(
+          packageService: packageService,
+          environment: environment,
+        ),
       ),
     );
   }
@@ -57,13 +65,14 @@ void main() {
   Future<void> pumpSettings(
     WidgetTester tester, {
     Size size = const Size(800, 1600),
+    AppEnvironment environment = const AppEnvironment.prod(),
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1.0;
     addTearDown(() => tester.view.resetPhysicalSize());
 
     await tester.runAsync(() async {
-      await tester.pumpWidget(createSettingsScreen());
+      await tester.pumpWidget(createSettingsScreen(environment: environment));
       await Future.delayed(const Duration(milliseconds: 100));
     });
     await tester.pumpAndSettle();
@@ -230,16 +239,38 @@ void main() {
     expect(settingsRepo.aiSystemPrompt, SettingsRepository.defaultSystemPrompt);
   });
 
-  testWidgets('Data page renders sample seeding and destructive reset', (
+  testWidgets('Data page omits QA seeding in prod and exposes it in dev', (
     tester,
   ) async {
     await pumpSettings(tester, size: const Size(800, 2000));
     await openSettingsPage(tester, 'Data & Storage');
 
-    expect(find.text('SAMPLE DATA & QA'), findsOneWidget);
-    expect(find.text('Import 7 Built-in Demo Banks'), findsOneWidget);
+    expect(find.text('SAMPLE DATA & QA'), findsNothing);
+    expect(find.text('Import 7 Built-in Demo Banks'), findsNothing);
+    expect(find.byKey(AppKeys.dataSeedDemoButton), findsNothing);
     expect(find.text('DATA MANAGEMENT'), findsOneWidget);
     expect(find.text('Reset All Data'), findsOneWidget);
     expect(find.textContaining('Questions'), findsWidgets);
+
+    await pumpSettings(
+      tester,
+      size: const Size(800, 2000),
+      environment: AppEnvironment.dev(demoSeeder: _NoopDemoSeeder()),
+    );
+    expect(find.textContaining('GotIt Dev · Version'), findsOneWidget);
+    await openSettingsPage(tester, 'Data & Storage');
+
+    expect(find.text('SAMPLE DATA & QA'), findsOneWidget);
+    expect(find.text('Import 7 Built-in Demo Banks'), findsOneWidget);
+    expect(find.byKey(AppKeys.dataSeedDemoButton), findsOneWidget);
   });
+}
+
+class _NoopDemoSeeder implements DemoSeedPort {
+  @override
+  Future<void> seedOnFirstLaunch(CrashReporter reporter) async {}
+
+  @override
+  Future<int> seedDemoPackages({DemoSeedProgressCallback? onProgress}) async =>
+      0;
 }

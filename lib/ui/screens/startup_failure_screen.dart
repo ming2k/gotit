@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/constants/app_keys.dart';
@@ -9,12 +8,14 @@ class StartupFailureApp extends StatelessWidget {
   final Object error;
   final Future<void> Function() onRetry;
   final Future<void> Function()? onContinueWithoutAi;
+  final bool exposeErrorDetails;
 
   const StartupFailureApp({
     super.key,
     required this.error,
     required this.onRetry,
     this.onContinueWithoutAi,
+    this.exposeErrorDetails = false,
   });
 
   @override
@@ -30,6 +31,7 @@ class StartupFailureApp extends StatelessWidget {
         error: error,
         onRetry: onRetry,
         onContinueWithoutAi: onContinueWithoutAi,
+        exposeErrorDetails: exposeErrorDetails,
       ),
     );
   }
@@ -39,12 +41,14 @@ class StartupFailureScreen extends StatefulWidget {
   final Object error;
   final Future<void> Function() onRetry;
   final Future<void> Function()? onContinueWithoutAi;
+  final bool exposeErrorDetails;
 
   const StartupFailureScreen({
     super.key,
     required this.error,
     required this.onRetry,
     this.onContinueWithoutAi,
+    this.exposeErrorDetails = false,
   });
 
   @override
@@ -100,7 +104,7 @@ class _StartupFailureScreenState extends State<StartupFailureScreen> {
                       height: 1.45,
                     ),
                   ),
-                  if (kDebugMode) ...[
+                  if (widget.exposeErrorDetails) ...[
                     const SizedBox(height: 14),
                     Text(
                       widget.error.toString(),

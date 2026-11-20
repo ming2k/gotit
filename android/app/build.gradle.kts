@@ -1,3 +1,4 @@
+import java.io.File
 import java.io.FileInputStream
 import java.util.Properties
 
@@ -33,6 +34,26 @@ android {
         versionName = flutter.versionName
     }
 
+    flavorDimensions += "env"
+
+    productFlavors {
+        create("dev") {
+            dimension = "env"
+            applicationIdSuffix = ".dev"
+            versionNameSuffix = "-dev"
+            manifestPlaceholders["appName"] = "GotIt Dev"
+            // Dev builds always share the debug signing certificate so
+            // `flutter run --flavor dev` and `flutter build apk --flavor dev`
+            // can be installed interchangeably on development devices without
+            // needing production release secrets.
+            signingConfig = signingConfigs.getByName("debug")
+        }
+        create("prod") {
+            dimension = "env"
+            manifestPlaceholders["appName"] = "GotIt"
+        }
+    }
+
     signingConfigs {
         if (keystorePropertiesFile.exists()) {
             create("release") {
@@ -46,25 +67,68 @@ android {
 
     buildTypes {
         release {
+            // Never fall back to the debug certificate for prod. Prod release
+            // tasks are validated below and fail when signing material is absent.
+            isDebuggable = false
             if (keystorePropertiesFile.exists()) {
                 signingConfig = signingConfigs.getByName("release")
             }
-            // Never fall back to the debug certificate. Release tasks are
-            // validated below and fail when signing material is absent.
-            isDebuggable = false
         }
     }
 }
 
-// Fail release packaging explicitly instead of silently producing a debug-signed
-// or unsigned artifact that cannot be safely distributed.
+androidComponents {
+    onVariants(selector().withFlavor("env" to "dev")) { variant ->
+        variant.signingConfig.setConfig(android.signingConfigs.getByName("debug"))
+    }
+}
+
+val repoRootDir = project.file("../..").canonicalFile
+
+fun matchesFlutterTarget(actualTarget: String, expectedRelativePath: String): Boolean {
+    val expectedFile = File(repoRootDir, expectedRelativePath).canonicalFile
+    val candidate = File(actualTarget)
+    val resolvedFile = if (candidate.isAbsolute) {
+        candidate.canonicalFile
+    } else {
+        File(repoRootDir, actualTarget).canonicalFile
+    }
+    return resolvedFile == expectedFile
+}
+
+// Fail production release packaging explicitly and enforce strict flavor <->
+// Dart entrypoint matching so dev code can never enter a prod artifact.
 tasks.configureEach {
-    if (name == "assembleRelease" || name == "bundleRelease" || name == "packageRelease") {
+    if (name == "assembleProdRelease" || name == "bundleProdRelease" || name == "packageProdRelease") {
         doFirst {
             if (!keystorePropertiesFile.exists()) {
                 throw GradleException(
-                    "Release signing is not configured. Create android/key.properties " +
+                    "Production release signing is not configured. Create android/key.properties " +
                         "from android/key.properties.example and provide a private keystore."
+                )
+            }
+        }
+    }
+    if (name.startsWith("compileFlutterBuildDev")) {
+        doFirst {
+            val target = project.findProperty("target")?.toString()
+                ?: flutter.target
+                ?: "lib/main.dart"
+            if (!matchesFlutterTarget(target, "lib/main_dev.dart")) {
+                throw GradleException(
+                    "The dev flavor must be built with '-t lib/main_dev.dart' (got '$target')."
+                )
+            }
+        }
+    }
+    if (name.startsWith("compileFlutterBuildProd")) {
+        doFirst {
+            val target = project.findProperty("target")?.toString()
+                ?: flutter.target
+                ?: "lib/main.dart"
+            if (!matchesFlutterTarget(target, "lib/main_prod.dart")) {
+                throw GradleException(
+                    "The prod flavor must be built with '-t lib/main_prod.dart' (got '$target')."
                 )
             }
         }

@@ -56,22 +56,24 @@ flutter pub get
 flutter analyze
 flutter test
 
-# 5. Launch app on target device
-flutter run
+# 5. Launch the dev flavor (auto-seeds 7 demo banks on clean install) or prod flavor (clean library)
+flutter run --flavor dev -t lib/main_dev.dart
+# flutter run --flavor prod -t lib/main_prod.dart
 ```
 
 ---
 
 ## 3. Step-by-Step Verification Scenarios
 
-### Suite 1: Clean Launch, Navigation & Visual Themes
+### Suite 1: Clean Launch, Flavor Isolation, Navigation & Visual Themes
 
-#### Scenario 1.1: Cold Launch & Default Viewport
-- **Action**: Launch the app from a clean installation.
+#### Scenario 1.1: Cold Launch & Default Viewport (`prod` vs `dev`)
+- **Action**: Launch the `prod` build from a clean installation (`flutter run --flavor prod -t lib/main_prod.dart`), and also verify the `dev` build (`flutter run --flavor dev -t lib/main_dev.dart`).
 - **Expected Outcome**:
-  - The application opens smoothly without white screen flashes or frame drops.
-  - The bottom navigation bar renders 4 primary destinations: **Library**, **Records**, **Collections**, and **Settings** in a compact 56 dp bar with no indicator pill — the selected destination is conveyed solely by its solid icon variant.
-  - Default view is the **Library** screen showing an empty state with an icon and an "Import Package" call-to-action button.
+  - Both apps install under separate application IDs (`com.hihusky.gotit` labeled **GotIt** vs `com.hihusky.gotit.dev` labeled **GotIt Dev**) and coexist on the device with isolated data.
+  - The bottom navigation bar renders 4 primary destinations: **Library**, **Records**, **Collections**, and **Settings** in a compact 50 dp bar with no indicator pill — the selected destination is conveyed solely by its solid icon variant.
+  - In **`prod`**, the Library opens clean and empty with only an **"Import from File (.ezp)"** button (no demo banks auto-seeded, no **Sample Data & QA** section in Settings).
+  - In **`dev`**, a clean installation automatically seeds the 7 demo question banks on startup and exposes the QA seeding controls in **Settings → Data & Storage**.
   - System status bar and navigation bar adapt transparently in edge-to-edge mode.
 
 #### Scenario 1.2: Theme Switching (System / Light / Dark)
@@ -88,14 +90,15 @@ flutter run
 
 ---
 
-### Suite 2: Question Package Management & Built-in Demo Seeding
+### Suite 2: Question Package Management & Built-in Demo Seeding (`dev`)
 
-#### Scenario 2.1: Seed Built-in Demo Packages
+#### Scenario 2.1: Seed Built-in Demo Packages (`dev` Flavor)
 - **Action**:
-  1. Navigate to the **Settings** tab, then open **Data & Storage**.
-  2. Under **Sample Data & QA**, tap **Import 7 Built-in Demo Banks**.
-  3. Observe progress dialog and toast.
-  4. Return to **Library** tab.
+  1. Using the `dev` build, verify the 7 demo banks are seeded automatically on first cold install, or reset all data first to verify manual re-seeding.
+  2. Navigate to the **Settings** tab, then open **Data & Storage**.
+  3. Under **Sample Data & QA**, tap **Import 7 Built-in Demo Banks**.
+  4. Observe progress dialog and toast.
+  5. Return to **Library** tab.
 - **Expected Outcome**:
   - A loading overlay displays progress while extracting packages.
   - A SnackBar confirms: `"Successfully loaded 7 demo question banks!"`.
@@ -402,4 +405,5 @@ Before certifying a release candidate for production deployment, verify all gate
 - [ ] **Upgrade Preservation**: Install a previous schema build, create answer/SRS data, upgrade, and verify the migration preserves every row.
 - [ ] **Localization**: Switch between System, English, and 中文; verify navigation, settings, practice, test, records, and dialogs update immediately.
 - [ ] **Crash Recovery**: Force a startup secure-store/database failure and verify the retry screen appears without a white screen; verify a recorded diagnostic exists in the app support directory.
-- [ ] **Release Signing**: Confirm the release AAB is signed by the private release certificate and not `CN=Android Debug`.
+- [ ] **Flavor Purity & Coexistence**: Confirm `dev` (`com.hihusky.gotit.dev`) and `prod` (`com.hihusky.gotit`) coexist with isolated data; confirm `prod` contains no demo banks, no QA seeding UI, and hides internal startup error details.
+- [ ] **Release Signing**: Confirm the `prod` release AAB (`app-prod-release.aab`) is signed by the private release certificate and not `CN=Android Debug`.

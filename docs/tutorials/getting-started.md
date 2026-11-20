@@ -15,20 +15,25 @@ cd gotit
 # Fetch dependencies
 flutter pub get
 
-# Run on your connected device, emulator, or desktop
-flutter run
+# Run the development build (com.hihusky.gotit.dev, auto-seeds demo banks)
+flutter run --flavor dev -t lib/main_dev.dart
+
+# Or run the pure production build (com.hihusky.gotit, clean library)
+flutter run --flavor prod -t lib/main_prod.dart
 ```
 
 ---
 
-## 2. Seeding Sample Question Banks
+## 2. Seeding Sample Question Banks (`dev` Flavor)
 
-When you launch the app for the first time, your library will be empty:
+When you launch the `dev` flavor for the first time, the 7 sample question banks are automatically imported on startup. If you reset the database and want to re-seed them manually:
 
 1. Tap the **Settings** tab in the bottom navigation bar, then open **Data & Storage**.
 2. Under **Sample Data & QA**, tap **Import 7 Built-in Demo Banks**.
 3. Wait for the progress overlay to complete.
 4. Tap the **Library** tab to return to the home screen.
+
+The `prod` flavor excludes demo packages and QA controls; use **Import from File (.ezp)** on the Library screen to load your own `.ezp` question banks.
 
 You will see 7 sample question banks covering multiple-choice, true/false, fill-in-the-blank, cloze, flashcards, reading passages, and comprehensive exams.
 

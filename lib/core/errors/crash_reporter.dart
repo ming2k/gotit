@@ -156,8 +156,15 @@ class LocalCrashReporter implements CrashReporter {
 class SentryCrashReporter implements CrashReporter {
   final String dsn;
   final CrashContext context;
+  final String environment;
+  final String flavor;
 
-  SentryCrashReporter({required this.dsn, required this.context});
+  SentryCrashReporter({
+    required this.dsn,
+    required this.context,
+    this.environment = kReleaseMode ? 'production' : 'development',
+    this.flavor = 'prod',
+  });
 
   @override
   Future<void> initialize() async {
@@ -165,7 +172,7 @@ class SentryCrashReporter implements CrashReporter {
       options
         ..dsn = dsn
         ..release = '${context.appVersion}+${context.buildNumber}'
-        ..environment = kReleaseMode ? 'production' : 'development'
+        ..environment = environment
         ..tracesSampleRate = 0
         ..attachScreenshot = false
         ..sendDefaultPii = false
@@ -190,6 +197,7 @@ class SentryCrashReporter implements CrashReporter {
       withScope: (scope) {
         scope.setTag('schema_version', '${context.schemaVersion}');
         scope.setTag('platform', context.platform);
+        scope.setTag('flavor', flavor);
         if (operation != null) scope.setTag('operation', operation);
         scope.level = fatal ? SentryLevel.fatal : SentryLevel.error;
       },
@@ -264,7 +272,11 @@ class CompositeCrashReporter implements CrashReporter {
   }
 }
 
-Future<CrashReporter> createCrashReporter(CrashContext context) async {
+Future<CrashReporter> createCrashReporter(
+  CrashContext context, {
+  String? environment,
+  String flavor = 'prod',
+}) async {
   final local = LocalCrashReporter(context);
   const dsn = String.fromEnvironment('SENTRY_DSN');
   if (dsn.isEmpty) {
@@ -273,7 +285,12 @@ Future<CrashReporter> createCrashReporter(CrashContext context) async {
   }
   final reporter = CompositeCrashReporter([
     local,
-    SentryCrashReporter(dsn: dsn, context: context),
+    SentryCrashReporter(
+      dsn: dsn,
+      context: context,
+      environment: environment ?? (kReleaseMode ? 'production' : 'development'),
+      flavor: flavor,
+    ),
   ]);
   await reporter.initialize();
   return reporter;

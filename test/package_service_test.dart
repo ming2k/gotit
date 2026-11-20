@@ -8,6 +8,7 @@ import 'package:gotit/data/database/app_database.dart';
 import 'package:gotit/data/models/question_type.dart';
 import 'package:gotit/data/repositories/book_repository.dart';
 import 'package:gotit/data/repositories/question_repository.dart';
+import 'package:gotit/dev/dev_demo_seeder.dart';
 import 'package:gotit/domain/services/book_importer.dart';
 import 'package:gotit/domain/services/package_service.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -217,9 +218,9 @@ void main() {
     });
   });
 
-  group('Bundled demo packages', () {
+  group('Bundled dev demo packages', () {
     test('every bundled demo imports cleanly', () async {
-      for (final asset in PackageService.demoPackageAssets) {
+      for (final asset in DevDemoSeeder.demoPackageAssets) {
         final file = File(asset);
         expect(file.existsSync(), isTrue, reason: 'missing $asset');
 
@@ -232,7 +233,7 @@ void main() {
       }
       expect(
         (await bookRepo.getBooks()).length,
-        PackageService.demoPackageAssets.length,
+        DevDemoSeeder.demoPackageAssets.length,
       );
     });
   });

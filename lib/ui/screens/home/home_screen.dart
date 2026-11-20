@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/config/app_environment.dart';
 import '../../../core/constants/app_keys.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../data/models/book.dart';
@@ -32,6 +33,7 @@ class HomeScreen extends StatefulWidget {
   final PackageService packageService;
   final UserAnswerRepository userAnswerRepository;
   final SrsRepository srsRepository;
+  final DemoSeedPort? demoSeeder;
 
   HomeScreen({
     super.key,
@@ -40,6 +42,7 @@ class HomeScreen extends StatefulWidget {
     required this.packageService,
     UserAnswerRepository? userAnswerRepository,
     SrsRepository? srsRepository,
+    this.demoSeeder,
   }) : userAnswerRepository = userAnswerRepository ?? UserAnswerRepository(),
        srsRepository = srsRepository ?? SrsRepository();
 
@@ -83,8 +86,6 @@ class _HomeScreenState extends State<HomeScreen> {
     switch (phase) {
       case ImportPhase.readingFile:
         return context.l10n.readingPackage;
-      case ImportPhase.loadingAsset:
-        return context.l10n.loadingBuiltInPackage;
       case ImportPhase.verifying:
         return context.l10n.verifyingPackage;
       case ImportPhase.saving:
@@ -152,13 +153,16 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _seedDemoPackages() async {
+    final seeder = widget.demoSeeder;
+    if (seeder == null) return;
+
     setState(() {
       _isImporting = true;
       _importStatus = context.l10n.loadingDemoBanks;
       _importProgress = 0.0;
     });
 
-    final successCount = await widget.packageService.seedDemoPackages(
+    final successCount = await seeder.seedDemoPackages(
       onProgress: (phase, progress) {
         if (mounted) {
           setState(() {
@@ -602,44 +606,64 @@ class _HomeScreenState extends State<HomeScreen> {
           message: context.l10n.tryDifferentSearch,
         );
       }
+      final supportsDemo = widget.demoSeeder != null;
       return EmptyState(
         icon: Icons.auto_stories_rounded,
         title: context.l10n.readyToPractice,
-        message: context.l10n.readyToPracticeMessage,
+        message: supportsDemo
+            ? context.l10n.readyToPracticeMessage
+            : context.l10n.readyToPracticePureMessage,
         action: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            FilledButton.icon(
-              key: AppKeys.homeSeedDemoButton,
-              onPressed: _seedDemoPackages,
-              icon: const Icon(Icons.download_rounded),
-              label: Text(context.l10n.loadDemoBanks),
-              style: FilledButton.styleFrom(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 20,
-                  vertical: 12,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-            ),
-            const SizedBox(height: 10),
-            OutlinedButton.icon(
-              key: AppKeys.homeImportFromFileButton,
-              onPressed: _importPackage,
-              icon: const Icon(Icons.file_upload_rounded),
-              label: Text(context.l10n.importFromFile),
-              style: OutlinedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 10,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
+            if (supportsDemo) ...[
+              FilledButton.icon(
+                key: AppKeys.homeSeedDemoButton,
+                onPressed: _seedDemoPackages,
+                icon: const Icon(Icons.download_rounded),
+                label: Text(context.l10n.loadDemoBanks),
+                style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 12,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
                 ),
               ),
-            ),
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                key: AppKeys.homeImportFromFileButton,
+                onPressed: _importPackage,
+                icon: const Icon(Icons.file_upload_rounded),
+                label: Text(context.l10n.importFromFile),
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 10,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
+            ] else
+              FilledButton.icon(
+                key: AppKeys.homeImportFromFileButton,
+                onPressed: _importPackage,
+                icon: const Icon(Icons.file_upload_rounded),
+                label: Text(context.l10n.importFromFile),
+                style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 12,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
           ],
         ),
       );

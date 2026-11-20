@@ -494,6 +494,12 @@ abstract class AppLocalizations {
   /// **'Load 7 built-in sample question banks covering all question types to test immediately, or import your own study packages.'**
   String get readyToPracticeMessage;
 
+  /// No description provided for @readyToPracticePureMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Import a .ezp question package from your device to start learning.'**
+  String get readyToPracticePureMessage;
+
   /// No description provided for @noResults.
   ///
   /// In en, this message translates to:
@@ -1166,6 +1172,12 @@ abstract class AppLocalizations {
   /// **'GotIt · Version {version}'**
   String versionLabel(String version);
 
+  /// No description provided for @versionLabelDev.
+  ///
+  /// In en, this message translates to:
+  /// **'GotIt Dev · Version {version}'**
+  String versionLabelDev(String version);
+
   /// No description provided for @craftedFor.
   ///
   /// In en, this message translates to:
@@ -1711,12 +1723,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Reading package...'**
   String get readingPackage;
-
-  /// No description provided for @loadingBuiltInPackage.
-  ///
-  /// In en, this message translates to:
-  /// **'Loading built-in package...'**
-  String get loadingBuiltInPackage;
 
   /// No description provided for @verifyingPackage.
   ///

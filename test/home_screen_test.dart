@@ -29,7 +29,7 @@ void main() {
   late PackageService packageService;
 
   setUp(() async {
-    SharedPreferences.setMockInitialValues({'has_auto_seeded_demo': true});
+    SharedPreferences.setMockInitialValues({});
 
     db = await databaseFactory.openDatabase(
       inMemoryDatabasePath,

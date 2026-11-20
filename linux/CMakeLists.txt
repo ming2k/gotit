@@ -50,6 +50,16 @@ endfunction()
 set(FLUTTER_MANAGED_DIR "${CMAKE_CURRENT_SOURCE_DIR}/flutter")
 add_subdirectory(${FLUTTER_MANAGED_DIR})
 
+if(FLUTTER_APP_FLAVOR STREQUAL "dev")
+  set(APPLICATION_ID "com.hihusky.gotit.dev")
+  set(APP_WINDOW_TITLE "GotIt Dev")
+elseif(FLUTTER_APP_FLAVOR STREQUAL "prod")
+  set(APPLICATION_ID "com.hihusky.gotit")
+  set(APP_WINDOW_TITLE "GotIt")
+else()
+  message(FATAL_ERROR "FLUTTER_APP_FLAVOR must be 'dev' or 'prod' (got '${FLUTTER_APP_FLAVOR}').")
+endif()
+
 # System-level dependencies.
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(GTK REQUIRED IMPORTED_TARGET gtk+-3.0)

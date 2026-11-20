@@ -231,6 +231,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Load 7 built-in sample question banks covering all question types to test immediately, or import your own study packages.';
 
   @override
+  String get readyToPracticePureMessage =>
+      'Import a .ezp question package from your device to start learning.';
+
+  @override
   String noResults(String query) {
     return 'No results for \"$query\"';
   }
@@ -644,6 +648,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String versionLabelDev(String version) {
+    return 'GotIt Dev · Version $version';
+  }
+
+  @override
   String get craftedFor =>
       'Crafted for focused, deliberate, and delightful learning';
 
@@ -950,9 +959,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get readingPackage => 'Reading package...';
-
-  @override
-  String get loadingBuiltInPackage => 'Loading built-in package...';
 
   @override
   String get verifyingPackage => 'Verifying and parsing package...';

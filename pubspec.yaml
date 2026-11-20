@@ -81,7 +81,9 @@ flutter:
 
   assets:
     - assets/audio/
-    - assets/demo_packages/
+    - path: assets/demo_packages/
+      flavors:
+        - dev
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images

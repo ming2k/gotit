@@ -21,7 +21,7 @@ A cross-platform native Flutter application for structured learning, question ba
   - **Test Mode**: Simulated exam mode with customizable question counts and timer.
   - **Preview Mode**: Read-only browsing with answers and explanations revealed.
 - **Package Management**: Import question banks from `.ezp` (Easy Quiz Package) files with image asset extraction.
-- **Built-in Demo Packages**: Instant one-click seeding in Settings for all 7 reference question types.
+- **Environment Isolation**: Separate `dev` (`com.hihusky.gotit.dev`) and `prod` (`com.hihusky.gotit`) flavors. The `dev` flavor auto-seeds 7 demo question banks on first launch and includes QA seeding controls; `prod` builds exclude all demo assets and dev/QA tooling.
 
 ## Getting Started
 
@@ -34,7 +34,12 @@ A cross-platform native Flutter application for structured learning, question ba
 
 ```bash
 flutter pub get
-flutter run
+
+# Development flavor (com.hihusky.gotit.dev, auto-seeds demo banks)
+flutter run --flavor dev -t lib/main_dev.dart
+
+# Production flavor in debug mode (com.hihusky.gotit, pure clean UI)
+flutter run --flavor prod -t lib/main_prod.dart
 ```
 
 ### Test
@@ -48,10 +53,10 @@ flutter analyze
 
 Release signing is intentionally fail-closed. Create `android/key.properties` from
 `android/key.properties.example` (or run `tool/generate_keystore.sh` once) before
-building an Android release:
+building a production Android release:
 
 ```bash
-flutter build appbundle --release
+flutter build appbundle --release --flavor prod -t lib/main_prod.dart
 ```
 
 CI runs analysis, tests, a coverage gate, and a debug build. Tagged releases build
@@ -63,5 +68,7 @@ a signed AAB and an unsigned iOS compile check. See
 - [Architecture Overview](docs/explanation/architecture-overview.md)
 - [Database Design](docs/explanation/database-design.md)
 - [Backup Format](docs/reference/backup-format.md)
+- [Build & Release Guide](docs/dev/build-and-release.md)
+- [Development & Debugging Guide](docs/dev/development-and-debugging.md)
 - [Manual Testing Guide](docs/dev/manual-testing.md)
 - [Architecture Decision Records](docs/index.md#7-architecture-decision-records-adrs)

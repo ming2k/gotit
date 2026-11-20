@@ -44,23 +44,23 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze --fatal-infos
       - run: flutter test
-      - run: flutter build appbundle --release --dart-define=SENTRY_DSN="${{ secrets.SENTRY_DSN }}"
+      - run: flutter build appbundle --release --flavor prod -t lib/main_prod.dart --dart-define=SENTRY_DSN="${{ secrets.SENTRY_DSN }}"
 
       - name: Checksums
-        run: sha256sum build/app/outputs/bundle/release/app-release.aab > app-release.aab.sha256
+        run: sha256sum build/app/outputs/bundle/prodRelease/app-prod-release.aab > app-prod-release.aab.sha256
 
       - uses: actions/upload-artifact@v4
         with:
           name: android-release
           path: |
-            build/app/outputs/bundle/release/app-release.aab
-            app-release.aab.sha256
+            build/app/outputs/bundle/prodRelease/app-prod-release.aab
+            app-prod-release.aab.sha256
 
       - uses: softprops/action-gh-release@v2
         with:
           files: |
-            build/app/outputs/bundle/release/app-release.aab
-            app-release.aab.sha256
+            build/app/outputs/bundle/prodRelease/app-prod-release.aab
+            app-prod-release.aab.sha256
 
   ios-compile:
     runs-on: macos-latest
@@ -72,4 +72,4 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
-      - run: flutter build ios --release --no-codesign
+      - run: flutter build ios --release --flavor prod -t lib/main_prod.dart --no-codesign

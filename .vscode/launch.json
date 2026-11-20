@@ -2,22 +2,36 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "GotIt (Debug)",
+      "name": "GotIt Dev (Debug)",
       "request": "launch",
       "type": "dart",
-      "flutterMode": "debug"
+      "program": "lib/main_dev.dart",
+      "flutterMode": "debug",
+      "args": ["--flavor", "dev"]
     },
     {
-      "name": "GotIt (Profile)",
+      "name": "GotIt Dev (Release)",
       "request": "launch",
       "type": "dart",
-      "flutterMode": "profile"
+      "program": "lib/main_dev.dart",
+      "flutterMode": "release",
+      "args": ["--flavor", "dev"]
     },
     {
-      "name": "GotIt (Release)",
+      "name": "GotIt Prod (Debug)",
       "request": "launch",
       "type": "dart",
-      "flutterMode": "release"
+      "program": "lib/main_prod.dart",
+      "flutterMode": "debug",
+      "args": ["--flavor", "prod"]
+    },
+    {
+      "name": "GotIt Prod (Release)",
+      "request": "launch",
+      "type": "dart",
+      "program": "lib/main_prod.dart",
+      "flutterMode": "release",
+      "args": ["--flavor", "prod"]
     }
   ]
 }

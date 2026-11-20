@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/config/app_environment.dart';
 import '../../../core/constants/app_keys.dart';
 import '../../../data/database/app_database.dart';
 import '../../../data/repositories/settings_repository.dart';
@@ -22,11 +23,13 @@ import 'practice_settings_screen.dart';
 class SettingsScreen extends StatefulWidget {
   final PackageService packageService;
   final ValueListenable<int>? refreshSignal;
+  final AppEnvironment environment;
 
   const SettingsScreen({
     super.key,
     required this.packageService,
     this.refreshSignal,
+    this.environment = const AppEnvironment.prod(),
   });
 
   @override
@@ -184,7 +187,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         : context.l10n.manage,
                     onTap: () => _open(
                       context,
-                      DataSettingsScreen(packageService: widget.packageService),
+                      DataSettingsScreen(
+                        packageService: widget.packageService,
+                        demoSeeder: widget.environment.demoSeeder,
+                      ),
                     ),
                   ),
                 ),
@@ -291,7 +297,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           const SizedBox(height: 8),
           Text(
-            context.l10n.versionLabel(_version.isEmpty ? '1.0.0' : _version),
+            widget.environment.isDev
+                ? context.l10n.versionLabelDev(
+                    _version.isEmpty ? '1.0.0' : _version,
+                  )
+                : context.l10n.versionLabel(
+                    _version.isEmpty ? '1.0.0' : _version,
+                  ),
             style: theme.textTheme.bodySmall?.copyWith(
               fontWeight: FontWeight.w600,
               color: theme.colorScheme.onSurfaceVariant,

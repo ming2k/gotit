@@ -20,7 +20,7 @@ flutter doctor
 
 ## 2. Standard Flutter Workflow
 
-There is no need for custom wrapper scripts; GotIt uses standard, native Flutter commands:
+GotIt separates `dev` (`com.hihusky.gotit.dev`) and `prod` (`com.hihusky.gotit`) at both the native flavor and Dart entrypoint boundaries using standard Flutter CLI options:
 
 ```bash
 cd gotit
@@ -34,8 +34,11 @@ flutter analyze
 # 3. Run all unit and widget tests
 flutter test
 
-# 4. Launch the application on the default connected device/desktop
-flutter run
+# 4. Launch the dev flavor (auto-seeds 7 built-in demo banks on first launch)
+flutter run --flavor dev -t lib/main_dev.dart
+
+# 5. Or launch the pure prod flavor on an isolated clean sandbox
+flutter run --flavor prod -t lib/main_prod.dart
 ```
 
 ---
@@ -59,10 +62,10 @@ When running via `flutter run`, the terminal session connects directly to the Da
 ## 4. IDE Debugging (VS Code & Android Studio)
 
 ### Visual Studio Code
-1. Open the `/data/projects/gotit` folder in VS Code.
+1. Open the project folder in VS Code.
 2. Install the **Flutter** and **Dart** extensions from the Extensions marketplace.
-3. Open `lib/main.dart` or any screen file.
-4. Press `F5` (or select **GotIt (Debug)** in the Run & Debug view).
+3. Open `lib/main_dev.dart`, `lib/main_prod.dart`, or any screen file.
+4. Press `F5` (or select **GotIt Dev (Debug)** / **GotIt Prod (Debug)** in the Run & Debug view).
 5. Set breakpoints by clicking the margin next to line numbers. Execution will pause when breakpoints are reached, allowing live variable inspection, expression evaluation, and stepping.
 
 ### Android Studio / IntelliJ
@@ -121,20 +124,24 @@ Release packaging is fail-closed. A debug certificate is never used for release.
 # One-time local signing identity generation
 ./tool/generate_keystore.sh
 
-# Verify the generated key.properties points at the private keystore
-flutter build appbundle --release
+# Build the signed production AAB (requires android/key.properties)
+flutter build appbundle --release --flavor prod -t lib/main_prod.dart
+
+# Build a debug-signed dev release APK (for local AOT testing with demo data)
+flutter build apk --release --flavor dev -t lib/main_dev.dart
 ```
 
 CI runs `flutter analyze --fatal-infos`, `flutter test --coverage`, a line-coverage
-floor, a debug APK build, and a Linux desktop compile. The release workflow injects
-the Android keystore from protected secrets and publishes a signed AAB plus a
-SHA-256 checksum. The iOS job performs a `--no-codesign` compile check; distribution
-signing is configured on the macOS release runner.
+floor, debug APK builds for both `dev` and `prod`, and Linux desktop compiles for
+both flavors. The release workflow injects the Android keystore from protected
+secrets and publishes a signed `prod` AAB (`app-prod-release.aab`) plus a
+SHA-256 checksum. The iOS job performs a `--no-codesign` compile check for the
+`prod` flavor; distribution signing is configured on the macOS release runner.
 
 Crash reporting is local by default. Inject a Sentry DSN to enable the remote sink:
 
 ```bash
-flutter build appbundle --release --dart-define=SENTRY_DSN=https://...
+flutter build appbundle --release --flavor prod -t lib/main_prod.dart --dart-define=SENTRY_DSN=https://...
 ```
 
 Diagnostics are capped at 5 MB in the application support directory and never
@@ -176,10 +183,10 @@ Do not hardcode user-visible English text in widgets. Use `context.l10n.<key>` f
 
 ---
 
-## 10. Immediate In-App QA Seeding
+## 10. Immediate In-App QA Seeding (`dev` Flavor Only)
 
-During manual testing or UI development:
-1. Open the running app (`flutter run`).
-2. Go to **Settings** -> **Data & Storage** -> **Sample Data & QA**.
-3. Tap **Import 7 Built-in Demo Banks**.
-4. The database is instantly populated with 7 question banks covering all question formats (Single Choice, Multi-blank Cloze, 3D Flashcards, LaTeX formulas, Reading passages), enabling instant functional verification.
+Demo packages (`assets/demo_packages/`) are bundled exclusively in the `dev` flavor (`com.hihusky.gotit.dev`) and omitted completely from `prod` (`com.hihusky.gotit`).
+
+1. Launch the `dev` flavor (`flutter run --flavor dev -t lib/main_dev.dart`).
+2. On a fresh installation, `DevDemoSeeder` automatically imports all 7 built-in demo banks on startup so the library is ready for debugging immediately.
+3. If you clear the database during testing and want to re-import the samples, tap **Load 7 Built-in Demo Banks** on the empty Library screen or go to **Settings** -> **Data & Storage** -> **Sample Data & QA** -> **Import 7 Built-in Demo Banks**.
