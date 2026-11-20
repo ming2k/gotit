@@ -4,6 +4,32 @@ All notable changes to GotIt are documented in this file. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 semantic versioning.
 
+## [1.0.1] - 2026-11-20
+
+### Added
+
+- Isolated `dev` and `prod` flavors across Android, iOS, and Linux with distinct
+  application IDs, display names, launcher icons, and Dart entrypoints.
+- `DemoSeedPort` abstraction with a development-only `DevDemoSeeder` that seeds
+  the 7 demo banks once on first launch.
+- ADR-0012 and the Build & Release Engineering Guide covering the flavor matrix,
+  signing, fail-closed guards, and CI workflows.
+
+### Changed
+
+- Split `lib/main.dart` into `lib/main_dev.dart` and `lib/main_prod.dart` over a
+  shared `lib/bootstrap.dart`, and reject flavor/entrypoint mismatches at startup
+  and build time.
+- Demo `.ezp` assets are bundled only for `dev`; `prod` builds remove demo assets,
+  QA seeding controls, and internal error details.
+- Sentry reports now carry the active flavor and environment.
+- Upgraded Android Gradle Plugin, Gradle, Kotlin, and Flutter dependencies.
+
+### Fixed
+
+- Tapping choice and flashcard text now selects answers across the whole card, and
+  cloze stems render correctly in test result review.
+
 ## [1.0.0] - 2026-11-09
 
 ### Added
