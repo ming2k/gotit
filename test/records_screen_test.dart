@@ -1,14 +1,14 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:gotit/l10n/l10n.dart';
 import 'package:gotit/core/theme/app_theme.dart';
 import 'package:gotit/data/database/app_database.dart';
 import 'package:gotit/data/models/book.dart';
 import 'package:gotit/data/models/study_session.dart';
 import 'package:gotit/data/repositories/book_repository.dart';
 import 'package:gotit/data/repositories/study_session_repository.dart';
+import 'package:gotit/l10n/l10n.dart';
 import 'package:gotit/ui/common/metric_card.dart';
 import 'package:gotit/ui/screens/records/records_screen.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
@@ -18,6 +18,7 @@ void main() {
   });
 
   late Database db;
+  late AppDatabase appDb;
   late BookRepository bookRepo;
   late StudySessionRepository sessionRepo;
 
@@ -31,10 +32,10 @@ void main() {
         },
       ),
     );
-    AppDatabase.setMockInstance(db);
+    appDb = AppDatabase.attach(db);
 
-    bookRepo = BookRepository(AppDatabase.instance);
-    sessionRepo = StudySessionRepository(AppDatabase.instance);
+    bookRepo = BookRepository(appDb);
+    sessionRepo = StudySessionRepository(appDb);
   });
 
   tearDown(() async {
@@ -47,7 +48,7 @@ void main() {
     await tester.runAsync(() async {
       await tester.pumpWidget(
         MaterialApp(
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          localizationsDelegates: appLocalizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           theme: AppTheme.lightTheme,
           home: RecordsScreen(
@@ -117,7 +118,7 @@ void main() {
 
         await tester.pumpWidget(
           MaterialApp(
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            localizationsDelegates: appLocalizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
             theme: AppTheme.lightTheme,
             home: RecordsScreen(

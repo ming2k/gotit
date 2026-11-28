@@ -1,6 +1,6 @@
-import 'package:flutter/material.dart';
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
-import 'package:gotit/l10n/l10n.dart';
 import 'package:gotit/core/constants/app_keys.dart';
 import 'package:gotit/core/theme/app_theme.dart';
 import 'package:gotit/data/database/app_database.dart';
@@ -11,7 +11,10 @@ import 'package:gotit/data/repositories/srs_repository.dart';
 import 'package:gotit/data/repositories/study_session_repository.dart';
 import 'package:gotit/data/repositories/user_answer_repository.dart';
 import 'package:gotit/domain/services/package_service.dart';
+import 'package:gotit/l10n/l10n.dart';
+import 'package:gotit/platform/app_paths.dart';
 import 'package:gotit/ui/screens/home/home_screen.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -22,6 +25,8 @@ void main() {
   });
 
   late Database db;
+  late AppDatabase appDb;
+  late Directory tmp;
   late BookRepository bookRepo;
   late StudySessionRepository sessionRepo;
   late UserAnswerRepository userAnswerRepo;
@@ -30,6 +35,11 @@ void main() {
 
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
+
+    tmp = Directory.systemTemp.createTempSync('gotit_home_test_');
+    addTearDown(() {
+      if (tmp.existsSync()) tmp.deleteSync(recursive: true);
+    });
 
     db = await databaseFactory.openDatabase(
       inMemoryDatabasePath,
@@ -40,13 +50,16 @@ void main() {
         },
       ),
     );
-    AppDatabase.setMockInstance(db);
+    appDb = AppDatabase.attach(db);
 
-    bookRepo = BookRepository(AppDatabase.instance);
-    sessionRepo = StudySessionRepository(AppDatabase.instance);
-    userAnswerRepo = UserAnswerRepository(AppDatabase.instance);
-    srsRepo = SrsRepository(AppDatabase.instance);
-    packageService = PackageService();
+    bookRepo = BookRepository(appDb);
+    sessionRepo = StudySessionRepository(appDb);
+    userAnswerRepo = UserAnswerRepository(appDb);
+    srsRepo = SrsRepository(appDb);
+    packageService = PackageService(
+      paths: DirectoryAppPaths(tmp),
+      database: appDb,
+    );
   });
 
   tearDown(() async {
@@ -57,7 +70,7 @@ void main() {
     await tester.runAsync(() async {
       await tester.pumpWidget(
         MaterialApp(
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          localizationsDelegates: appLocalizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           theme: AppTheme.lightTheme,
           home: HomeScreen(

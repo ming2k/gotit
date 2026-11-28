@@ -2,8 +2,8 @@ import 'dart:async';
 import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import 'core/config/app_environment.dart';
@@ -19,6 +19,10 @@ import 'data/security/secret_store.dart';
 import 'domain/services/backup_service.dart';
 import 'domain/services/package_service.dart';
 import 'l10n/l10n.dart';
+import 'platform/app_capabilities.dart';
+import 'platform/app_paths.dart';
+import 'platform/app_services.dart';
+import 'platform/file_dialog.dart';
 import 'ui/common/app_error_widget.dart';
 import 'ui/screens/main_navigation_screen.dart';
 import 'ui/screens/startup_failure_screen.dart';
@@ -34,13 +38,37 @@ Future<void> bootstrapApp(AppEnvironment environment) async {
     () async {
       // Binding initialization and runApp must happen in the same zone.
       WidgetsFlutterBinding.ensureInitialized();
-      SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+
+      final AppServices services;
+      try {
+        services = await createAppServices();
+      } catch (error, stack) {
+        FlutterError.reportError(
+          FlutterErrorDetails(
+            exception: error,
+            stack: stack,
+            library: 'gotit.bootstrap',
+          ),
+        );
+        runApp(
+          StartupFailureApp(
+            error: error,
+            exposeErrorDetails: environment.exposeErrorDetails,
+            onRetry: () => bootstrapApp(environment),
+          ),
+        );
+        return;
+      }
+
+      if (services.capabilities.systemChrome) {
+        SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+      }
 
       final context = await CrashContext.load(AppDatabase.schemaVersion);
       final createdReporter = await _createReporter(context, environment);
       reporter = createdReporter;
       _installErrorHandlers(createdReporter, environment);
-      await _startApp(createdReporter, environment);
+      await _startApp(createdReporter, environment, services);
     },
     (error, stack) {
       reporter?.recordError(
@@ -70,10 +98,7 @@ Future<CrashReporter> _createReporter(
   }
 }
 
-void _installErrorHandlers(
-  CrashReporter reporter,
-  AppEnvironment environment,
-) {
+void _installErrorHandlers(CrashReporter reporter, AppEnvironment environment) {
   FlutterError.onError = (details) {
     reporter.recordError(
       details.exception,
@@ -106,34 +131,63 @@ void _installErrorHandlers(
 
 Future<void> _startApp(
   CrashReporter reporter,
-  AppEnvironment environment, {
+  AppEnvironment environment,
+  AppServices services, {
   bool allowWithoutSecrets = false,
 }) async {
   try {
-    await AppDatabase.discardPreProductionDatabase();
-    final settings = await SettingsRepository.create(
-      secretStore: allowWithoutSecrets ? const UnavailableSecretStore() : null,
+    final secretStore = allowWithoutSecrets
+        ? const UnavailableSecretStore()
+        : services.secretStore;
+    if (!allowWithoutSecrets && services.capabilities.probeSecureStorage) {
+      await secretStore.verify();
+    }
+
+    await services.database.discardPreProductionDatabase();
+    final settings = await SettingsRepository.create(secretStore: secretStore);
+
+    final packageService = PackageService(
+      paths: services.paths,
+      database: services.database,
+      fileDialog: services.fileDialog,
     );
     try {
-      await BackupService.create().then(
-        (service) => service.recoverInterruptedRestore(),
-      );
-      await PackageService().reconcilePendingImports();
+      await BackupService.create(
+        paths: services.paths,
+        database: services.database,
+        packageService: packageService,
+      ).then((service) => service.recoverInterruptedRestore());
+      await packageService.reconcilePendingImports();
     } catch (error, stack) {
       reporter.recordError(error, stack, operation: 'package_reconciliation');
     }
-    if (environment.demoSeeder != null) {
-      await environment.demoSeeder!.seedOnFirstLaunch(reporter);
+
+    final seeder = environment.demoSeederFactory?.call(services);
+    if (seeder != null) {
+      await seeder.seedOnFirstLaunch(reporter);
     }
-    await reporter.recordBreadcrumb('application_started:${environment.flavor.name}');
+
+    await reporter.recordBreadcrumb(
+      'application_started:${environment.flavor.name}',
+    );
     runApp(
       MultiProvider(
         providers: [
           Provider<AppEnvironment>.value(value: environment),
+          Provider<AppServices>.value(value: services),
+          Provider<AppDatabase>.value(value: services.database),
+          Provider<AppPaths>.value(value: services.paths),
+          Provider<AppCapabilities>.value(value: services.capabilities),
+          Provider<FileDialogPort>.value(value: services.fileDialog),
           ChangeNotifierProvider.value(value: settings),
           Provider<CrashReporter>.value(value: reporter),
         ],
-        child: GotItApp(settings: settings, environment: environment),
+        child: GotItApp(
+          settings: settings,
+          environment: environment,
+          services: services,
+          demoSeeder: seeder,
+        ),
       ),
     );
   } catch (error, stack) {
@@ -142,9 +196,13 @@ Future<void> _startApp(
       StartupFailureApp(
         error: error,
         exposeErrorDetails: environment.exposeErrorDetails,
-        onRetry: () => _startApp(reporter, environment),
-        onContinueWithoutAi: () =>
-            _startApp(reporter, environment, allowWithoutSecrets: true),
+        onRetry: () => _startApp(reporter, environment, services),
+        onContinueWithoutAi: () => _startApp(
+          reporter,
+          environment,
+          services,
+          allowWithoutSecrets: true,
+        ),
       ),
     );
   }
@@ -153,11 +211,15 @@ Future<void> _startApp(
 class GotItApp extends StatefulWidget {
   final SettingsRepository settings;
   final AppEnvironment environment;
+  final AppServices services;
+  final DemoSeedPort? demoSeeder;
 
   const GotItApp({
     super.key,
     required this.settings,
+    required this.services,
     this.environment = const AppEnvironment.prod(),
+    this.demoSeeder,
   });
 
   @override
@@ -174,10 +236,15 @@ class _GotItAppState extends State<GotItApp> {
   @override
   void initState() {
     super.initState();
-    _bookRepository = BookRepository();
-    _sessionRepository = StudySessionRepository();
-    _collectionRepository = CollectionRepository();
-    _packageService = PackageService();
+    final database = widget.services.database;
+    _bookRepository = BookRepository(database);
+    _sessionRepository = StudySessionRepository(database);
+    _collectionRepository = CollectionRepository(database);
+    _packageService = PackageService(
+      paths: widget.services.paths,
+      database: database,
+      fileDialog: widget.services.fileDialog,
+    );
   }
 
   ThemeMode _resolveThemeMode(String mode) {
@@ -227,7 +294,7 @@ class _GotItAppState extends State<GotItApp> {
             darkTheme: AppTheme.darkTheme,
             themeMode: _resolveThemeMode(settings.themeMode),
             locale: _resolveLocale(settings.locale),
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            localizationsDelegates: appLocalizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
             home: MainNavigationScreen(
               key: ValueKey(revision),
@@ -236,6 +303,7 @@ class _GotItAppState extends State<GotItApp> {
               collectionRepository: _collectionRepository,
               packageService: _packageService,
               environment: widget.environment,
+              demoSeeder: widget.demoSeeder,
             ),
           );
         },

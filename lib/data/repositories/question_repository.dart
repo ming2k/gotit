@@ -5,7 +5,7 @@ import '../models/question_type.dart';
 class QuestionRepository {
   final AppDatabase _db;
 
-  QuestionRepository([AppDatabase? db]) : _db = db ?? AppDatabase.instance;
+  QuestionRepository(this._db);
 
   Future<List<Question>> getQuestions(int bookId) async {
     final db = await _db.database;

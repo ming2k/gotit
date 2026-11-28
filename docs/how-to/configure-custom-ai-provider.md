@@ -1,6 +1,6 @@
 # How to Configure AI Tutor Providers
 
-This guide explains how to configure **GotIt**'s in-quiz AI companion with official providers (Google AI Studio, OpenAI, DeepSeek), custom reverse proxies, or the Estuary gateway.
+This guide explains how to configure **GotIt**'s in-quiz AI companion with official providers (Google AI Studio, OpenAI, DeepSeek), the OpenCode Go subscription relay, custom reverse proxies, or the Estuary gateway.
 
 ---
 
@@ -12,6 +12,7 @@ GotIt separates **Provider** (service authority and credentials), **Protocol** (
 | :--- | :--- | :--- | :--- | :--- |
 | **Estuary** | Responses API, Gemini SSE | Responses API | Yes | `https://ai.hihusky.com` |
 | **DeepSeek** | Responses API | Responses API | No | `https://api.deepseek.com` |
+| **OpenCode Go** | OpenAI Chat Completions | OpenAI Chat Completions | No | `https://opencode.ai/zen/go/v1` |
 | **Google AI Studio** | Native SSE, OpenAI Chat Completions | Native SSE | No | `https://generativelanguage.googleapis.com` |
 | **OpenAI** | Responses API | Responses API | No | `https://api.openai.com` |
 | **Custom Gateway** | Responses API, Native SSE, OpenAI Chat Completions | Responses API | Yes | User-provided reverse proxy / relay |
@@ -25,6 +26,7 @@ GotIt separates **Provider** (service authority and credentials), **Protocol** (
 3. Select your desired **Provider Gateway**:
    - Choose `Estuary` to use the primary gateway.
    - Choose `DeepSeek` to connect directly via modern Responses API protocol with an official DeepSeek API key.
+   - Choose `OpenCode Go` to use an OpenCode Go subscription key against the `https://opencode.ai/zen/go/v1` relay.
    - Choose `Google AI Studio` if using an API key from Google AI Studio (`aistudio.google.com`).
    - Choose `OpenAI` to connect directly via modern Responses API with an official OpenAI API key.
    - Choose `Custom Gateway` if connecting to private relays, Ollama, or third-party proxies.
@@ -60,6 +62,15 @@ See [ADR-0007](../adr/0007-secret-storage-and-credential-lifecycle.md) for the f
    - **Google AI Studio (Native SSE)** (Recommended): Direct native streaming to Google's Generative Language API (`https://generativelanguage.googleapis.com`). Supports native system instructions, thinking budget configuration, and safety filters.
    - **OpenAI (Chat Completions)**: Automatically routes to Google AI Studio's OpenAI compatibility gateway (`/v1beta/openai/chat/completions`).
 5. Paste your API key into the **API Key** field and tap **Test AI Gateway Connection**.
+
+### 2.3 OpenCode Go Setup Details
+
+1. Subscribe to OpenCode Go at [opencode.ai/go](https://opencode.ai/go) and copy the subscription API key from your account.
+2. In GotIt **AI Tutor Settings**, select provider `OpenCode Go`.
+3. Select a model: `DeepSeek V4.1 Flash` (default, lowest cost), `DeepSeek V4 Pro`, `GLM-5.3`, `GLM-5.3 Flash`, `Qwen3.8 Flash`, `Qwen3.8 Max`, or `Kimi K3`. Any other id the relay serves can be entered through `Custom Model...`.
+4. Paste the subscription key into the **API Key** field and tap **Test AI Gateway Connection**.
+
+OpenCode Go requires a stable `x-opencode-session` identifier on every request so the relay can pin the conversation to one upstream backend. GotIt generates a per-session identifier inside `AiService` and attaches `x-opencode-session`, `x-opencode-client`, and a per-request `x-opencode-request` through the provider's channel affinity, so the setting is automatic. A new practice session starts a fresh affinity; no identifier is persisted or exposed to the user. See [ADR-0013](../adr/0013-relay-channel-affinity-and-opencode-go.md) for the design rationale.
 
 ---
 

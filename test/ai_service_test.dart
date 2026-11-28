@@ -21,10 +21,11 @@ void main() {
     AiProtocol protocol = AiProtocol.responses,
     String baseUrl = 'https://api.test',
     String model = 'test-model',
+    String provider = 'estuary',
   }) async {
     final prefs = await SharedPreferences.getInstance();
     final settings = SettingsRepository(prefs, InMemorySecretStore());
-    await settings.switchProvider('estuary');
+    await settings.switchProvider(provider);
     await settings.setAiProtocol(protocol);
     await settings.setAiBaseUrl(baseUrl);
     await settings.setAiModel(model);
@@ -68,6 +69,74 @@ void main() {
         .toList();
 
     expect(chunks, ['Four', '!']);
+  });
+
+  test(
+    'OpenCode Go streaming requests carry session-affinity headers',
+    () async {
+      final settings = await settingsWithKey(
+        key: 'oc_sk_test',
+        provider: 'opencode-go',
+        protocol: AiProtocol.openai,
+        baseUrl: 'https://opencode.ai/zen/go/v1',
+        model: 'deepseek-v4.1-flash',
+      );
+      late http.Request captured;
+      final client = MockClient((request) async {
+        captured = request;
+        return http.Response(
+          'data: {"choices":[{"delta":{"content":"OK"}}]}\n\n'
+          'data: [DONE]\n\n',
+          200,
+        );
+      });
+      final service = AiService(
+        settings,
+        client: client,
+        sessionId: 'ses_test123',
+      );
+      addTearDown(service.dispose);
+
+      final chunks = await service
+          .streamChat(question: question, history: const [])
+          .toList();
+
+      expect(chunks, ['OK']);
+      expect(
+        captured.url.toString(),
+        'https://opencode.ai/zen/go/v1/chat/completions',
+      );
+      expect(captured.headers['Authorization'], 'Bearer oc_sk_test');
+      expect(captured.headers['x-opencode-session'], 'ses_test123');
+      expect(captured.headers['x-opencode-client'], 'cli');
+      expect(captured.headers['x-opencode-request'], startsWith('req_'));
+    },
+  );
+
+  test('OpenCode Go connection test reuses the session identity', () async {
+    final settings = await settingsWithKey(
+      key: 'oc_sk_test',
+      provider: 'opencode-go',
+      protocol: AiProtocol.openai,
+      baseUrl: 'https://opencode.ai/zen/go/v1',
+      model: 'deepseek-v4.1-flash',
+    );
+    final sessions = <String>[];
+    final client = MockClient((request) async {
+      sessions.add(request.headers['x-opencode-session'] ?? '');
+      return http.Response('{"choices":[{"message":{"content":"OK"}}]}', 200);
+    });
+    final service = AiService(
+      settings,
+      client: client,
+      sessionId: 'ses_test456',
+    );
+    addTearDown(service.dispose);
+
+    await service.testConnection();
+    await service.streamChat(question: question, history: const []).toList();
+
+    expect(sessions, ['ses_test456', 'ses_test456']);
   });
 
   test('redacts the API key from provider errors', () async {

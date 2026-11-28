@@ -30,6 +30,7 @@ Authoritative specifications, algorithm formulas, and schemas:
 - [EZP Package Format (v2)](reference/package-format.md) — The strict, versioned `.ezp` package contract and every supported question type.
 - [SuperMemo-2 (SM-2) Scheduling Reference](reference/srs-algorithm.md) — Mathematical formulas, review states, intervals, and Ease Factor clamping.
 - [Backup Format Reference](reference/backup-format.md) — The `.gotitbackup` archive, manifest, validation limits, and atomic restore contract.
+- [Supported Platforms](reference/supported-platforms.md) — Support tiers, runtime dependencies, data locations, capability matrix, and known limitations.
 - [Database Schema Reference](explanation/database-design.md) — The 10 relational SQLite tables, column types, and cascade rules.
 
 ---
@@ -77,3 +78,5 @@ Historical record of critical architectural decisions and trade-offs:
 - [ADR-0010: Internationalization and Accessibility Baseline](adr/0010-internationalization-and-accessibility.md)
 - [ADR-0011: Isolated Package Import and Atomic Asset Installation](adr/0011-isolated-import-and-atomic-assets.md)
 - [ADR-0012: Environment Flavors and Pure Production Builds](adr/0012-environment-flavors-and-pure-production.md)
+- [ADR-0013: Relay Channel Affinity and the OpenCode Go Provider](adr/0013-relay-channel-affinity-and-opencode-go.md)
+- [ADR-0014: Multi-Platform Runtime, Desktop Data Policy, and Platform Capabilities](adr/0014-multi-platform-runtime-and-desktop-support.md)

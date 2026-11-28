@@ -207,6 +207,7 @@ void main() {
 
   group('BookImporter', () {
     late Database db;
+    late AppDatabase appDb;
     late BookImporter importer;
     late BookRepository bookRepo;
     late NodeRepository nodeRepo;
@@ -221,11 +222,11 @@ void main() {
           onCreate: (db, version) async => AppDatabase.createSchema(db),
         ),
       );
-      AppDatabase.setMockInstance(db);
-      importer = BookImporter(AppDatabase.instance);
-      bookRepo = BookRepository(AppDatabase.instance);
-      nodeRepo = NodeRepository(AppDatabase.instance);
-      questionRepo = QuestionRepository(AppDatabase.instance);
+      appDb = AppDatabase.attach(db);
+      importer = BookImporter(appDb);
+      bookRepo = BookRepository(appDb);
+      nodeRepo = NodeRepository(appDb);
+      questionRepo = QuestionRepository(appDb);
     });
 
     tearDown(() async {

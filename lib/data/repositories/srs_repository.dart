@@ -7,7 +7,7 @@ import '../../domain/services/srs_service.dart';
 class SrsRepository {
   final AppDatabase _db;
 
-  SrsRepository([AppDatabase? db]) : _db = db ?? AppDatabase.instance;
+  SrsRepository(this._db);
 
   Future<SrsState> getState(int questionId, int bookId) async {
     final db = await _db.database;

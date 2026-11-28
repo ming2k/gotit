@@ -1,16 +1,20 @@
-import 'package:flutter/material.dart';
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
-import 'package:gotit/l10n/l10n.dart';
+import 'package:gotit/core/constants/app_keys.dart';
+import 'package:gotit/core/theme/app_theme.dart';
 import 'package:gotit/data/database/app_database.dart';
 import 'package:gotit/data/repositories/book_repository.dart';
 import 'package:gotit/data/repositories/collection_repository.dart';
 import 'package:gotit/data/repositories/settings_repository.dart';
-import 'package:gotit/data/security/secret_store.dart';
 import 'package:gotit/data/repositories/study_session_repository.dart';
+import 'package:gotit/data/security/secret_store.dart';
 import 'package:gotit/domain/services/package_service.dart';
-import 'package:gotit/core/constants/app_keys.dart';
-import 'package:gotit/core/theme/app_theme.dart';
+import 'package:gotit/l10n/l10n.dart';
+import 'package:gotit/platform/app_paths.dart';
+import 'package:gotit/platform/file_dialog.dart';
 import 'package:gotit/ui/screens/main_navigation_screen.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -27,6 +31,11 @@ void main() {
     final settingsRepo = SettingsRepository(prefs, InMemorySecretStore());
 
     late Database db;
+    late AppDatabase appDb;
+    final tmp = Directory.systemTemp.createTempSync('gotit_widget_');
+    addTearDown(() {
+      if (tmp.existsSync()) tmp.deleteSync(recursive: true);
+    });
     await tester.runAsync(() async {
       db = await databaseFactory.openDatabase(
         inMemoryDatabasePath,
@@ -37,20 +46,30 @@ void main() {
           },
         ),
       );
-      AppDatabase.setMockInstance(db);
+      appDb = AppDatabase.attach(db);
     });
 
-    final bookRepo = BookRepository(AppDatabase.instance);
-    final sessionRepo = StudySessionRepository(AppDatabase.instance);
-    final collectionRepo = CollectionRepository(AppDatabase.instance);
-    final packageService = PackageService();
+    final bookRepo = BookRepository(appDb);
+    final sessionRepo = StudySessionRepository(appDb);
+    final collectionRepo = CollectionRepository(appDb);
+    final packageService = PackageService(
+      paths: DirectoryAppPaths(tmp),
+      database: appDb,
+    );
 
     await tester.runAsync(() async {
       await tester.pumpWidget(
         MultiProvider(
-          providers: [ChangeNotifierProvider.value(value: settingsRepo)],
+          providers: [
+            ChangeNotifierProvider.value(value: settingsRepo),
+            Provider<AppDatabase>.value(value: appDb),
+            Provider<AppPaths>.value(value: DirectoryAppPaths(tmp)),
+            Provider<FileDialogPort>.value(
+              value: PlatformFileDialog(useNativeDialogs: false),
+            ),
+          ],
           child: MaterialApp(
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            localizationsDelegates: appLocalizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
             theme: AppTheme.lightTheme,
             home: MainNavigationScreen(
@@ -145,6 +164,11 @@ void main() {
       final settingsRepo = SettingsRepository(prefs, InMemorySecretStore());
 
       late Database db;
+      late AppDatabase appDb;
+      final tmp = Directory.systemTemp.createTempSync('gotit_widget_');
+      addTearDown(() {
+        if (tmp.existsSync()) tmp.deleteSync(recursive: true);
+      });
       await tester.runAsync(() async {
         db = await databaseFactory.openDatabase(
           inMemoryDatabasePath,
@@ -155,20 +179,30 @@ void main() {
             },
           ),
         );
-        AppDatabase.setMockInstance(db);
+        appDb = AppDatabase.attach(db);
       });
 
-      final bookRepo = BookRepository(AppDatabase.instance);
-      final sessionRepo = StudySessionRepository(AppDatabase.instance);
-      final collectionRepo = CollectionRepository(AppDatabase.instance);
-      final packageService = PackageService();
+      final bookRepo = BookRepository(appDb);
+      final sessionRepo = StudySessionRepository(appDb);
+      final collectionRepo = CollectionRepository(appDb);
+      final packageService = PackageService(
+        paths: DirectoryAppPaths(tmp),
+        database: appDb,
+      );
 
       await tester.runAsync(() async {
         await tester.pumpWidget(
           MultiProvider(
-            providers: [ChangeNotifierProvider.value(value: settingsRepo)],
+            providers: [
+              ChangeNotifierProvider.value(value: settingsRepo),
+              Provider<AppDatabase>.value(value: appDb),
+              Provider<AppPaths>.value(value: DirectoryAppPaths(tmp)),
+              Provider<FileDialogPort>.value(
+                value: PlatformFileDialog(useNativeDialogs: false),
+              ),
+            ],
             child: MaterialApp(
-              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              localizationsDelegates: appLocalizationsDelegates,
               supportedLocales: AppLocalizations.supportedLocales,
               theme: AppTheme.lightTheme,
               home: MainNavigationScreen(

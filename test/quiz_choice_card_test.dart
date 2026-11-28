@@ -1,8 +1,8 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gotit/data/models/question_choice.dart';
 import 'package:gotit/l10n/l10n.dart';
 import 'package:gotit/ui/screens/practice/components/quiz_choice_card.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   testWidgets('choice card remains tappable through its semantics wrapper', (
@@ -11,7 +11,7 @@ void main() {
     var tapped = false;
     await tester.pumpWidget(
       MaterialApp(
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        localizationsDelegates: appLocalizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         home: Scaffold(
           body: QuizChoiceCard(

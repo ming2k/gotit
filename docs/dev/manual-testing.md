@@ -31,11 +31,11 @@ Manual verification complements automated testing (`flutter test`, `flutter anal
 
 ### Prerequisites
 
-- **Flutter SDK**: 3.47+ (Dart 3.13+).
+- **Flutter SDK**: 3.50+ (Dart 3.14+).
 - **Target Device or Simulator**:
   - Android Emulator (API 34+) or physical Android phone.
   - iOS Simulator (iOS 17+) or physical iPhone.
-  - Linux / macOS / Windows desktop runner.
+  - Linux x86_64 desktop session (Wayland or X11); see [Supported Platforms](../reference/supported-platforms.md).
 - **AI Provider API Key**: (Optional, for AI Tutor verification) A valid Google Gemini API key or OpenAI-compatible key.
 
 ### Clean Cold-Start Procedure
@@ -283,6 +283,16 @@ flutter run --flavor dev -t lib/main_dev.dart
 - **Expected Outcome**:
   - The drawer restores the exact scroll position where the user left off without snapping to top or bottom.
 
+#### Scenario 7.4: OpenCode Go Subscription Channel
+- **Action**:
+  1. In **Settings** → **AI Tutor**, select provider `OpenCode Go`.
+  2. Confirm the model defaults to `DeepSeek V4.1 Flash`, paste an OpenCode Go subscription key, and tap **Test AI Gateway Connection**.
+  3. Open any question in **Practice** mode and send a prompt from the AI Tutor drawer.
+- **Expected Outcome**:
+  - The connection test reports a latency value instead of `MissingSessionID` or `Invalid credential`.
+  - The streamed answer arrives over the OpenAI Chat Completions wire format at `https://opencode.ai/zen/go/v1/chat/completions`.
+  - Every outbound request carries `x-opencode-session`, `x-opencode-client: cli`, and a unique `x-opencode-request`; the session identifier stays stable across turns in the same practice session.
+
 ---
 
 ### Suite 8: Collections & Bookmark Management
@@ -388,7 +398,64 @@ flutter run --flavor dev -t lib/main_dev.dart
 
 ---
 
-## 6. Release Sign-Off Checklist
+## 6. Linux Desktop & Wayland Verification
+
+Run these scenarios on a real desktop session (both Wayland and X11) before
+signing off a release that claims desktop support.
+
+### 6.1 Cold Start and Data Location
+
+1. Move any existing `~/.local/share/com.hihusky.gotit.dev/` aside.
+2. Run `flutter run -d linux --flavor dev -t lib/main_dev.dart`.
+3. Verify the window opens at 1280×800, cannot shrink below 900×600, and reaches
+   the Library without a startup failure screen.
+4. Verify `~/.local/share/com.hihusky.gotit.dev/db/quiz.db`, `packages/`, and
+   `diagnostics/` are created, and no `quiz.db` appears in the working directory
+   or `~/Documents`.
+5. Launch the `prod` flavor and confirm it uses
+   `~/.local/share/com.hihusky.gotit/` and never sees dev demo banks.
+
+### 6.2 Wayland and Input
+
+1. Confirm `XDG_SESSION_TYPE=wayland` and repeat the cold start.
+2. Verify the header bar renders and the window moves/resizes.
+3. In practice, verify Left/Right change questions, Space reveals a flashcard,
+   and Escape leaves the session.
+4. In a cloze or fill-in-the-blank question, verify arrow keys and Space edit the
+   text instead of changing questions.
+5. With fcitx5 and with ibus, verify Chinese candidate windows appear near the
+   caret and committed text lands in the input field.
+6. At 125% and 150% fractional scaling, verify text is not clipped and choice
+   cards remain fully tappable.
+
+### 6.3 Keyring Failure Is Explicit
+
+1. Stop the Secret Service (`systemctl --user stop gnome-keyring-daemon` or the
+   desktop equivalent), then launch the app.
+2. Verify the startup failure screen explains the credential problem, Retry works
+   after the keyring returns, and **Continue without AI** opens the app without
+   ever storing a key in plaintext.
+
+### 6.4 File Dialogs and Export
+
+1. Import an `.ezp` package: verify a native GTK chooser appears without
+   `zenity` installed.
+2. Export a backup: verify a Save As dialog appears and the chosen path receives
+   the `.gotitbackup` file; no share sheet is attempted.
+3. Export diagnostics and verify the `.jsonl` file is written to the chosen path.
+4. Restore the exported backup and verify the library round-trips.
+
+### 6.5 Keyboard-Only Pass
+
+1. Complete one practice session without touching the pointer.
+2. Tab through the settings hub, open Practice & Feedback, and confirm the
+   haptic toggle is absent on desktop.
+3. Confirm focus is always visible and no `onLongPress`-only action is reachable
+   exclusively by long-press.
+
+---
+
+## 7. Release Sign-Off Checklist
 
 Before certifying a release candidate for production deployment, verify all gates:
 
@@ -407,3 +474,6 @@ Before certifying a release candidate for production deployment, verify all gate
 - [ ] **Crash Recovery**: Force a startup secure-store/database failure and verify the retry screen appears without a white screen; verify a recorded diagnostic exists in the app support directory.
 - [ ] **Flavor Purity & Coexistence**: Confirm `dev` (`com.hihusky.gotit.dev`) and `prod` (`com.hihusky.gotit`) coexist with isolated data; confirm `prod` contains no demo banks, no QA seeding UI, and hides internal startup error details.
 - [ ] **Release Signing**: Confirm the `prod` release AAB (`app-prod-release.aab`) is signed by the private release certificate and not `CN=Android Debug`.
+- [ ] **Desktop Runtime**: On Linux, verify the composition root opens `db/quiz.db` under `~/.local/share/<application-id>/` and writes data only there.
+- [ ] **Desktop Input**: Verify Left/Right/Space/Escape, native file dialogs, Save As export, the hidden haptic toggle, and Wayland plus X11 cold starts.
+- [ ] **Desktop Flavor Isolation**: Verify `dev` and `prod` support directories are distinct and a `prod` launch contains no demo banks or QA controls.

@@ -116,7 +116,10 @@ void main() {
     await legacy.close();
 
     expect(
-      await AppDatabase.discardPreProductionDatabase(path: legacyPath),
+      await AppDatabase(
+        factory: databaseFactoryFfi,
+        path: legacyPath,
+      ).discardPreProductionDatabase(),
       isTrue,
     );
     expect(await File(legacyPath).exists(), isFalse);
@@ -137,7 +140,10 @@ void main() {
     await current.close();
 
     expect(
-      await AppDatabase.discardPreProductionDatabase(path: currentPath),
+      await AppDatabase(
+        factory: databaseFactoryFfi,
+        path: currentPath,
+      ).discardPreProductionDatabase(),
       isFalse,
     );
     expect(await File(currentPath).exists(), isTrue);

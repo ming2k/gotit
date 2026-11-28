@@ -9,6 +9,7 @@ import 'package:gotit/domain/import/package_preparer.dart';
 import 'package:gotit/domain/import/parsed_package.dart';
 import 'package:gotit/domain/services/book_importer.dart';
 import 'package:gotit/domain/services/package_service.dart';
+import 'package:gotit/platform/app_paths.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -125,16 +126,18 @@ class _AtomicityFixture {
         onCreate: (db, version) => AppDatabase.createSchema(db),
       ),
     );
-    AppDatabase.setMockInstance(db);
-    final bookRepo = BookRepository(AppDatabase.instance);
+    final appDb = AppDatabase.attach(db);
+    final bookRepo = BookRepository(appDb);
     final archive = File(p.join(root.path, 'dummy.ezp'));
     await archive.writeAsBytes([1, 2, 3]);
 
     final service = PackageService(
-      BookImporter(AppDatabase.instance),
-      bookRepo,
-      root,
-      _FakePreparer(root),
+      paths: DirectoryAppPaths(root),
+      database: appDb,
+      importer: BookImporter(appDb),
+      bookRepository: bookRepo,
+      rootDirectory: root,
+      preparer: _FakePreparer(root),
     );
 
     return _AtomicityFixture(

@@ -4,6 +4,35 @@ All notable changes to GotIt are documented in this file. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 semantic versioning.
 
+## [Unreleased]
+
+### Added
+
+- OpenCode Go provider gateway for the `https://opencode.ai/zen/go/v1` subscription relay, with DeepSeek V4.1 Flash as the default model and automatic OpenCode session-affinity headers (`x-opencode-session`, `x-opencode-client`, `x-opencode-request`).
+- Provider-level channel affinity metadata so relay-specific routing headers stay separate from wire-protocol authentication.
+- Linux desktop runtime support: an injected FFI SQLite factory, XDG data paths,
+  native GTK file dialogs with Save As export, capability-gated haptics and
+  sharing, desktop keyboard navigation, and a checksummed release bundle.
+- `integration_test/platform_boot_test.dart` plus the `linux-runtime-smoke` CI
+  job, which open a real on-disk WAL database on Linux instead of only compiling.
+- ADR-0014 and the Supported Platforms reference.
+
+### Changed
+
+- Platform selection now happens once in `lib/platform/app_services.dart`; the
+  `AppDatabase` singleton and settable `databaseFactory` were replaced by an
+  injected factory and explicit path policy (`AppPaths`).
+- Desktop credentials are probed before the first frame, so a missing or locked
+  keyring surfaces a retry screen instead of failing on the first AI request.
+- Material widgets and theming now come from `package:material_ui` and
+  `package:cupertino_ui`, the SDK packages that replace the now-deprecated
+  `package:flutter/material.dart`. Locale delegates are assembled in
+  `lib/l10n/l10n.dart` so the app's `MaterialLocalizations` come from the same
+  implementation as its `MaterialApp`.
+- CI and release workflows are pinned to Flutter `3.50.0`, matching the SDK the
+  project actually targets, and `pubspec.yaml` declares `flutter: ">=3.50.0"` so
+  an older toolchain fails at `pub get` instead of mid-build.
+
 ## [1.0.1] - 2026-11-20
 
 ### Added

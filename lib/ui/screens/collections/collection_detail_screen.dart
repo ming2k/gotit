@@ -1,12 +1,16 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
 import '../../../core/constants/app_keys.dart';
+import '../../../data/database/app_database.dart';
 import '../../../data/models/collection.dart';
 import '../../../data/models/question.dart';
 import '../../../data/repositories/book_repository.dart';
 import '../../../data/repositories/collection_repository.dart';
 import '../../../l10n/l10n.dart';
 import '../../../domain/services/package_service.dart';
+import '../../../platform/app_paths.dart';
+import '../../../platform/file_dialog.dart';
 import '../../common/empty_state.dart';
 import '../../common/markdown_view.dart';
 import '../practice/practice_screen.dart';
@@ -21,9 +25,9 @@ class CollectionDetailScreen extends StatefulWidget {
 }
 
 class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
-  final CollectionRepository _collectionRepo = CollectionRepository();
-  final BookRepository _bookRepo = BookRepository();
-  final PackageService _packageService = PackageService();
+  late final CollectionRepository _collectionRepo;
+  late final BookRepository _bookRepo;
+  late final PackageService _packageService;
   Collection? _collection;
   List<Question> _questions = [];
   String? _imageBasePath;
@@ -32,6 +36,15 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
   @override
   void initState() {
     super.initState();
+    final database = context.read<AppDatabase>();
+    final paths = context.read<AppPaths>();
+    _collectionRepo = CollectionRepository(database);
+    _bookRepo = BookRepository(database);
+    _packageService = PackageService(
+      paths: paths,
+      database: database,
+      fileDialog: context.read<FileDialogPort>(),
+    );
     _loadData();
   }
 

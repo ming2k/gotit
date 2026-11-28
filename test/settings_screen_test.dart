@@ -1,6 +1,6 @@
-import 'package:flutter/material.dart';
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
-import 'package:gotit/l10n/l10n.dart';
 import 'package:gotit/core/config/app_environment.dart';
 import 'package:gotit/core/constants/app_keys.dart';
 import 'package:gotit/core/errors/crash_reporter.dart';
@@ -8,7 +8,12 @@ import 'package:gotit/data/database/app_database.dart';
 import 'package:gotit/data/repositories/settings_repository.dart';
 import 'package:gotit/data/security/secret_store.dart';
 import 'package:gotit/domain/services/package_service.dart';
+import 'package:gotit/l10n/l10n.dart';
+import 'package:gotit/platform/app_capabilities.dart';
+import 'package:gotit/platform/app_paths.dart';
+import 'package:gotit/platform/file_dialog.dart';
 import 'package:gotit/ui/screens/settings/settings_screen.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -22,12 +27,17 @@ void main() {
   late SettingsRepository settingsRepo;
   late PackageService packageService;
   late Database db;
+  late AppDatabase appDb;
+  late Directory tmp;
 
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     settingsRepo = SettingsRepository(prefs, InMemorySecretStore());
-    packageService = PackageService();
+    tmp = Directory.systemTemp.createTempSync('gotit_settings_test_');
+    addTearDown(() {
+      if (tmp.existsSync()) tmp.deleteSync(recursive: true);
+    });
 
     db = await databaseFactory.openDatabase(
       inMemoryDatabasePath,
@@ -38,7 +48,11 @@ void main() {
         },
       ),
     );
-    AppDatabase.setMockInstance(db);
+    appDb = AppDatabase.attach(db);
+    packageService = PackageService(
+      paths: DirectoryAppPaths(tmp),
+      database: appDb,
+    );
   });
 
   tearDown(() async {
@@ -47,16 +61,26 @@ void main() {
 
   Widget createSettingsScreen({
     AppEnvironment environment = const AppEnvironment.prod(),
+    AppCapabilities capabilities = AppCapabilities.mobile,
   }) {
-    return ChangeNotifierProvider.value(
-      value: settingsRepo,
+    return MultiProvider(
+      providers: [
+        ChangeNotifierProvider.value(value: settingsRepo),
+        Provider<AppDatabase>.value(value: appDb),
+        Provider<AppPaths>.value(value: DirectoryAppPaths(tmp)),
+        Provider<AppCapabilities>.value(value: capabilities),
+        Provider<FileDialogPort>.value(
+          value: PlatformFileDialog(useNativeDialogs: false),
+        ),
+      ],
       child: MaterialApp(
         key: ValueKey(environment.flavor),
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        localizationsDelegates: appLocalizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         home: SettingsScreen(
           packageService: packageService,
           environment: environment,
+          demoSeeder: environment.isDev ? _NoopDemoSeeder() : null,
         ),
       ),
     );
@@ -66,13 +90,19 @@ void main() {
     WidgetTester tester, {
     Size size = const Size(800, 1600),
     AppEnvironment environment = const AppEnvironment.prod(),
+    AppCapabilities capabilities = AppCapabilities.mobile,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1.0;
     addTearDown(() => tester.view.resetPhysicalSize());
 
     await tester.runAsync(() async {
-      await tester.pumpWidget(createSettingsScreen(environment: environment));
+      await tester.pumpWidget(
+        createSettingsScreen(
+          environment: environment,
+          capabilities: capabilities,
+        ),
+      );
       await Future.delayed(const Duration(milliseconds: 100));
     });
     await tester.pumpAndSettle();
@@ -188,6 +218,18 @@ void main() {
     expect(settingsRepo.showAnalysis, false);
   });
 
+  testWidgets('desktop capability hides the haptic toggle', (tester) async {
+    await pumpSettings(
+      tester,
+      size: const Size(800, 2000),
+      capabilities: AppCapabilities.desktop,
+    );
+    await openSettingsPage(tester, 'Practice & Feedback');
+
+    expect(find.byKey(AppKeys.switchHapticFeedback), findsNothing);
+    expect(find.byKey(AppKeys.switchSoundEffects), findsOneWidget);
+  });
+
   testWidgets('AI Tutor page renders provider fields and toggles reasoning', (
     tester,
   ) async {
@@ -255,7 +297,9 @@ void main() {
     await pumpSettings(
       tester,
       size: const Size(800, 2000),
-      environment: AppEnvironment.dev(demoSeeder: _NoopDemoSeeder()),
+      environment: AppEnvironment.dev(
+        demoSeederFactory: (_) => _NoopDemoSeeder(),
+      ),
     );
     expect(find.textContaining('GotIt Dev · Version'), findsOneWidget);
     await openSettingsPage(tester, 'Data & Storage');

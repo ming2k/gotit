@@ -19,7 +19,7 @@ class BookProgressSummary {
 class UserAnswerRepository {
   final AppDatabase _db;
 
-  UserAnswerRepository([AppDatabase? db]) : _db = db ?? AppDatabase.instance;
+  UserAnswerRepository(this._db);
 
   Future<Map<int, UserAnswer>> getUserAnswers(int bookId) async {
     final db = await _db.database;

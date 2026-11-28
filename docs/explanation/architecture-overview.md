@@ -56,7 +56,7 @@
 - **`PackageService`, `PackagePreparer` & `BookImporter`**: `PackagePreparer` hashes, decodes, validates, and extracts the `.ezp` archive in a background isolate. `BookImporter` performs a single transactional database insert. A pending-import marker plus startup reconciliation guarantees that a book never points at a missing asset directory, even if the process dies mid-import.
 - **`BackupService`**: Exports a consistent `.gotitbackup` archive (SQLite snapshot plus package assets), validates manifest/digest/schema on restore, and swaps the database and package roots atomically with rollback copies.
 - **`PackageValidator`**: Strict, versioned validation of the `.ezp` v2 contract. Collects every problem with a precise JSON path and rejects the whole package if any exist.
-- **`AiService` & `AiProviderCatalog`**: Multi-protocol streaming AI integration supporting modern OpenAI Responses API (`/v1/responses`), Google Gemini (`streamGenerateContent`), and OpenAI (`/v1/chat/completions`) protocols.
+- **`AiService` & `AiProviderCatalog`**: Multi-protocol streaming AI integration supporting modern OpenAI Responses API (`/v1/responses`), Google Gemini (`streamGenerateContent`), and OpenAI Chat Completions (`/v1/chat/completions`) protocols. Providers also declare a channel affinity, so relay channels such as OpenCode Go attach their mandatory session-routing headers without leaking that concern into the wire protocols.
 
 ### 3. Data Layer
 

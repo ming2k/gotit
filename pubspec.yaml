@@ -20,6 +20,11 @@ version: 1.0.1+2
 
 environment:
   sdk: ^3.13.5
+  # Project target is Flutter 3.50+ (see docs/dev/build-and-release.md); the
+  # Gradle 9.5.0 / AGP 9.3.1 / Kotlin 2.4.20 toolchain is validated on that SDK.
+  # Declaring it here makes `flutter pub get` fail fast on an older SDK instead
+  # of letting CI silently pin a version the project does not build against.
+  flutter: ">=3.50.0"
 
 # Dependencies specify other packages that your package needs in order to work.
 # To automatically upgrade your package dependencies to the latest versions
@@ -55,9 +60,14 @@ dependencies:
   package_info_plus: ^10.2.2
   share_plus: ^13.3.1
   sentry_flutter: ^10.3.0
+  file_selector: ^1.1.0
+  material_ui: ^1.11.1
+  cupertino_ui: ^1.1.7
 
 dev_dependencies:
   flutter_test:
+    sdk: flutter
+  integration_test:
     sdk: flutter
 
   # The "flutter_lints" package below contains a set of recommended lints to

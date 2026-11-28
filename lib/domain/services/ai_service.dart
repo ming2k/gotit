@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:http/http.dart' as http;
 
@@ -42,12 +43,48 @@ class AiService {
   final Duration connectTimeout;
   final Duration idleTimeout;
 
+  /// Stable routing identity for the lifetime of this service instance.
+  ///
+  /// Relay channels such as OpenCode Go pin a conversation to one upstream
+  /// backend; the identifier must survive across turns but never needs to be
+  /// persisted (a new practice session starts a fresh affinity).
+  final String _sessionId;
+
   AiService(
     this._settings, {
     http.Client? client,
+    String? sessionId,
     this.connectTimeout = const Duration(seconds: 20),
     this.idleTimeout = const Duration(seconds: 120),
-  }) : _injectedClient = client;
+  }) : _injectedClient = client,
+       _sessionId = sessionId ?? _newSessionId();
+
+  static final Random _random = Random.secure();
+
+  static String _randomHex(int bytes) {
+    final buffer = StringBuffer();
+    for (var i = 0; i < bytes; i++) {
+      buffer.write(_random.nextInt(256).toRadixString(16).padLeft(2, '0'));
+    }
+    return buffer.toString();
+  }
+
+  static String _newSessionId() => 'ses_${_randomHex(16)}';
+
+  static String _newRequestId() => 'req_${_randomHex(12)}';
+
+  Map<String, String> _buildHeaders({
+    required AiProviderDef provider,
+    required AiProtocol protocol,
+    required String apiKey,
+  }) {
+    return provider.buildHeaders(
+      protocol: protocol,
+      apiKey: apiKey,
+      sessionId: _sessionId,
+      requestId: _newRequestId(),
+    );
+  }
 
   bool get isConfigured => _settings.aiApiKey.trim().isNotEmpty;
 
@@ -112,7 +149,11 @@ class AiService {
       baseUrl: baseUrl,
       model: model,
     );
-    final headers = protocol.buildHeaders(apiKey);
+    final headers = _buildHeaders(
+      provider: providerDef,
+      protocol: protocol,
+      apiKey: apiKey,
+    );
     final body = protocol.buildStreamRequestBody(
       model: model,
       systemPrompt: systemPrompt,
@@ -211,7 +252,11 @@ class AiService {
       baseUrl: effectiveBaseUrl,
       model: effectiveModel,
     );
-    final headers = effectiveProtocol.buildHeaders(effectiveApiKey);
+    final headers = _buildHeaders(
+      provider: providerDef,
+      protocol: effectiveProtocol,
+      apiKey: effectiveApiKey,
+    );
     final body = effectiveProtocol.buildTestRequestBody(effectiveModel);
 
     final client = _injectedClient ?? http.Client();

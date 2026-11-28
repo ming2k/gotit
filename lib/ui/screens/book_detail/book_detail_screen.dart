@@ -1,7 +1,9 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
 import '../../../core/constants/app_keys.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../data/database/app_database.dart';
 import '../../../data/models/book.dart';
 import '../../../data/models/collection.dart';
 import '../../../data/models/node.dart';
@@ -17,6 +19,8 @@ import '../../../data/repositories/study_session_repository.dart';
 import '../../../data/repositories/user_answer_repository.dart';
 import '../../../domain/services/package_service.dart';
 import '../../../l10n/l10n.dart';
+import '../../../platform/app_paths.dart';
+import '../../../platform/file_dialog.dart';
 import '../../common/confirmation_dialog.dart';
 import '../../common/error_state.dart';
 import '../../common/metric_card.dart';
@@ -35,14 +39,14 @@ class BookDetailScreen extends StatefulWidget {
 }
 
 class _BookDetailScreenState extends State<BookDetailScreen> {
-  final BookRepository _bookRepo = BookRepository();
-  final NodeRepository _nodeRepo = NodeRepository();
-  final CollectionRepository _collectionRepo = CollectionRepository();
-  final StudySessionRepository _sessionRepo = StudySessionRepository();
-  final SrsRepository _srsRepo = SrsRepository();
-  final UserAnswerRepository _answerRepo = UserAnswerRepository();
-  final ChatRepository _chatRepo = ChatRepository();
-  final PackageService _packageService = PackageService();
+  late final BookRepository _bookRepo;
+  late final NodeRepository _nodeRepo;
+  late final CollectionRepository _collectionRepo;
+  late final StudySessionRepository _sessionRepo;
+  late final SrsRepository _srsRepo;
+  late final UserAnswerRepository _answerRepo;
+  late final ChatRepository _chatRepo;
+  late final PackageService _packageService;
 
   Book? _book;
   List<Node> _nodes = [];
@@ -56,6 +60,20 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
   @override
   void initState() {
     super.initState();
+    final database = context.read<AppDatabase>();
+    final paths = context.read<AppPaths>();
+    _bookRepo = BookRepository(database);
+    _nodeRepo = NodeRepository(database);
+    _collectionRepo = CollectionRepository(database);
+    _sessionRepo = StudySessionRepository(database);
+    _srsRepo = SrsRepository(database);
+    _answerRepo = UserAnswerRepository(database);
+    _chatRepo = ChatRepository(database);
+    _packageService = PackageService(
+      paths: paths,
+      database: database,
+      fileDialog: context.read<FileDialogPort>(),
+    );
     _loadData();
   }
 

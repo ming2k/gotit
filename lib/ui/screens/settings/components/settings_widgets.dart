@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// An iOS-inspired squircle icon container with a tinted semantic background.
 class SettingsIconBadge extends StatelessWidget {

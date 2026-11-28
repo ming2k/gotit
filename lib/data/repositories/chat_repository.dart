@@ -4,7 +4,7 @@ import '../models/chat_message.dart';
 class ChatRepository {
   final AppDatabase _db;
 
-  ChatRepository([AppDatabase? db]) : _db = db ?? AppDatabase.instance;
+  ChatRepository(this._db);
 
   Future<List<ChatSession>> getChatSessions(int questionId) async {
     final db = await _db.database;

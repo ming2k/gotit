@@ -2,12 +2,13 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:file_picker/file_picker.dart';
 import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 
+import '../../data/database/app_database.dart';
 import '../../data/models/book.dart';
 import '../../data/repositories/book_repository.dart';
+import '../../platform/app_paths.dart';
+import '../../platform/file_dialog.dart';
 import '../import/import_issue.dart';
 import '../import/package_preparer.dart';
 import 'book_importer.dart';
@@ -71,27 +72,36 @@ class ImportResult {
 /// marker so an interrupted import can be reconciled on the next launch instead
 /// of leaving a book that points at missing images.
 class PackageService {
+  final AppPaths paths;
   final BookImporter _importer;
   final BookRepository _bookRepository;
   final Directory? _rootOverride;
   final PackagePreparer _preparer;
+  final FileDialogPort _fileDialog;
 
   static const List<String> supportedExtensions = ['ezp'];
 
-  PackageService([
+  PackageService({
+    required this.paths,
+    required AppDatabase database,
     BookImporter? importer,
     BookRepository? bookRepository,
     Directory? rootDirectory,
     PackagePreparer? preparer,
-  ]) : _importer = importer ?? BookImporter(),
-       _bookRepository = bookRepository ?? BookRepository(),
+    FileDialogPort? fileDialog,
+  }) : _importer = importer ?? BookImporter(database),
+       _bookRepository = bookRepository ?? BookRepository(database),
        _rootOverride = rootDirectory,
-       _preparer = preparer ?? const PackagePreparer();
+       _preparer = preparer ?? const PackagePreparer(),
+       _fileDialog =
+           fileDialog ?? const PlatformFileDialog(useNativeDialogs: false);
 
   /// Root directory that owns every content-hash package asset directory.
   Future<Directory> packagesRoot() async {
-    final base = _rootOverride ?? await getApplicationDocumentsDirectory();
-    return Directory(p.join(base.path, 'packages'));
+    if (_rootOverride != null) {
+      return Directory(p.join(_rootOverride.path, 'packages'));
+    }
+    return paths.packagesRoot();
   }
 
   Future<ImportResult> importFile(
@@ -109,31 +119,24 @@ class PackageService {
 
       onProgress?.call(ImportPhase.readingFile, 0.1);
       final bytes = await file.readAsBytes();
-      return await importArchiveBytes(
-        bytes,
-        fileName,
-        onProgress: onProgress,
-      );
+      return await importArchiveBytes(bytes, fileName, onProgress: onProgress);
     } catch (error) {
       return ImportResult.failure(message: 'Failed to import package: $error');
     }
   }
 
   Future<ImportResult> pickAndImport({
+    String? dialogTitle,
     void Function(ImportPhase phase, double? progress)? onProgress,
   }) async {
     try {
-      final files = await FilePicker.pickFiles(
-        type: FileType.custom,
-        allowedExtensions: supportedExtensions,
+      final file = await _fileDialog.pickFile(
+        extensions: supportedExtensions,
+        title: dialogTitle,
       );
-      if (files.isEmpty) return ImportResult.cancelled();
+      if (file == null) return ImportResult.cancelled();
 
-      final path = files.first.path;
-      if (path == null) {
-        return ImportResult.failure(message: 'Unable to access file path.');
-      }
-      return await importFile(File(path), onProgress: onProgress);
+      return await importFile(file, onProgress: onProgress);
     } catch (error) {
       return ImportResult.failure(message: 'Picker error: $error');
     }

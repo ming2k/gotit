@@ -4,7 +4,7 @@ import '../models/study_session.dart';
 class StudySessionRepository {
   final AppDatabase _db;
 
-  StudySessionRepository([AppDatabase? db]) : _db = db ?? AppDatabase.instance;
+  StudySessionRepository(this._db);
 
   Future<Map<int, Map<String, StudySession>>> getActiveSessionsPerMode(
     List<int> bookIds,

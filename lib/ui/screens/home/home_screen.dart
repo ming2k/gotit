@@ -1,8 +1,10 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
 import '../../../core/config/app_environment.dart';
 import '../../../core/constants/app_keys.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../data/database/app_database.dart';
 import '../../../data/models/book.dart';
 import '../../../data/models/study_session.dart';
 import '../../../data/repositories/book_repository.dart';
@@ -31,26 +33,28 @@ class HomeScreen extends StatefulWidget {
   final BookRepository bookRepository;
   final StudySessionRepository sessionRepository;
   final PackageService packageService;
-  final UserAnswerRepository userAnswerRepository;
-  final SrsRepository srsRepository;
+  final UserAnswerRepository? userAnswerRepository;
+  final SrsRepository? srsRepository;
   final DemoSeedPort? demoSeeder;
 
-  HomeScreen({
+  const HomeScreen({
     super.key,
     required this.bookRepository,
     required this.sessionRepository,
     required this.packageService,
-    UserAnswerRepository? userAnswerRepository,
-    SrsRepository? srsRepository,
+    this.userAnswerRepository,
+    this.srsRepository,
     this.demoSeeder,
-  }) : userAnswerRepository = userAnswerRepository ?? UserAnswerRepository(),
-       srsRepository = srsRepository ?? SrsRepository();
+  });
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  late final UserAnswerRepository _userAnswerRepository;
+  late final SrsRepository _srsRepository;
+
   List<Book> _books = [];
   Map<int, Map<String, StudySession>> _activeSessions = {};
   StudySession? _recentActiveSession;
@@ -73,6 +77,12 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    final needsDatabase =
+        widget.userAnswerRepository == null || widget.srsRepository == null;
+    final database = needsDatabase ? context.read<AppDatabase>() : null;
+    _userAnswerRepository =
+        widget.userAnswerRepository ?? UserAnswerRepository(database!);
+    _srsRepository = widget.srsRepository ?? SrsRepository(database!);
     _loadData();
   }
 
@@ -109,9 +119,10 @@ class _HomeScreenState extends State<HomeScreen> {
         bookIds,
       );
       final allSessions = await widget.sessionRepository.getAllSessions();
-      final progressMap = await widget.userAnswerRepository
-          .getProgressSummaries(bookIds);
-      final dueMap = await widget.srsRepository.getDueCountsByBooks(bookIds);
+      final progressMap = await _userAnswerRepository.getProgressSummaries(
+        bookIds,
+      );
+      final dueMap = await _srsRepository.getDueCountsByBooks(bookIds);
 
       // Identify the single most recently active in-progress session for the hero
       StudySession? recentSession;
@@ -196,6 +207,7 @@ class _HomeScreenState extends State<HomeScreen> {
     });
 
     final result = await widget.packageService.pickAndImport(
+      dialogTitle: context.l10n.importPackageTooltip,
       onProgress: (phase, progress) {
         if (mounted) {
           setState(() {

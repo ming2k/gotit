@@ -5,11 +5,11 @@ import 'package:archive/archive_io.dart';
 import 'package:crypto/crypto.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
 
 import '../../data/database/app_database.dart';
 import '../../data/models/backup_manifest.dart';
+import '../../platform/app_paths.dart';
 import 'package_service.dart';
 
 enum BackupPhase {
@@ -80,7 +80,11 @@ class BackupService {
     required this.factory,
   });
 
-  static Future<BackupService> create({PackageService? packageService}) async {
+  static Future<BackupService> create({
+    required AppPaths paths,
+    required AppDatabase database,
+    PackageService? packageService,
+  }) async {
     var appVersion = 'unknown';
     try {
       final packageInfo = await PackageInfo.fromPlatform();
@@ -88,19 +92,30 @@ class BackupService {
     } catch (_) {
       // Package metadata is not available in every desktop/test sandbox.
     }
-    final service = packageService ?? PackageService();
+    final databasePath = database.path;
+    if (databasePath == null) {
+      throw StateError(
+        'BackupService requires an AppDatabase that owns a database file.',
+      );
+    }
+    final service =
+        packageService ?? PackageService(paths: paths, database: database);
+    final workRoot = await paths.workRoot();
+    if (!await workRoot.exists()) {
+      await workRoot.create(recursive: true);
+    }
     return BackupService(
-      databasePath: await AppDatabase.databasePath(),
+      databasePath: databasePath,
       packagesRoot: await service.packagesRoot(),
-      workRoot: await getTemporaryDirectory(),
-      liveDatabase: () => AppDatabase.instance.database,
-      closeDatabase: AppDatabase.closeInstance,
+      workRoot: workRoot,
+      liveDatabase: () => database.database,
+      closeDatabase: database.close,
       reopenDatabase: () async {
-        await AppDatabase.instance.database;
+        await database.database;
       },
       appVersion: appVersion,
       schemaVersion: AppDatabase.schemaVersion,
-      factory: databaseFactory,
+      factory: database.factory!,
     );
   }
 

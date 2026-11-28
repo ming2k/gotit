@@ -25,17 +25,15 @@ class DevDemoSeeder implements DemoSeedPort {
     'assets/demo_packages/demo-comprehensive.ezp',
   ];
 
-  final PackageService _packageService;
-  final BookRepository _bookRepository;
+  final PackageService packageService;
+  final BookRepository bookRepository;
   final AssetBundle _bundle;
 
   DevDemoSeeder({
-    PackageService? packageService,
-    BookRepository? bookRepository,
+    required this.packageService,
+    required this.bookRepository,
     AssetBundle? bundle,
-  }) : _packageService = packageService ?? PackageService(),
-       _bookRepository = bookRepository ?? BookRepository(),
-       _bundle = bundle ?? rootBundle;
+  }) : _bundle = bundle ?? rootBundle;
 
   @override
   Future<void> seedOnFirstLaunch(CrashReporter reporter) async {
@@ -43,7 +41,7 @@ class DevDemoSeeder implements DemoSeedPort {
       final prefs = await SharedPreferences.getInstance();
       if (prefs.getBool(seededPrefKey) ?? false) return;
 
-      final existingBooks = await _bookRepository.getBooks();
+      final existingBooks = await bookRepository.getBooks();
       if (existingBooks.isNotEmpty) {
         await prefs.setBool(seededPrefKey, true);
         return;
@@ -92,7 +90,7 @@ class DevDemoSeeder implements DemoSeedPort {
           byteData.offsetInBytes,
           byteData.lengthInBytes,
         );
-        final result = await _packageService.importArchiveBytes(
+        final result = await packageService.importArchiveBytes(
           bytes,
           p.basename(assetPath),
           onProgress: (phase, progress) {

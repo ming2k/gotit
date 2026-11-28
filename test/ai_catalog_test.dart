@@ -15,14 +15,15 @@ void main() {
       expect(AiProviderCatalog.defaultModelId, 'gemini-3.8-flash-tiered');
     });
 
-    test('Clean provider catalog list has 5 distinct providers without redundant duplication', () {
+    test('Clean provider catalog list has 6 distinct providers without redundant duplication', () {
       final providers = AiProviderCatalog.providers;
-      expect(providers.length, 5);
+      expect(providers.length, 6);
 
       final ids = providers.map((p) => p.id).toList();
       expect(ids, [
         'estuary',
         'deepseek',
+        'opencode-go',
         'google-ai-studio',
         'openai',
         'custom',
@@ -32,6 +33,7 @@ void main() {
       expect(names, [
         'Estuary',
         'DeepSeek',
+        'OpenCode Go',
         'Google AI Studio',
         'OpenAI',
         'Custom Gateway',
@@ -83,6 +85,49 @@ void main() {
       expect(deepseek.presetModels.first.id, 'deepseek-chat');
       expect(deepseek.presetModels[1].id, 'deepseek-reasoner');
       expect(deepseek.presetModels[1].isReasoning, true);
+    });
+
+    test('OpenCode Go is a dedicated Chat Completions channel with session affinity', () {
+      final opencode = AiProviderCatalog.resolve('opencode-go');
+      expect(opencode.name, 'OpenCode Go');
+      expect(opencode.supportsMultipleProtocols, false);
+      expect(opencode.supportedProtocols, [AiProtocol.openai]);
+      expect(opencode.defaultProtocol, AiProtocol.openai);
+      expect(opencode.defaultBaseUrl, 'https://opencode.ai/zen/go/v1');
+      expect(opencode.usesCustomHost, false);
+      expect(opencode.channelAffinity, AiChannelAffinity.opencode);
+      expect(opencode.presetModels.first.id, 'deepseek-v4.1-flash');
+      expect(opencode.presetModels.first.isReasoning, true);
+
+      expect(
+        AiProtocol.openai.buildStreamEndpoint(
+          baseUrl: opencode.defaultBaseUrl,
+          model: opencode.presetModels.first.id,
+        ),
+        'https://opencode.ai/zen/go/v1/chat/completions',
+      );
+
+      final headers = opencode.buildHeaders(
+        protocol: AiProtocol.openai,
+        apiKey: 'oc_sk_test',
+        sessionId: 'ses_test',
+        requestId: 'req_test',
+      );
+      expect(headers['Authorization'], 'Bearer oc_sk_test');
+      expect(headers['x-opencode-session'], 'ses_test');
+      expect(headers['x-opencode-client'], 'cli');
+      expect(headers['x-opencode-request'], 'req_test');
+
+      // Standard channels never receive relay routing headers.
+      final deepseekHeaders = AiProviderCatalog.resolve('deepseek')
+          .buildHeaders(
+            protocol: AiProtocol.responses,
+            apiKey: 'sk-test',
+            sessionId: 'ses_test',
+            requestId: 'req_test',
+          );
+      expect(deepseekHeaders.containsKey('x-opencode-session'), false);
+      expect(deepseekHeaders.containsKey('x-opencode-request'), false);
     });
 
     test('Resolves canonical providers and protocol types directly', () {

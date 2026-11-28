@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:archive/archive.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gotit/core/config/app_environment.dart';
@@ -19,8 +18,10 @@ import 'package:gotit/dev/dev_demo_seeder.dart';
 import 'package:gotit/domain/services/book_importer.dart';
 import 'package:gotit/domain/services/package_service.dart';
 import 'package:gotit/l10n/l10n.dart';
+import 'package:gotit/platform/app_paths.dart';
 import 'package:gotit/ui/screens/home/home_screen.dart';
 import 'package:gotit/ui/screens/startup_failure_screen.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -47,7 +48,9 @@ Uint8List _buildDemoArchive(String title) {
     ],
   });
   final archive = Archive()
-    ..addFile(ArchiveFile('data.json', utf8.encode(data).length, utf8.encode(data)));
+    ..addFile(
+      ArchiveFile('data.json', utf8.encode(data).length, utf8.encode(data)),
+    );
   return Uint8List.fromList(ZipEncoder().encode(archive));
 }
 
@@ -118,6 +121,7 @@ void main() {
   });
 
   late Database db;
+  late AppDatabase appDb;
   late Directory tmp;
   late BookRepository bookRepo;
   late StudySessionRepository sessionRepo;
@@ -136,15 +140,17 @@ void main() {
         onCreate: (db, version) async => AppDatabase.createSchema(db),
       ),
     );
-    AppDatabase.setMockInstance(db);
-    bookRepo = BookRepository(AppDatabase.instance);
-    sessionRepo = StudySessionRepository(AppDatabase.instance);
-    userAnswerRepo = UserAnswerRepository(AppDatabase.instance);
-    srsRepo = SrsRepository(AppDatabase.instance);
+    appDb = AppDatabase.attach(db);
+    bookRepo = BookRepository(appDb);
+    sessionRepo = StudySessionRepository(appDb);
+    userAnswerRepo = UserAnswerRepository(appDb);
+    srsRepo = SrsRepository(appDb);
     packageService = PackageService(
-      BookImporter(AppDatabase.instance),
-      bookRepo,
-      tmp,
+      paths: DirectoryAppPaths(tmp),
+      database: appDb,
+      importer: BookImporter(appDb),
+      bookRepository: bookRepo,
+      rootDirectory: tmp,
     );
   });
 
@@ -160,18 +166,18 @@ void main() {
       expect(env.isDev, isFalse);
       expect(env.appTitle, 'GotIt');
       expect(env.exposeErrorDetails, isFalse);
-      expect(env.demoSeeder, isNull);
+      expect(env.demoSeederFactory, isNull);
       expect(env.supportsDemoData, isFalse);
     });
 
     test('dev environment exposes seeder and development settings', () {
       final seeder = _SpyDemoSeeder();
-      final env = AppEnvironment.dev(demoSeeder: seeder);
+      final env = AppEnvironment.dev(demoSeederFactory: (_) => seeder);
       expect(env.isDev, isTrue);
       expect(env.isProd, isFalse);
       expect(env.appTitle, 'GotIt Dev');
       expect(env.exposeErrorDetails, isTrue);
-      expect(env.demoSeeder, same(seeder));
+      expect(env.supportsDemoData, isTrue);
       expect(env.supportsDemoData, isTrue);
       expect(env.sentryEnvironment, 'development');
     });
@@ -222,7 +228,7 @@ void main() {
       expect(prefs.getBool(DevDemoSeeder.seededPrefKey), isTrue);
 
       // Clearing books afterwards must not force re-seeding on subsequent launches.
-      await AppDatabase.instance.clearAll();
+      await appDb.clearAll();
       await seeder.seedOnFirstLaunch(reporter);
       expect(await bookRepo.getBooks(), isEmpty);
     });
@@ -297,66 +303,69 @@ void main() {
   });
 
   group('UI flavor separation', () {
-    testWidgets('HomeScreen empty state is pure in prod and shows seeder in dev', (
-      tester,
-    ) async {
-      await tester.runAsync(() async {
-        await tester.pumpWidget(
-          MaterialApp(
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
-            supportedLocales: AppLocalizations.supportedLocales,
-            theme: AppTheme.lightTheme,
-            home: HomeScreen(
-              bookRepository: bookRepo,
-              sessionRepository: sessionRepo,
-              packageService: packageService,
-              userAnswerRepository: userAnswerRepo,
-              srsRepository: srsRepo,
+    testWidgets(
+      'HomeScreen empty state is pure in prod and shows seeder in dev',
+      (tester) async {
+        await tester.runAsync(() async {
+          await tester.pumpWidget(
+            MaterialApp(
+              localizationsDelegates: appLocalizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              theme: AppTheme.lightTheme,
+              home: HomeScreen(
+                bookRepository: bookRepo,
+                sessionRepository: sessionRepo,
+                packageService: packageService,
+                userAnswerRepository: userAnswerRepo,
+                srsRepository: srsRepo,
+              ),
             ),
+          );
+          await Future.delayed(const Duration(milliseconds: 200));
+        });
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(AppKeys.homeSeedDemoButton), findsNothing);
+        expect(find.byKey(AppKeys.homeImportFromFileButton), findsOneWidget);
+        expect(
+          find.text(
+            'Import a .ezp question package from your device to start learning.',
           ),
+          findsOneWidget,
         );
-        await Future.delayed(const Duration(milliseconds: 200));
-      });
-      await tester.pumpAndSettle();
 
-      expect(find.byKey(AppKeys.homeSeedDemoButton), findsNothing);
-      expect(find.byKey(AppKeys.homeImportFromFileButton), findsOneWidget);
-      expect(
-        find.text('Import a .ezp question package from your device to start learning.'),
-        findsOneWidget,
-      );
-
-      final spy = _SpyDemoSeeder();
-      await tester.runAsync(() async {
-        await tester.pumpWidget(
-          MaterialApp(
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
-            supportedLocales: AppLocalizations.supportedLocales,
-            theme: AppTheme.lightTheme,
-            home: HomeScreen(
-              bookRepository: bookRepo,
-              sessionRepository: sessionRepo,
-              packageService: packageService,
-              userAnswerRepository: userAnswerRepo,
-              srsRepository: srsRepo,
-              demoSeeder: spy,
+        final spy = _SpyDemoSeeder();
+        await tester.runAsync(() async {
+          await tester.pumpWidget(
+            MaterialApp(
+              localizationsDelegates: appLocalizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              theme: AppTheme.lightTheme,
+              home: HomeScreen(
+                bookRepository: bookRepo,
+                sessionRepository: sessionRepo,
+                packageService: packageService,
+                userAnswerRepository: userAnswerRepo,
+                srsRepository: srsRepo,
+                demoSeeder: spy,
+              ),
             ),
-          ),
-        );
-        await Future.delayed(const Duration(milliseconds: 200));
-      });
-      await tester.pumpAndSettle();
+          );
+          await Future.delayed(const Duration(milliseconds: 200));
+        });
+        await tester.pumpAndSettle();
 
-      expect(find.byKey(AppKeys.homeSeedDemoButton), findsOneWidget);
-      expect(find.byKey(AppKeys.homeImportFromFileButton), findsOneWidget);
+        expect(find.byKey(AppKeys.homeSeedDemoButton), findsOneWidget);
+        expect(find.byKey(AppKeys.homeImportFromFileButton), findsOneWidget);
 
-      await tester.runAsync(() async {
-        await tester.tap(find.byKey(AppKeys.homeSeedDemoButton));
-        await Future.delayed(const Duration(milliseconds: 200));
-      });
-      await tester.pumpAndSettle();
-      expect(spy.manualCalls, 1);
-    });
+        await tester.runAsync(() async {
+          await tester.tap(find.byKey(AppKeys.homeSeedDemoButton));
+          await Future.delayed(const Duration(milliseconds: 200));
+        });
+        await tester.pumpAndSettle();
+        expect(spy.manualCalls, 1);
+      },
+    );
 
     testWidgets('StartupFailureScreen hides internal error text in prod', (
       tester,

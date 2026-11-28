@@ -24,6 +24,14 @@ abstract class SecretStore {
   Future<void> write(String key, String value);
 
   Future<void> delete(String key);
+
+  /// Verifies that the backend can round-trip a value.
+  ///
+  /// Mobile keystores are assumed available; desktop keyrings are not (missing
+  /// Secret Service, locked collection, Flatpak sandbox). Failing here gives the
+  /// user an actionable startup error instead of a silent failure the first
+  /// time they try to save an AI key.
+  Future<void> verify() async {}
 }
 
 /// Hardware-backed production adapter.
@@ -46,6 +54,26 @@ class FlutterSecureSecretStore implements SecretStore {
           );
 
   static const Duration _timeout = Duration(seconds: 10);
+  static const String probeKey = '__gotit_secret_probe__';
+
+  @override
+  Future<void> verify() async {
+    final token = DateTime.now().microsecondsSinceEpoch.toString();
+    try {
+      await write(probeKey, token);
+      final roundTrip = await read(probeKey);
+      if (roundTrip != token) {
+        throw const SecretStoreException(
+          'Secure storage is available but did not return the written value.',
+        );
+      }
+      await delete(probeKey);
+    } on SecretStoreException {
+      rethrow;
+    } catch (_) {
+      throw SecretStoreException.fromPlatform('probe');
+    }
+  }
 
   @override
   Future<String?> read(String key) async {
@@ -88,6 +116,13 @@ class UnavailableSecretStore implements SecretStore {
   const UnavailableSecretStore();
 
   @override
+  Future<void> verify() async {
+    throw const SecretStoreException(
+      'Secure storage is unavailable on this device.',
+    );
+  }
+
+  @override
   Future<String?> read(String key) async => null;
 
   @override
@@ -116,6 +151,9 @@ class InMemorySecretStore implements SecretStore {
     this.failReads = false,
     this.failWrites = false,
   }) : _values = Map.of(initial);
+
+  @override
+  Future<void> verify() async {}
 
   @override
   Future<String?> read(String key) async {

@@ -16,7 +16,7 @@ import '../../domain/services/srs_service.dart';
 class StudyResultRepository {
   final AppDatabase _db;
 
-  StudyResultRepository([AppDatabase? db]) : _db = db ?? AppDatabase.instance;
+  StudyResultRepository(this._db);
 
   Future<void> persistTestResults({
     required int sessionId,

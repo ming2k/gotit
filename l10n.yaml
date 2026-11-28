@@ -3,3 +3,10 @@ template-arb-file: app_en.arb
 output-localization-file: app_localizations.dart
 output-class: AppLocalizations
 nullable-getter: false
+# The generated delegate list references `GlobalMaterialLocalizations` and
+# `GlobalCupertinoLocalizations` through `package:flutter_localizations`, which
+# the Flutter SDK deprecates in favour of `package:material_ui` /
+# `package:cupertino_ui`. The SDK's generator template hard-codes the legacy
+# import, so suppress the migrated-implementation notice in generated output
+# rather than hand-editing files that `flutter gen-l10n` overwrites.
+header: "// ignore_for_file: deprecated_member_use"

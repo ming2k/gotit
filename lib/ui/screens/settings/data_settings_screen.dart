@@ -1,7 +1,6 @@
 import 'dart:io';
 
-import 'package:file_picker/file_picker.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
@@ -15,6 +14,7 @@ import '../../../data/database/app_database.dart';
 import '../../../domain/services/backup_service.dart';
 import '../../../domain/services/package_service.dart';
 import '../../../l10n/l10n.dart';
+import '../../../platform/app_services.dart';
 import '../../common/confirmation_dialog.dart';
 import 'components/settings_page_scaffold.dart';
 import 'components/settings_widgets.dart';
@@ -60,7 +60,7 @@ class _DataSettingsScreenState extends State<DataSettingsScreen> {
 
   Future<void> _loadDatabaseStats() async {
     try {
-      final stats = await AppDatabase.instance.getDatabaseStats();
+      final stats = await context.read<AppDatabase>().getDatabaseStats();
       if (mounted) {
         setState(() => _dbStats = stats);
       }
@@ -146,6 +146,7 @@ class _DataSettingsScreenState extends State<DataSettingsScreen> {
     final l10n = context.l10n;
     final messenger = ScaffoldMessenger.of(context);
     final reporter = context.read<CrashReporter>();
+    final services = context.read<AppServices>();
     final file = await reporter.diagnosticsFile();
     if (!mounted) return;
     if (file == null || !await file.exists()) {
@@ -157,6 +158,24 @@ class _DataSettingsScreenState extends State<DataSettingsScreen> {
       );
       return;
     }
+
+    if (services.capabilities.saveFileDialog) {
+      final target = await services.fileDialog.saveFile(
+        suggestedName: p.basename(file.path),
+        extensions: const ['jsonl'],
+        title: l10n.diagnosticsExport,
+      );
+      if (target == null) return;
+      await file.copy(target.path);
+      messenger.showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          content: Text(l10n.diagnosticsExport),
+        ),
+      );
+      return;
+    }
+
     await SharePlus.instance.share(
       ShareParams(
         files: [XFile(file.path, mimeType: 'application/jsonl')],
@@ -168,29 +187,54 @@ class _DataSettingsScreenState extends State<DataSettingsScreen> {
 
   Future<BackupService> _backupService() {
     return _backupServiceFuture ??= BackupService.create(
+      paths: context.read<AppServices>().paths,
+      database: context.read<AppDatabase>(),
       packageService: widget.packageService,
     );
   }
 
   Future<void> _exportBackup() async {
     if (_isBackingUp || _isRestoring) return;
+    final l10n = context.l10n;
+    final services = context.read<AppServices>();
     setState(() {
       _isBackingUp = true;
-      _backupStatus = context.l10n.preparingBackup;
+      _backupStatus = l10n.preparingBackup;
       _backupProgress = 0;
     });
 
     try {
       final service = await _backupService();
-      final directory = await getTemporaryDirectory();
       final stamp = DateTime.now()
           .toUtc()
           .toIso8601String()
           .replaceAll(':', '-')
           .replaceAll('.', '-');
-      final destination = File(
-        p.join(directory.path, 'GotIt-$stamp.gotitbackup'),
-      );
+      final suggestedName = 'GotIt-$stamp.gotitbackup';
+
+      final File destination;
+      if (services.capabilities.saveFileDialog) {
+        final chosen = await services.fileDialog.saveFile(
+          suggestedName: suggestedName,
+          extensions: const ['gotitbackup'],
+          title: l10n.exportBackup,
+        );
+        if (chosen == null) {
+          if (mounted) {
+            setState(() {
+              _isBackingUp = false;
+              _backupStatus = '';
+              _backupProgress = null;
+            });
+          }
+          return;
+        }
+        destination = chosen;
+      } else {
+        final directory = await getTemporaryDirectory();
+        destination = File(p.join(directory.path, suggestedName));
+      }
+
       final result = await service.exportTo(
         destination,
         onProgress: (phase, progress) {
@@ -204,23 +248,25 @@ class _DataSettingsScreenState extends State<DataSettingsScreen> {
       );
 
       if (!mounted) return;
-      await SharePlus.instance.share(
-        ShareParams(
-          files: [XFile(result.file.path, mimeType: 'application/zip')],
-          subject: context.l10n.exportBackup,
-          text: context.l10n.backupShareText(
-            result.manifest.bookCount,
-            result.manifest.questionCount,
+      if (services.capabilities.shareSheet) {
+        await SharePlus.instance.share(
+          ShareParams(
+            files: [XFile(result.file.path, mimeType: 'application/zip')],
+            subject: l10n.exportBackup,
+            text: l10n.backupShareText(
+              result.manifest.bookCount,
+              result.manifest.questionCount,
+            ),
           ),
-        ),
-      );
+        );
+      }
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             behavior: SnackBarBehavior.floating,
             content: Text(
-              context.l10n.backupCreated(
+              l10n.backupCreated(
                 result.manifest.bookCount,
                 result.manifest.questionCount,
               ),
@@ -234,7 +280,7 @@ class _DataSettingsScreenState extends State<DataSettingsScreen> {
           SnackBar(
             behavior: SnackBarBehavior.floating,
             content: Text(
-              context.l10n.backupFailed(
+              l10n.backupFailed(
                 error is BackupException ? error.message : '$error',
               ),
             ),
@@ -255,10 +301,9 @@ class _DataSettingsScreenState extends State<DataSettingsScreen> {
   Future<void> _restoreBackup() async {
     if (_isBackingUp || _isRestoring) return;
 
-    final picked = await FilePicker.pickFile(
-      type: FileType.custom,
-      allowedExtensions: const ['gotitbackup'],
-      dialogTitle: context.l10n.selectBackup,
+    final picked = await context.read<AppServices>().fileDialog.pickFile(
+      extensions: const ['gotitbackup'],
+      title: context.l10n.selectBackup,
     );
     final path = picked?.path;
     if (path == null || !mounted) return;
@@ -348,21 +393,21 @@ class _DataSettingsScreenState extends State<DataSettingsScreen> {
       isDestructive: true,
     );
 
-    if (confirmed) {
-      await AppDatabase.instance.clearAll();
-      await widget.packageService.purgeAllPackages();
-      await _loadDatabaseStats();
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10),
-            ),
-            content: Text(context.l10n.allDataReset),
+    if (!confirmed || !mounted) return;
+
+    await context.read<AppDatabase>().clearAll();
+    await widget.packageService.purgeAllPackages();
+    await _loadDatabaseStats();
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
           ),
-        );
-      }
+          content: Text(context.l10n.allDataReset),
+        ),
+      );
     }
   }
 
@@ -447,10 +492,7 @@ class _DataSettingsScreenState extends State<DataSettingsScreen> {
                       child: FilledButton.tonalIcon(
                         key: AppKeys.dataSeedDemoButton,
                         onPressed: _seedDemoPackages,
-                        icon: const Icon(
-                          Icons.file_download_rounded,
-                          size: 18,
-                        ),
+                        icon: const Icon(Icons.file_download_rounded, size: 18),
                         label: Text(context.l10n.importDemoBanks),
                         style: FilledButton.styleFrom(
                           padding: const EdgeInsets.symmetric(vertical: 11),

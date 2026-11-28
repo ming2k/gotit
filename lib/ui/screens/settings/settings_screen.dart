@@ -1,5 +1,5 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 
@@ -24,12 +24,14 @@ class SettingsScreen extends StatefulWidget {
   final PackageService packageService;
   final ValueListenable<int>? refreshSignal;
   final AppEnvironment environment;
+  final DemoSeedPort? demoSeeder;
 
   const SettingsScreen({
     super.key,
     required this.packageService,
     this.refreshSignal,
     this.environment = const AppEnvironment.prod(),
+    this.demoSeeder,
   });
 
   @override
@@ -66,7 +68,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _loadStats() async {
     try {
-      final stats = await AppDatabase.instance.getDatabaseStats();
+      final stats = await context.read<AppDatabase>().getDatabaseStats();
       if (mounted) {
         setState(() => _bankCount = stats['books'] ?? 0);
       }
@@ -189,7 +191,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       context,
                       DataSettingsScreen(
                         packageService: widget.packageService,
-                        demoSeeder: widget.environment.demoSeeder,
+                        demoSeeder: widget.demoSeeder,
                       ),
                     ),
                   ),

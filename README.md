@@ -27,8 +27,9 @@ A cross-platform native Flutter application for structured learning, question ba
 
 ### Prerequisites
 
-- Flutter SDK 3.47+ (Dart 3.13+)
-- Android SDK 34+ / iOS 15+ / Desktop
+- Flutter SDK 3.50+ (Dart 3.14+)
+- Android SDK 34+ and/or iOS 15+
+- Linux desktop: `flutter config --enable-linux-desktop`, plus `libgtk-3-dev`, `liblzma-dev`, `libsecret-1-dev`, `clang`, `cmake`, `ninja-build`, `pkg-config`
 
 ### Run
 
@@ -40,7 +41,15 @@ flutter run --flavor dev -t lib/main_dev.dart
 
 # Production flavor in debug mode (com.hihusky.gotit, pure clean UI)
 flutter run --flavor prod -t lib/main_prod.dart
+
+# Linux desktop (same flavors; requires the desktop toolchain above)
+flutter run -d linux --flavor dev -t lib/main_dev.dart
 ```
+
+Desktop data lives under `~/.local/share/<application-id>/` (database, package
+assets, diagnostics), and `dev`/`prod` are isolated by their `GApplication` ids.
+See [Supported Platforms](docs/reference/supported-platforms.md) for requirements
+and known limitations.
 
 ### Test
 

@@ -1,9 +1,9 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gotit/data/models/question.dart';
 import 'package:gotit/data/models/question_type.dart';
 import 'package:gotit/l10n/l10n.dart';
 import 'package:gotit/ui/screens/practice/components/flashcard_view.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   testWidgets('tapping flashcard content flips and reveals the answer', (
@@ -12,7 +12,7 @@ void main() {
     var revealed = false;
     await tester.pumpWidget(
       MaterialApp(
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        localizationsDelegates: appLocalizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         home: Scaffold(
           body: FlashcardView(

@@ -1,9 +1,10 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/constants/app_keys.dart';
 import '../../../data/repositories/settings_repository.dart';
 import '../../../l10n/l10n.dart';
+import '../../../platform/app_capabilities.dart';
 import 'components/settings_page_scaffold.dart';
 import 'components/settings_widgets.dart';
 
@@ -14,6 +15,7 @@ class PracticeSettingsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final settings = context.watch<SettingsRepository>();
+    final capabilities = context.watch<AppCapabilities>();
 
     return SettingsPageScaffold(
       title: context.l10n.practiceFeedback,
@@ -80,17 +82,19 @@ class PracticeSettingsScreen extends StatelessWidget {
                   enabled: settings.soundEffects,
                   onChanged: (val) => settings.setContinuousFeedback(val),
                 ),
-                const SettingsDivider(),
-                SettingsSwitchTile(
-                  key: AppKeys.switchHapticFeedback,
-                  leading: const SettingsIconBadge(
-                    icon: Icons.vibration_rounded,
-                    color: Color(0xFFFF2D55),
+                if (capabilities.haptics) ...[
+                  const SettingsDivider(),
+                  SettingsSwitchTile(
+                    key: AppKeys.switchHapticFeedback,
+                    leading: const SettingsIconBadge(
+                      icon: Icons.vibration_rounded,
+                      color: Color(0xFFFF2D55),
+                    ),
+                    title: context.l10n.hapticFeedback,
+                    value: settings.hapticFeedback,
+                    onChanged: (val) => settings.setHapticFeedback(val),
                   ),
-                  title: context.l10n.hapticFeedback,
-                  value: settings.hapticFeedback,
-                  onChanged: (val) => settings.setHapticFeedback(val),
-                ),
+                ],
                 const SettingsDivider(),
                 SettingsSwitchTile(
                   key: AppKeys.switchConfettiEffect,

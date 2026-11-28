@@ -11,6 +11,7 @@ import 'package:gotit/data/repositories/question_repository.dart';
 import 'package:gotit/dev/dev_demo_seeder.dart';
 import 'package:gotit/domain/services/book_importer.dart';
 import 'package:gotit/domain/services/package_service.dart';
+import 'package:gotit/platform/app_paths.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 Uint8List _buildArchive(Map<String, dynamic> files) {
@@ -53,6 +54,7 @@ void main() {
   });
 
   late Database db;
+  late AppDatabase appDb;
   late Directory tmp;
   late PackageService service;
   late BookRepository bookRepo;
@@ -68,13 +70,15 @@ void main() {
         onCreate: (db, version) async => AppDatabase.createSchema(db),
       ),
     );
-    AppDatabase.setMockInstance(db);
-    bookRepo = BookRepository(AppDatabase.instance);
-    questionRepo = QuestionRepository(AppDatabase.instance);
+    appDb = AppDatabase.attach(db);
+    bookRepo = BookRepository(appDb);
+    questionRepo = QuestionRepository(appDb);
     service = PackageService(
-      BookImporter(AppDatabase.instance),
-      BookRepository(AppDatabase.instance),
-      tmp,
+      paths: DirectoryAppPaths(tmp),
+      database: appDb,
+      importer: BookImporter(appDb),
+      bookRepository: BookRepository(appDb),
+      rootDirectory: tmp,
     );
   });
 

@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/config/app_environment.dart';
 import '../../core/constants/app_keys.dart';
@@ -29,6 +29,7 @@ class MainNavigationScreen extends StatefulWidget {
   final CollectionRepository collectionRepository;
   final PackageService packageService;
   final AppEnvironment environment;
+  final DemoSeedPort? demoSeeder;
 
   const MainNavigationScreen({
     super.key,
@@ -37,6 +38,7 @@ class MainNavigationScreen extends StatefulWidget {
     required this.collectionRepository,
     required this.packageService,
     this.environment = const AppEnvironment.prod(),
+    this.demoSeeder,
   });
 
   @override
@@ -112,7 +114,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                 bookRepository: widget.bookRepository,
                 sessionRepository: widget.sessionRepository,
                 packageService: widget.packageService,
-                demoSeeder: widget.environment.demoSeeder,
+                demoSeeder: widget.demoSeeder,
               ),
             ),
             _buildTabNavigator(

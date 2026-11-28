@@ -26,6 +26,7 @@ void main() {
         ),
       );
       addTearDown(db.close);
+      final appDb = AppDatabase.attach(db);
 
       final now = DateTime.now().millisecondsSinceEpoch;
       final bookId = await db.insert('books', {
@@ -55,8 +56,7 @@ void main() {
         'sortOrder': 1,
       });
 
-      AppDatabase.setMockInstance(db);
-      final sessionRepo = StudySessionRepository(AppDatabase.instance);
+      final sessionRepo = StudySessionRepository(appDb);
       final sessionId = await sessionRepo.saveSession(
         StudySession(
           bookId: bookId,
@@ -67,7 +67,7 @@ void main() {
         ),
       );
 
-      final results = StudyResultRepository(AppDatabase.instance);
+      final results = StudyResultRepository(appDb);
       await results.persistTestResults(
         sessionId: sessionId,
         bookId: bookId,

@@ -1,9 +1,76 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_math_fork/flutter_math.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
+
+/// Mirrors `MarkdownStyleSheet.fromTheme` for a [material_ui] [ThemeData].
+///
+/// `flutter_markdown_plus` still takes the legacy `package:flutter/material.dart`
+/// `ThemeData`, which is a *separate* implementation from `material_ui` and is
+/// therefore not assignment-compatible. Rebuilding the style sheet from the
+/// primitive (widgets-layer) styles keeps this file on a single Material
+/// implementation instead of mixing both across the widget tree.
+MarkdownStyleSheet _styleSheetFromTheme(ThemeData theme) {
+  final bodyMedium = theme.textTheme.bodyMedium;
+  return MarkdownStyleSheet(
+    a: const TextStyle(color: Colors.blue),
+    p: bodyMedium,
+    pPadding: EdgeInsets.zero,
+    code: bodyMedium!.copyWith(
+      backgroundColor: theme.cardTheme.color,
+      fontFamily: 'monospace',
+      fontSize: bodyMedium.fontSize! * 0.85,
+    ),
+    h1: theme.textTheme.headlineSmall,
+    h1Padding: EdgeInsets.zero,
+    h2: theme.textTheme.titleLarge,
+    h2Padding: EdgeInsets.zero,
+    h3: theme.textTheme.titleMedium,
+    h3Padding: EdgeInsets.zero,
+    h4: theme.textTheme.bodyLarge,
+    h4Padding: EdgeInsets.zero,
+    h5: theme.textTheme.bodyLarge,
+    h5Padding: EdgeInsets.zero,
+    h6: theme.textTheme.bodyLarge,
+    h6Padding: EdgeInsets.zero,
+    em: const TextStyle(fontStyle: FontStyle.italic),
+    strong: const TextStyle(fontWeight: FontWeight.bold),
+    del: const TextStyle(decoration: TextDecoration.lineThrough),
+    blockquote: bodyMedium,
+    img: bodyMedium,
+    checkbox: bodyMedium.copyWith(color: theme.primaryColor),
+    blockSpacing: 8.0,
+    listIndent: 24.0,
+    listBullet: bodyMedium,
+    listBulletPadding: const EdgeInsets.only(right: 4),
+    tableHead: const TextStyle(fontWeight: FontWeight.w600),
+    tableBody: bodyMedium,
+    tableHeadAlign: TextAlign.center,
+    tablePadding: const EdgeInsets.only(bottom: 4.0),
+    tableBorder: TableBorder.all(color: theme.dividerColor),
+    tableColumnWidth: const FlexColumnWidth(),
+    tableCellsPadding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+    tableCellsDecoration: const BoxDecoration(),
+    blockquotePadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+    blockquoteDecoration: BoxDecoration(
+      color: theme.colorScheme.surfaceContainerHighest,
+      borderRadius: BorderRadius.circular(3),
+      border: Border(
+        left: BorderSide(color: theme.colorScheme.primary, width: 3),
+      ),
+    ),
+    codeblockPadding: const EdgeInsets.all(8.0),
+    codeblockDecoration: BoxDecoration(
+      color: theme.cardTheme.color ?? theme.cardColor,
+      borderRadius: BorderRadius.circular(2.0),
+    ),
+    horizontalRuleDecoration: BoxDecoration(
+      border: Border(top: BorderSide(width: 5.0, color: theme.dividerColor)),
+    ),
+  );
+}
 
 class MarkdownView extends StatelessWidget {
   final String data;
@@ -32,7 +99,7 @@ class MarkdownView extends StatelessWidget {
         data: data,
         selectable: selectable,
         imageBuilder: _buildImage,
-        styleSheet: MarkdownStyleSheet.fromTheme(theme).copyWith(
+        styleSheet: _styleSheetFromTheme(theme).copyWith(
           p: baseStyle.copyWith(
             color: textColor,
             fontSize: baseStyle.fontSize ?? 16,
@@ -107,7 +174,7 @@ class MarkdownView extends StatelessWidget {
             data: line,
             selectable: selectable,
             imageBuilder: _buildImage,
-            styleSheet: MarkdownStyleSheet.fromTheme(theme).copyWith(
+            styleSheet: _styleSheetFromTheme(theme).copyWith(
               p: baseStyle.copyWith(
                 color: textColor,
                 fontSize: baseStyle.fontSize ?? 16,

@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/constants/app_keys.dart';
@@ -182,7 +182,13 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
     }
   }
 
-  bool _isReasoningModel(String modelId) {
+  bool _isReasoningModel(AiProviderDef provider, String modelId) {
+    // Preset metadata is authoritative: a channel can serve a reasoning model
+    // whose id carries no `reasoner`/version marker (e.g. `deepseek-v4.1-flash`).
+    for (final model in provider.presetModels) {
+      if (model.id == modelId) return model.isReasoning;
+    }
+    // Arbitrary custom model ids fall back to a structural heuristic.
     final m = modelId.toLowerCase();
     return m.contains('reasoner') ||
         m.contains('o1') ||
@@ -201,7 +207,10 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
     final currentProvider = AiProviderCatalog.resolve(settings.aiProvider);
     final availableModels = currentProvider.presetModels;
     final isKeyConfigured = settings.aiApiKey.trim().isNotEmpty;
-    final supportsReasoning = _isReasoningModel(settings.aiModel);
+    final supportsReasoning = _isReasoningModel(
+      currentProvider,
+      settings.aiModel,
+    );
     final isModelInPresets = availableModels.any(
       (m) => m.id == settings.aiModel,
     );

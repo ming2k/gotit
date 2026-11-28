@@ -495,6 +495,21 @@ class AiModelDef {
   });
 }
 
+/// Channel-specific transport requirements layered on top of a [AiProtocol].
+///
+/// A wire protocol owns authentication and payload shape; a channel affinity
+/// owns the routing headers a particular relay requires in addition to them.
+enum AiChannelAffinity {
+  /// Only the protocol's standard authentication headers are sent.
+  none,
+
+  /// The OpenCode relay assigns a conversation to one upstream backend, so
+  /// every request must carry a stable `x-opencode-session` (plus the client
+  /// and per-request identifiers the gateway expects). Without the session
+  /// header the gateway rejects the request with `MissingSessionID`.
+  opencode,
+}
+
 class AiProviderDef {
   final String id;
   final String name;
@@ -504,6 +519,7 @@ class AiProviderDef {
   final bool usesCustomHost;
   final String defaultBaseUrl;
   final String baseUrlHint;
+  final AiChannelAffinity channelAffinity;
 
   const AiProviderDef({
     required this.id,
@@ -514,9 +530,30 @@ class AiProviderDef {
     this.usesCustomHost = false,
     this.defaultBaseUrl = '',
     this.baseUrlHint = '',
+    this.channelAffinity = AiChannelAffinity.none,
   });
 
   bool get supportsMultipleProtocols => supportedProtocols.length > 1;
+
+  /// Combines the wire protocol's authentication headers with the channel
+  /// affinity headers this provider requires.
+  Map<String, String> buildHeaders({
+    required AiProtocol protocol,
+    required String apiKey,
+    required String sessionId,
+    required String requestId,
+  }) {
+    final headers = protocol.buildHeaders(apiKey);
+    switch (channelAffinity) {
+      case AiChannelAffinity.none:
+        break;
+      case AiChannelAffinity.opencode:
+        headers['x-opencode-session'] = sessionId;
+        headers['x-opencode-client'] = 'cli';
+        headers['x-opencode-request'] = requestId;
+    }
+    return headers;
+  }
 }
 
 class AiProviderCatalog {
@@ -572,6 +609,45 @@ class AiProviderCatalog {
           display: 'DeepSeek Reasoner (R1 / Pro)',
           isReasoning: true,
         ),
+      ],
+    ),
+    AiProviderDef(
+      id: 'opencode-go',
+      name: 'OpenCode Go',
+      supportedProtocols: [AiProtocol.openai],
+      defaultProtocol: AiProtocol.openai,
+      defaultBaseUrl: 'https://opencode.ai/zen/go/v1',
+      usesCustomHost: false,
+      baseUrlHint: 'OpenCode Go subscription relay (https://opencode.ai/zen/go/v1). OpenAI Chat Completions protocol with mandatory session-affinity headers.',
+      channelAffinity: AiChannelAffinity.opencode,
+      presetModels: [
+        AiModelDef(
+          id: 'deepseek-v4.1-flash',
+          display: 'DeepSeek V4.1 Flash',
+          isReasoning: true,
+        ),
+        AiModelDef(
+          id: 'deepseek-v4-pro',
+          display: 'DeepSeek V4 Pro',
+          isReasoning: true,
+        ),
+        AiModelDef(
+          id: 'glm-5.3-flash',
+          display: 'GLM-5.3 Flash',
+          isReasoning: true,
+        ),
+        AiModelDef(id: 'glm-5.3', display: 'GLM-5.3', isReasoning: true),
+        AiModelDef(
+          id: 'qwen3.8-flash',
+          display: 'Qwen3.8 Flash',
+          isReasoning: true,
+        ),
+        AiModelDef(
+          id: 'qwen3.8-max',
+          display: 'Qwen3.8 Max',
+          isReasoning: true,
+        ),
+        AiModelDef(id: 'kimi-k3', display: 'Kimi K3', isReasoning: true),
       ],
     ),
     AiProviderDef(

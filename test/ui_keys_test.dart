@@ -1,6 +1,6 @@
-import 'package:flutter/material.dart';
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
-import 'package:gotit/l10n/l10n.dart';
 import 'package:gotit/core/config/app_environment.dart';
 import 'package:gotit/core/constants/app_keys.dart';
 import 'package:gotit/core/errors/crash_reporter.dart';
@@ -18,11 +18,15 @@ import 'package:gotit/data/repositories/collection_repository.dart';
 import 'package:gotit/data/repositories/node_repository.dart';
 import 'package:gotit/data/repositories/question_repository.dart';
 import 'package:gotit/data/repositories/settings_repository.dart';
-import 'package:gotit/data/security/secret_store.dart';
 import 'package:gotit/data/repositories/srs_repository.dart';
 import 'package:gotit/data/repositories/study_session_repository.dart';
 import 'package:gotit/data/repositories/user_answer_repository.dart';
+import 'package:gotit/data/security/secret_store.dart';
 import 'package:gotit/domain/services/package_service.dart';
+import 'package:gotit/l10n/l10n.dart';
+import 'package:gotit/platform/app_capabilities.dart';
+import 'package:gotit/platform/app_paths.dart';
+import 'package:gotit/platform/file_dialog.dart';
 import 'package:gotit/ui/common/confirmation_dialog.dart';
 import 'package:gotit/ui/screens/book_detail/book_detail_screen.dart';
 import 'package:gotit/ui/screens/home/home_screen.dart';
@@ -33,6 +37,7 @@ import 'package:gotit/ui/screens/settings/appearance_settings_screen.dart';
 import 'package:gotit/ui/screens/settings/data_settings_screen.dart';
 import 'package:gotit/ui/screens/settings/practice_settings_screen.dart';
 import 'package:gotit/ui/screens/settings/settings_screen.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -44,6 +49,7 @@ void main() {
   });
 
   late Database db;
+  late AppDatabase appDb;
   late SettingsRepository settingsRepo;
   late BookRepository bookRepo;
   late StudySessionRepository sessionRepo;
@@ -53,6 +59,7 @@ void main() {
   late QuestionRepository questionRepo;
   late NodeRepository nodeRepo;
   late PackageService packageService;
+  late Directory tmp;
 
   setUp(() async {
     SharedPreferences.setMockInitialValues({
@@ -61,6 +68,10 @@ void main() {
     });
     final prefs = await SharedPreferences.getInstance();
     settingsRepo = SettingsRepository(prefs, InMemorySecretStore());
+    tmp = Directory.systemTemp.createTempSync('gotit_keys_test_');
+    addTearDown(() {
+      if (tmp.existsSync()) tmp.deleteSync(recursive: true);
+    });
 
     db = await databaseFactory.openDatabase(
       inMemoryDatabasePath,
@@ -71,16 +82,19 @@ void main() {
         },
       ),
     );
-    AppDatabase.setMockInstance(db);
+    appDb = AppDatabase.attach(db);
 
-    bookRepo = BookRepository(AppDatabase.instance);
-    sessionRepo = StudySessionRepository(AppDatabase.instance);
-    userAnswerRepo = UserAnswerRepository(AppDatabase.instance);
-    srsRepo = SrsRepository(AppDatabase.instance);
-    collectionRepo = CollectionRepository(AppDatabase.instance);
-    questionRepo = QuestionRepository(AppDatabase.instance);
-    nodeRepo = NodeRepository(AppDatabase.instance);
-    packageService = PackageService();
+    bookRepo = BookRepository(appDb);
+    sessionRepo = StudySessionRepository(appDb);
+    userAnswerRepo = UserAnswerRepository(appDb);
+    srsRepo = SrsRepository(appDb);
+    collectionRepo = CollectionRepository(appDb);
+    questionRepo = QuestionRepository(appDb);
+    nodeRepo = NodeRepository(appDb);
+    packageService = PackageService(
+      paths: DirectoryAppPaths(tmp),
+      database: appDb,
+    );
   });
 
   tearDown(() async {
@@ -89,9 +103,17 @@ void main() {
 
   Widget buildAppWrapper(Widget child) {
     return MultiProvider(
-      providers: [ChangeNotifierProvider.value(value: settingsRepo)],
+      providers: [
+        ChangeNotifierProvider.value(value: settingsRepo),
+        Provider<AppDatabase>.value(value: appDb),
+        Provider<AppPaths>.value(value: DirectoryAppPaths(tmp)),
+        Provider<AppCapabilities>.value(value: AppCapabilities.mobile),
+        Provider<FileDialogPort>.value(
+          value: PlatformFileDialog(useNativeDialogs: false),
+        ),
+      ],
       child: MaterialApp(
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        localizationsDelegates: appLocalizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         theme: AppTheme.lightTheme,
         home: child,
@@ -485,7 +507,7 @@ void main() {
     testWidgets('mounts dialog confirm and cancel keys', (tester) async {
       await tester.pumpWidget(
         MaterialApp(
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          localizationsDelegates: appLocalizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           home: Scaffold(
             body: Builder(

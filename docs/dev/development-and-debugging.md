@@ -112,7 +112,17 @@ flutter test --name "SM-2"
 flutter test --coverage
 ```
 
-Because `test/` leverages `sqflite_common_ffi`, database operations run completely in-memory on desktop without requiring an Android emulator or device attached.
+Because `test/` leverages `sqflite_common_ffi`, database operations run completely in-memory on desktop without requiring an Android emulator or device attached. Production desktop builds use the same FFI factory, injected through `lib/platform/app_services.dart`; mobile keeps the sqflite plugin.
+
+### Desktop Runtime Check
+
+```bash
+# Real device/desktop run of the platform composition root
+flutter test integration_test/platform_boot_test.dart -d linux --flavor dev
+
+# Headless equivalent used by CI
+xvfb-run -a flutter test integration_test/platform_boot_test.dart -d linux --flavor dev
+```
 
 ---
 
@@ -132,11 +142,13 @@ flutter build apk --release --flavor dev -t lib/main_dev.dart
 ```
 
 CI runs `flutter analyze --fatal-infos`, `flutter test --coverage`, a line-coverage
-floor, debug APK builds for both `dev` and `prod`, and Linux desktop compiles for
-both flavors. The release workflow injects the Android keystore from protected
-secrets and publishes a signed `prod` AAB (`app-prod-release.aab`) plus a
-SHA-256 checksum. The iOS job performs a `--no-codesign` compile check for the
-`prod` flavor; distribution signing is configured on the macOS release runner.
+floor, debug APK builds for both `dev` and `prod`, Linux desktop compiles for
+both flavors, and a Linux runtime integration test under Xvfb. The release
+workflow injects the Android keystore from protected secrets and publishes a
+signed `prod` AAB (`app-prod-release.aab`) plus a SHA-256 checksum, and packages
+the Linux release bundle as `gotit-linux-x64.tar.gz` with its checksum. The iOS
+job performs a `--no-codesign` compile check for the `prod` flavor; distribution
+signing is configured on the macOS release runner.
 
 Crash reporting is local by default. Inject a Sentry DSN to enable the remote sink:
 

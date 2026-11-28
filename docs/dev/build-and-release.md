@@ -115,9 +115,28 @@ flutter build ipa --release --flavor prod -t lib/main_prod.dart
 `linux/CMakeLists.txt` selects `APPLICATION_ID` and window title from `FLUTTER_APP_FLAVOR` (`dev` or `prod`) and fails configuration if unset:
 
 ```bash
+# Run with hot reload
+flutter run -d linux --flavor dev -t lib/main_dev.dart
+flutter run -d linux --flavor prod -t lib/main_prod.dart
+
+# Build
 flutter build linux --debug --flavor dev -t lib/main_dev.dart
 flutter build linux --release --flavor prod -t lib/main_prod.dart
 ```
+
+Runtime dependencies: GTK 3, a Secret Service provider (for AI credentials),
+GStreamer 1.0 base/good plugins (feedback audio), and a desktop portal or native
+GTK dialog backend. Build requires `flutter config --enable-linux-desktop` and
+`libgtk-3-dev liblzma-dev libsecret-1-dev clang cmake ninja-build pkg-config`.
+
+The composition root selects `databaseFactoryFfi` and XDG data paths on desktop
+(`lib/platform/app_services.dart`); mobile keeps the sqflite plugin and the
+historical `Documents/packages` layout. See
+[Supported Platforms](../reference/supported-platforms.md).
+
+The release workflow packages `build/linux/x64/release/bundle` as
+`gotit-linux-x64.tar.gz` with a SHA-256 checksum. Unpack it anywhere and run
+`bundle/gotit`; data is created under `~/.local/share/<application-id>/`.
 
 ---
 

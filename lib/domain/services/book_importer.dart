@@ -24,7 +24,7 @@ class ImportOutcome {
 class BookImporter {
   final AppDatabase _db;
 
-  BookImporter([AppDatabase? db]) : _db = db ?? AppDatabase.instance;
+  BookImporter(this._db);
 
   Future<ImportOutcome> import({
     required ParsedPackage package,

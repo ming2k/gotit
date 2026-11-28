@@ -20,6 +20,7 @@ void main() {
 
   group('Database & Repositories Native Test', () {
     late Database db;
+    late AppDatabase appDb;
     late BookRepository bookRepo;
     late QuestionRepository questionRepo;
     late UserAnswerRepository answerRepo;
@@ -38,11 +39,11 @@ void main() {
           },
         ),
       );
-      AppDatabase.setMockInstance(db);
-      bookRepo = BookRepository(AppDatabase.instance);
-      questionRepo = QuestionRepository(AppDatabase.instance);
-      answerRepo = UserAnswerRepository(AppDatabase.instance);
-      sessionRepo = StudySessionRepository(AppDatabase.instance);
+      appDb = AppDatabase.attach(db);
+      bookRepo = BookRepository(appDb);
+      questionRepo = QuestionRepository(appDb);
+      answerRepo = UserAnswerRepository(appDb);
+      sessionRepo = StudySessionRepository(appDb);
     });
 
     tearDown(() async {

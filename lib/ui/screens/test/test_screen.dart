@@ -1,12 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/constants/app_keys.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/formatters.dart';
+import '../../../data/database/app_database.dart';
 import '../../../data/models/book.dart';
 import '../../../data/models/question.dart';
 import '../../../data/models/question_type.dart';
@@ -21,6 +22,8 @@ import '../../../data/repositories/user_answer_repository.dart';
 import '../../../domain/import/cloze_template.dart';
 import '../../../domain/services/package_service.dart';
 import '../../../l10n/l10n.dart';
+import '../../../platform/app_paths.dart';
+import '../../../platform/file_dialog.dart';
 import '../../common/confirmation_dialog.dart';
 import '../../common/empty_state.dart';
 import '../../common/error_state.dart';
@@ -40,13 +43,12 @@ class TestScreen extends StatefulWidget {
 }
 
 class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
-  final BookRepository _bookRepo = BookRepository();
-  final QuestionRepository _questionRepo = QuestionRepository();
-  final StudySessionRepository _sessionRepo = StudySessionRepository();
-  final StudyResultRepository _resultRepo = StudyResultRepository();
-  final UserAnswerRepository _answerRepo = UserAnswerRepository();
-  late final PackageService _packageService =
-      widget.packageService ?? PackageService();
+  late final BookRepository _bookRepo;
+  late final QuestionRepository _questionRepo;
+  late final StudySessionRepository _sessionRepo;
+  late final StudyResultRepository _resultRepo;
+  late final UserAnswerRepository _answerRepo;
+  late final PackageService _packageService;
 
   Book? _book;
   List<Question> _questions = [];
@@ -65,6 +67,20 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    final database = context.read<AppDatabase>();
+    final paths = context.read<AppPaths>();
+    _bookRepo = BookRepository(database);
+    _questionRepo = QuestionRepository(database);
+    _sessionRepo = StudySessionRepository(database);
+    _resultRepo = StudyResultRepository(database);
+    _answerRepo = UserAnswerRepository(database);
+    _packageService =
+        widget.packageService ??
+        PackageService(
+          paths: paths,
+          database: database,
+          fileDialog: context.read<FileDialogPort>(),
+        );
     WidgetsBinding.instance.addObserver(this);
     _loadTest();
   }

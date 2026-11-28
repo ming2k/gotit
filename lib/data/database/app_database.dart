@@ -68,46 +68,46 @@ class AppDatabase {
     'books',
   ];
 
-  static AppDatabase? _instance;
-  static bool _usingMock = false;
+  final DatabaseFactory? factory;
+  final String? path;
   Database? _db;
 
-  AppDatabase._();
+  /// Opens [path] through [factory].
+  ///
+  /// The factory is injected rather than mutated globally so mobile
+  /// (`databaseFactory` from `sqflite`) and desktop (`databaseFactoryFfi`)
+  /// coexist without process-wide state.
+  AppDatabase({required this.factory, required this.path});
 
-  static AppDatabase get instance => _instance ??= AppDatabase._();
+  /// Wraps an already-open database for tests and tooling.
+  AppDatabase.attach(Database db) : factory = null, path = null, _db = db;
 
-  /// Allows supplying an existing or mock database (e.g., in unit tests).
-  static void setMockInstance(Database mockDb) {
-    final appDb = AppDatabase._();
-    appDb._db = mockDb;
-    _instance = appDb;
-    _usingMock = true;
-  }
+  bool get isOpen => _db?.isOpen ?? false;
 
-  /// Clears the singleton so the next access re-opens the real database.
+  /// Closes the live connection so the next [database] access reopens it.
   ///
   /// Used by backup restore and by tests; it must never be called while another
   /// screen holds an operation in flight.
-  static Future<void> closeInstance() async {
-    final current = _instance;
-    _instance = null;
-    if (current != null && !_usingMock) {
-      await current._db?.close();
-      current._db = null;
+  Future<void> close() async {
+    final current = _db;
+    _db = null;
+    if (current != null && current.isOpen) {
+      await current.close();
     }
-    _usingMock = false;
   }
 
   /// Deletes the known pre-production v22 database once, before any screen
   /// tries to open it. Any other version is left untouched: a future production
   /// downgrade must fail rather than silently destroy user data.
-  static Future<bool> discardPreProductionDatabase({String? path}) async {
-    final databaseFile = File(path ?? await databasePath());
+  Future<bool> discardPreProductionDatabase() async {
+    final path = this.path;
+    if (path == null) return false;
+    final databaseFile = File(path);
     if (!await databaseFile.exists()) return false;
 
     var version = -1;
     try {
-      final probe = await openDatabase(
+      final probe = await factory!.openDatabase(
         databaseFile.path,
         options: OpenDatabaseOptions(readOnly: true, singleInstance: false),
       );
@@ -135,11 +135,6 @@ class AppDatabase {
     return true;
   }
 
-  static Future<String> databasePath() async {
-    final databasesPath = await getDatabasesPath();
-    return p.join(databasesPath, databaseName);
-  }
-
   Future<Database> get database async {
     if (_db != null && _db!.isOpen) return _db!;
     _db = await _initDatabase();
@@ -147,25 +142,39 @@ class AppDatabase {
   }
 
   Future<Database> _initDatabase() async {
-    final path = await databasePath();
+    final factory = this.factory;
+    final path = this.path;
+    if (factory == null || path == null) {
+      throw StateError(
+        'This AppDatabase wraps an existing connection and cannot reopen it. '
+        'Construct AppDatabase(factory:, path:) to own a database file.',
+      );
+    }
 
-    return openDatabase(
+    final directory = Directory(p.dirname(path));
+    if (!await directory.exists()) {
+      await directory.create(recursive: true);
+    }
+
+    return factory.openDatabase(
       path,
-      version: schemaVersion,
-      onConfigure: configureConnection,
-      onCreate: (db, version) async {
-        await createSchema(db);
-      },
-      onUpgrade: (db, oldVersion, newVersion) async {
-        await _migrator.migrate(db, oldVersion, newVersion);
-      },
-      onDowngrade: (db, oldVersion, newVersion) async {
-        throw UnsupportedError(
-          'Database downgrade from v$oldVersion to v$newVersion is not supported. '
-          'Reinstall the application only after exporting a backup with the '
-          'matching build.',
-        );
-      },
+      options: OpenDatabaseOptions(
+        version: schemaVersion,
+        onConfigure: configureConnection,
+        onCreate: (db, version) async {
+          await createSchema(db);
+        },
+        onUpgrade: (db, oldVersion, newVersion) async {
+          await _migrator.migrate(db, oldVersion, newVersion);
+        },
+        onDowngrade: (db, oldVersion, newVersion) async {
+          throw UnsupportedError(
+            'Database downgrade from v$oldVersion to v$newVersion is not supported. '
+            'Reinstall the application only after exporting a backup with the '
+            'matching build.',
+          );
+        },
+      ),
     );
   }
 

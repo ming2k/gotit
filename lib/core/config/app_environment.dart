@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../domain/services/package_service.dart';
 import '../errors/crash_reporter.dart';
+import '../../platform/app_services.dart';
 
 /// Application build flavor governing app identity and feature isolation.
 enum AppFlavor {
@@ -13,8 +14,15 @@ enum AppFlavor {
 }
 
 /// Progress callback emitted while seeding development sample packages.
-typedef DemoSeedProgressCallback =
-    void Function(ImportPhase phase, double? progress);
+typedef DemoSeedProgressCallback = void Function(
+  ImportPhase phase,
+  double? progress,
+);
+
+/// Builds the development seeder after the composition root has resolved
+/// platform services, so the seeder shares the application's database and
+/// package paths instead of creating its own.
+typedef DemoSeederFactory = DemoSeedPort Function(AppServices services);
 
 /// Development-only port for installing built-in sample question banks.
 ///
@@ -33,13 +41,13 @@ class AppEnvironment {
   final AppFlavor flavor;
   final String appTitle;
   final bool exposeErrorDetails;
-  final DemoSeedPort? demoSeeder;
+  final DemoSeederFactory? demoSeederFactory;
 
   const AppEnvironment._({
     required this.flavor,
     required this.appTitle,
     required this.exposeErrorDetails,
-    this.demoSeeder,
+    this.demoSeederFactory,
   });
 
   /// Pure production configuration without demo data or debug error leaks.
@@ -48,21 +56,21 @@ class AppEnvironment {
         flavor: AppFlavor.prod,
         appTitle: 'GotIt',
         exposeErrorDetails: false,
-        demoSeeder: null,
+        demoSeederFactory: null,
       );
 
   /// Development configuration with isolated app ID and sample data tooling.
-  const AppEnvironment.dev({required DemoSeedPort demoSeeder})
+  const AppEnvironment.dev({required DemoSeederFactory demoSeederFactory})
     : this._(
         flavor: AppFlavor.dev,
         appTitle: 'GotIt Dev',
         exposeErrorDetails: true,
-        demoSeeder: demoSeeder,
+        demoSeederFactory: demoSeederFactory,
       );
 
   bool get isDev => flavor.isDev;
   bool get isProd => flavor.isProd;
-  bool get supportsDemoData => demoSeeder != null;
+  bool get supportsDemoData => demoSeederFactory != null;
 
   /// Only release builds of the production flavor report as `production`.
   String get sentryEnvironment =>

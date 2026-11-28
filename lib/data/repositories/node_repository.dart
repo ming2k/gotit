@@ -6,7 +6,7 @@ import '../models/node.dart';
 class NodeRepository {
   final AppDatabase _db;
 
-  NodeRepository([AppDatabase? db]) : _db = db ?? AppDatabase.instance;
+  NodeRepository(this._db);
 
   Future<List<Node>> getNodes(int bookId) async {
     final db = await _db.database;

@@ -1,11 +1,13 @@
 import 'dart:async';
 
 import 'package:confetti/confetti.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/constants/app_keys.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../data/database/app_database.dart';
 import '../../../data/models/book.dart';
 import '../../../data/models/collection.dart';
 import '../../../data/models/node.dart';
@@ -28,6 +30,9 @@ import '../../../domain/services/ai_service.dart';
 import '../../../domain/services/feedback_service.dart';
 import '../../../domain/services/package_service.dart';
 import '../../../l10n/l10n.dart';
+import '../../../platform/app_capabilities.dart';
+import '../../../platform/app_paths.dart';
+import '../../../platform/file_dialog.dart';
 import '../../common/confirmation_dialog.dart';
 import '../../common/dopamine_progress_bar.dart';
 import '../../common/empty_state.dart';
@@ -62,15 +67,15 @@ class PracticeScreen extends StatefulWidget {
 }
 
 class _PracticeScreenState extends State<PracticeScreen> {
-  final BookRepository _bookRepo = BookRepository();
-  final NodeRepository _nodeRepo = NodeRepository();
-  final QuestionRepository _questionRepo = QuestionRepository();
-  final CollectionRepository _collectionRepo = CollectionRepository();
-  final StudySessionRepository _sessionRepo = StudySessionRepository();
-  final SrsRepository _srsRepo = SrsRepository();
-  final UserAnswerRepository _answerRepo = UserAnswerRepository();
-  final ChatRepository _chatRepo = ChatRepository();
-  final PackageService _packageService = PackageService();
+  late final BookRepository _bookRepo;
+  late final NodeRepository _nodeRepo;
+  late final QuestionRepository _questionRepo;
+  late final CollectionRepository _collectionRepo;
+  late final StudySessionRepository _sessionRepo;
+  late final SrsRepository _srsRepo;
+  late final UserAnswerRepository _answerRepo;
+  late final ChatRepository _chatRepo;
+  late final PackageService _packageService;
 
   late FeedbackService _feedbackService;
   late ConfettiController _confettiController;
@@ -100,12 +105,30 @@ class _PracticeScreenState extends State<PracticeScreen> {
   @override
   void initState() {
     super.initState();
+    final database = context.read<AppDatabase>();
+    final paths = context.read<AppPaths>();
+    _bookRepo = BookRepository(database);
+    _nodeRepo = NodeRepository(database);
+    _questionRepo = QuestionRepository(database);
+    _collectionRepo = CollectionRepository(database);
+    _sessionRepo = StudySessionRepository(database);
+    _srsRepo = SrsRepository(database);
+    _answerRepo = UserAnswerRepository(database);
+    _chatRepo = ChatRepository(database);
+    _packageService = PackageService(
+      paths: paths,
+      database: database,
+      fileDialog: context.read<FileDialogPort>(),
+    );
     _confettiController = ConfettiController(
       duration: const Duration(seconds: 2),
     );
     _pageController = PageController();
     _feedbackService = widget.feedbackService ?? FeedbackService();
     _aiService = AiService(context.read<SettingsRepository>());
+    if (context.read<AppCapabilities>().desktopWindow) {
+      HardwareKeyboard.instance.addHandler(_handleDesktopShortcut);
+    }
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final settings = context.read<SettingsRepository>();
@@ -119,12 +142,61 @@ class _PracticeScreenState extends State<PracticeScreen> {
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_handleDesktopShortcut);
     _autoAdvanceTimer?.cancel();
     _confettiController.dispose();
     _pageController.dispose();
     _feedbackService.dispose();
     _aiService.dispose();
     super.dispose();
+  }
+
+  /// Desktop keyboard affordances: arrows navigate, Space reveals a
+  /// flashcard, Escape leaves the session.
+  ///
+  /// Text-entry questions keep their native caret behavior: arrows and Space
+  /// are ignored for fill-in-the-blank and cloze so typing never jumps pages.
+  bool _handleDesktopShortcut(KeyEvent event) {
+    if (event is! KeyDownEvent || !mounted || _isLoading) return false;
+    if (_questions.isEmpty || _currentIndex >= _questions.length) return false;
+    final route = ModalRoute.of(context);
+    if (route != null && !route.isCurrent) return false;
+
+    final key = event.logicalKey;
+    final question = _questions[_currentIndex];
+    final isTextEntry =
+        question.questionType == QuestionType.fillBlank ||
+        question.questionType == QuestionType.cloze;
+
+    if (key == LogicalKeyboardKey.escape) {
+      Navigator.of(context).maybePop();
+      return true;
+    }
+
+    if (key == LogicalKeyboardKey.space &&
+        question.questionType == QuestionType.flashcard) {
+      if (_userAnswers[question.id] == null) {
+        _submit(const [], null);
+        return true;
+      }
+      return false;
+    }
+
+    if (isTextEntry) return false;
+
+    if (key == LogicalKeyboardKey.arrowRight) {
+      if (_currentIndex < _questions.length - 1) {
+        _goToQuestion(_currentIndex + 1);
+      }
+      return true;
+    }
+    if (key == LogicalKeyboardKey.arrowLeft) {
+      if (_currentIndex > 0) {
+        _goToQuestion(_currentIndex - 1);
+      }
+      return true;
+    }
+    return false;
   }
 
   Future<void> _loadData() async {

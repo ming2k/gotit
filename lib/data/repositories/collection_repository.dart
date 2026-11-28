@@ -9,11 +9,8 @@ class CollectionRepository {
   final AppDatabase _db;
   final QuestionRepository _questionRepository;
 
-  CollectionRepository([
-    AppDatabase? db,
-    QuestionRepository? questionRepository,
-  ]) : _db = db ?? AppDatabase.instance,
-       _questionRepository = questionRepository ?? QuestionRepository(db);
+  CollectionRepository(this._db, [QuestionRepository? questionRepository])
+    : _questionRepository = questionRepository ?? QuestionRepository(_db);
 
   Future<List<Collection>> getCollectionsByBook(int bookId) async {
     final db = await _db.database;
