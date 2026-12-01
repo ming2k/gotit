@@ -201,8 +201,8 @@ void main() {
       );
 
       expect(secondId, isNot(firstId));
-      final active = await sessionRepo.getActiveSessionsPerMode([bookId]);
-      expect(active[bookId]?['Practice']?.id, secondId);
+      final active = await sessionRepo.findActive(bookId, 'Practice');
+      expect(active?.id, secondId);
     });
 
     test('getQuestionsByNode includes descendant chapters', () async {

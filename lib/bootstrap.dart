@@ -5,14 +5,16 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/config/app_environment.dart';
 import 'core/errors/crash_reporter.dart';
 import 'core/state/app_data_revision.dart';
 import 'core/theme/app_theme.dart';
 import 'data/database/app_database.dart';
+import 'data/models/study_session.dart';
 import 'data/repositories/book_repository.dart';
-import 'data/repositories/collection_repository.dart';
+import 'data/repositories/review_repository.dart';
 import 'data/repositories/settings_repository.dart';
 import 'data/repositories/study_session_repository.dart';
 import 'data/security/secret_store.dart';
@@ -25,7 +27,10 @@ import 'platform/app_services.dart';
 import 'platform/file_dialog.dart';
 import 'ui/common/app_error_widget.dart';
 import 'ui/screens/main_navigation_screen.dart';
+import 'ui/screens/practice/practice_screen.dart';
 import 'ui/screens/startup_failure_screen.dart';
+
+const String _preProdDbCheckedKey = 'pre_prod_db_checked_v1';
 
 /// Shared application entrypoint parameterized by [AppEnvironment].
 ///
@@ -39,10 +44,17 @@ Future<void> bootstrapApp(AppEnvironment environment) async {
       // Binding initialization and runApp must happen in the same zone.
       WidgetsFlutterBinding.ensureInitialized();
 
+      // Kick off independent platform queries in parallel so cold start does
+      // not pay their channel latency serially.
+      final contextFuture = CrashContext.load(AppDatabase.schemaVersion);
+      final prefsFuture = SharedPreferences.getInstance();
+
       final AppServices services;
       try {
         services = await createAppServices();
       } catch (error, stack) {
+        contextFuture.ignore();
+        prefsFuture.ignore();
         FlutterError.reportError(
           FlutterErrorDetails(
             exception: error,
@@ -64,11 +76,17 @@ Future<void> bootstrapApp(AppEnvironment environment) async {
         SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
       }
 
-      final context = await CrashContext.load(AppDatabase.schemaVersion);
+      final context = await contextFuture;
       final createdReporter = await _createReporter(context, environment);
       reporter = createdReporter;
       _installErrorHandlers(createdReporter, environment);
-      await _startApp(createdReporter, environment, services);
+      await _startApp(
+        createdReporter,
+        environment,
+        services,
+        crashContext: context,
+        prefsFuture: prefsFuture,
+      );
     },
     (error, stack) {
       reporter?.recordError(
@@ -133,42 +151,86 @@ Future<void> _startApp(
   CrashReporter reporter,
   AppEnvironment environment,
   AppServices services, {
+  CrashContext? crashContext,
+  Future<SharedPreferences>? prefsFuture,
   bool allowWithoutSecrets = false,
 }) async {
   try {
+    final prefs = await (prefsFuture ?? SharedPreferences.getInstance());
     final secretStore = allowWithoutSecrets
         ? const UnavailableSecretStore()
         : services.secretStore;
-    if (!allowWithoutSecrets && services.capabilities.probeSecureStorage) {
-      await secretStore.verify();
-    }
-
-    await services.database.discardPreProductionDatabase();
-    final settings = await SettingsRepository.create(secretStore: secretStore);
 
     final packageService = PackageService(
       paths: services.paths,
       database: services.database,
       fileDialog: services.fileDialog,
     );
-    try {
-      await BackupService.create(
-        paths: services.paths,
-        database: services.database,
-        packageService: packageService,
-      ).then((service) => service.recoverInterruptedRestore());
-      await packageService.reconcilePendingImports();
-    } catch (error, stack) {
-      reporter.recordError(error, stack, operation: 'package_reconciliation');
-    }
-
     final seeder = environment.demoSeederFactory?.call(services);
-    if (seeder != null) {
-      await seeder.seedOnFirstLaunch(reporter);
+    var shouldReconcileInBackground = false;
+
+    // Branch A: filesystem recovery, database warm-up, and last session lookup.
+    Future<StudySession?> prepareData() async {
+      try {
+        final appVersion = crashContext == null
+            ? null
+            : '${crashContext.appVersion}+${crashContext.buildNumber}';
+        final backupService = await BackupService.create(
+          paths: services.paths,
+          database: services.database,
+          packageService: packageService,
+          appVersion: appVersion,
+        );
+        await backupService.recoverInterruptedRestore();
+      } catch (error, stack) {
+        reporter.recordError(error, stack, operation: 'package_reconciliation');
+      }
+
+      if (prefs.getBool(_preProdDbCheckedKey) != true) {
+        await services.database.discardPreProductionDatabase();
+        await prefs.setBool(_preProdDbCheckedKey, true);
+      }
+
+      // Warm the database connection before the first frame renders.
+      await services.database.database;
+
+      try {
+        if (await packageService.hasPendingImports()) {
+          await packageService.reconcilePendingImports();
+        } else {
+          shouldReconcileInBackground = true;
+        }
+      } catch (error, stack) {
+        reporter.recordError(error, stack, operation: 'package_reconciliation');
+      }
+
+      if (seeder != null) {
+        await seeder.seedOnFirstLaunch(reporter);
+      }
+
+      return StudySessionRepository(services.database)
+          .getMostRecentPracticeSession();
     }
 
-    await reporter.recordBreadcrumb(
-      'application_started:${environment.flavor.name}',
+    // Branch B: secure storage verification and user settings load.
+    Future<SettingsRepository> prepareSettings() async {
+      if (!allowWithoutSecrets && services.capabilities.probeSecureStorage) {
+        await secretStore.verify();
+      }
+      return SettingsRepository.create(secretStore: secretStore, prefs: prefs);
+    }
+
+    final results = await Future.wait<Object?>([
+      prepareData(),
+      prepareSettings(),
+    ]);
+    final initialResumeSession = results[0] as StudySession?;
+    final settings = results[1] as SettingsRepository;
+
+    unawaited(
+      reporter.recordBreadcrumb(
+        'application_started:${environment.flavor.name}',
+      ),
     );
     runApp(
       MultiProvider(
@@ -187,20 +249,42 @@ Future<void> _startApp(
           environment: environment,
           services: services,
           demoSeeder: seeder,
+          initialResumeSession: initialResumeSession,
         ),
       ),
     );
+
+    if (shouldReconcileInBackground) {
+      unawaited(
+        packageService.reconcilePendingImports().catchError((
+          Object error,
+          StackTrace stack,
+        ) {
+          reporter.recordError(
+            error,
+            stack,
+            operation: 'package_reconciliation',
+          );
+        }),
+      );
+    }
   } catch (error, stack) {
     reporter.recordError(error, stack, operation: 'startup', fatal: true);
     runApp(
       StartupFailureApp(
         error: error,
         exposeErrorDetails: environment.exposeErrorDetails,
-        onRetry: () => _startApp(reporter, environment, services),
+        onRetry: () => _startApp(
+          reporter,
+          environment,
+          services,
+          crashContext: crashContext,
+        ),
         onContinueWithoutAi: () => _startApp(
           reporter,
           environment,
           services,
+          crashContext: crashContext,
           allowWithoutSecrets: true,
         ),
       ),
@@ -213,6 +297,7 @@ class GotItApp extends StatefulWidget {
   final AppEnvironment environment;
   final AppServices services;
   final DemoSeedPort? demoSeeder;
+  final StudySession? initialResumeSession;
 
   const GotItApp({
     super.key,
@@ -220,6 +305,7 @@ class GotItApp extends StatefulWidget {
     required this.services,
     this.environment = const AppEnvironment.prod(),
     this.demoSeeder,
+    this.initialResumeSession,
   });
 
   @override
@@ -228,9 +314,11 @@ class GotItApp extends StatefulWidget {
 
 class _GotItAppState extends State<GotItApp> {
   final AppDataRevision _dataRevision = AppDataRevision();
+  final ValueNotifier<int> _homeRefresh = ValueNotifier<int>(0);
+  bool _consumedInitialResume = false;
   late final BookRepository _bookRepository;
   late final StudySessionRepository _sessionRepository;
-  late final CollectionRepository _collectionRepository;
+  late final ReviewRepository _reviewRepository;
   late final PackageService _packageService;
 
   @override
@@ -239,7 +327,7 @@ class _GotItAppState extends State<GotItApp> {
     final database = widget.services.database;
     _bookRepository = BookRepository(database);
     _sessionRepository = StudySessionRepository(database);
-    _collectionRepository = CollectionRepository(database);
+    _reviewRepository = ReviewRepository(database);
     _packageService = PackageService(
       paths: widget.services.paths,
       database: database,
@@ -274,8 +362,21 @@ class _GotItAppState extends State<GotItApp> {
 
   @override
   void dispose() {
+    _homeRefresh.dispose();
     _dataRevision.dispose();
     super.dispose();
+  }
+
+  Widget _buildMainNavigation() {
+    return MainNavigationScreen(
+      bookRepository: _bookRepository,
+      sessionRepository: _sessionRepository,
+      reviewRepository: _reviewRepository,
+      packageService: _packageService,
+      environment: widget.environment,
+      demoSeeder: widget.demoSeeder,
+      homeRefreshSignal: _homeRefresh,
+    );
   }
 
   @override
@@ -288,6 +389,7 @@ class _GotItAppState extends State<GotItApp> {
         builder: (context) {
           final revision = context.watch<AppDataRevision>().revision;
           return MaterialApp(
+            key: ValueKey(revision),
             title: widget.environment.appTitle,
             debugShowCheckedModeBanner: false,
             theme: AppTheme.lightTheme,
@@ -296,15 +398,29 @@ class _GotItAppState extends State<GotItApp> {
             locale: _resolveLocale(settings.locale),
             localizationsDelegates: appLocalizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
-            home: MainNavigationScreen(
-              key: ValueKey(revision),
-              bookRepository: _bookRepository,
-              sessionRepository: _sessionRepository,
-              collectionRepository: _collectionRepository,
-              packageService: _packageService,
-              environment: widget.environment,
-              demoSeeder: widget.demoSeeder,
-            ),
+            onGenerateInitialRoutes: (_) {
+              final homeRoute = MaterialPageRoute<void>(
+                builder: (_) => _buildMainNavigation(),
+              );
+              final resumeSession = widget.initialResumeSession;
+              if (resumeSession != null && !_consumedInitialResume) {
+                _consumedInitialResume = true;
+                final practiceRoute = MaterialPageRoute<void>(
+                  builder: (_) => PracticeScreen(
+                    bookId: resumeSession.bookId,
+                    mode: resumeSession.mode,
+                    scope: resumeSession.scope,
+                  ),
+                );
+                practiceRoute.popped.then((_) {
+                  if (mounted) _homeRefresh.value++;
+                });
+                return [homeRoute, practiceRoute];
+              }
+              return [homeRoute];
+            },
+            onGenerateRoute: (_) =>
+                MaterialPageRoute<void>(builder: (_) => _buildMainNavigation()),
           );
         },
       ),

@@ -1,22 +1,24 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/config/app_environment.dart';
 import '../../core/constants/app_keys.dart';
 import '../../data/repositories/book_repository.dart';
-import '../../data/repositories/collection_repository.dart';
+import '../../data/repositories/review_repository.dart';
 import '../../data/repositories/study_session_repository.dart';
 import '../../domain/services/package_service.dart';
 import '../../l10n/l10n.dart';
-import 'collections/collections_screen.dart';
 import 'home/home_screen.dart';
-import 'records/records_screen.dart';
+import 'review/review_screen.dart';
 import 'settings/settings_screen.dart';
+import 'test/test_hub_screen.dart';
 
-/// Top-level shell with tab-scoped nested navigation.
+/// Top-level shell with tab-scoped nested navigation: Library, Review, Test,
+/// and Settings (ADR-0018).
 ///
 /// Implements the native iOS HIG & Android M3 multiple back stack paradigm:
-/// - The compact 56 dp bottom bar stays anchored while users drill down into
+/// - The compact bottom bar stays anchored while users drill down into
 ///   secondary pages within any tab (Settings sub-pages, Book details, etc.).
 /// - Re-tapping the active tab destination pops that tab back to its root.
 /// - Back navigation pops within the current tab first, then switches to the
@@ -26,19 +28,21 @@ import 'settings/settings_screen.dart';
 class MainNavigationScreen extends StatefulWidget {
   final BookRepository bookRepository;
   final StudySessionRepository sessionRepository;
-  final CollectionRepository collectionRepository;
+  final ReviewRepository reviewRepository;
   final PackageService packageService;
   final AppEnvironment environment;
   final DemoSeedPort? demoSeeder;
+  final ValueListenable<int>? homeRefreshSignal;
 
   const MainNavigationScreen({
     super.key,
     required this.bookRepository,
     required this.sessionRepository,
-    required this.collectionRepository,
+    required this.reviewRepository,
     required this.packageService,
     this.environment = const AppEnvironment.prod(),
     this.demoSeeder,
+    this.homeRefreshSignal,
   });
 
   @override
@@ -46,13 +50,26 @@ class MainNavigationScreen extends StatefulWidget {
 }
 
 class _MainNavigationScreenState extends State<MainNavigationScreen> {
-  int _currentIndex = 0;
+  static const int _libraryTab = 0;
+  static const int _reviewTab = 1;
+  static const int _testTab = 2;
+  static const int _settingsTab = 3;
+
+  int _currentIndex = _libraryTab;
+  final List<bool> _activatedTabs = [true, false, false, false];
+  final ValueNotifier<int> _libraryRefresh = ValueNotifier<int>(0);
+  final ValueNotifier<int> _reviewRefresh = ValueNotifier<int>(0);
+  final ValueNotifier<int> _testRefresh = ValueNotifier<int>(0);
+  late final Listenable _librarySignal = Listenable.merge([
+    _libraryRefresh,
+    widget.homeRefreshSignal,
+  ]);
   final ValueNotifier<int> _settingsRefresh = ValueNotifier<int>(0);
 
   final List<GlobalKey<NavigatorState>> _navigatorKeys = [
     GlobalKey<NavigatorState>(debugLabel: 'Tab_Library'),
-    GlobalKey<NavigatorState>(debugLabel: 'Tab_Records'),
-    GlobalKey<NavigatorState>(debugLabel: 'Tab_Collections'),
+    GlobalKey<NavigatorState>(debugLabel: 'Tab_Review'),
+    GlobalKey<NavigatorState>(debugLabel: 'Tab_Test'),
     GlobalKey<NavigatorState>(debugLabel: 'Tab_Settings'),
   ];
 
@@ -70,17 +87,29 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
 
   @override
   void dispose() {
+    _libraryRefresh.dispose();
+    _reviewRefresh.dispose();
+    _testRefresh.dispose();
     _settingsRefresh.dispose();
     super.dispose();
   }
 
   void _onDestinationSelected(int index) {
-    if (index == 3) _settingsRefresh.value++;
+    // Kept-alive tabs refresh on reveal; actions elsewhere change them.
+    if (_activatedTabs[index]) {
+      if (index == _libraryTab) _libraryRefresh.value++;
+      if (index == _reviewTab) _reviewRefresh.value++;
+      if (index == _testTab) _testRefresh.value++;
+      if (index == _settingsTab) _settingsRefresh.value++;
+    }
     if (_currentIndex == index) {
       // Native behavior: tapping the active tab pops back to its root.
       _navigatorKeys[index].currentState?.popUntil((route) => route.isFirst);
     } else {
-      setState(() => _currentIndex = index);
+      setState(() {
+        _activatedTabs[index] = true;
+        _currentIndex = index;
+      });
     }
   }
 
@@ -91,8 +120,8 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
       currentNav.pop();
       return;
     }
-    if (_currentIndex != 0) {
-      setState(() => _currentIndex = 0);
+    if (_currentIndex != _libraryTab) {
+      setState(() => _currentIndex = _libraryTab);
       return;
     }
     SystemNavigator.pop();
@@ -109,35 +138,46 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
           index: _currentIndex,
           children: [
             _buildTabNavigator(
-              index: 0,
+              index: _libraryTab,
               rootPage: HomeScreen(
                 bookRepository: widget.bookRepository,
                 sessionRepository: widget.sessionRepository,
                 packageService: widget.packageService,
                 demoSeeder: widget.demoSeeder,
+                refreshSignal: _librarySignal,
               ),
             ),
-            _buildTabNavigator(
-              index: 1,
-              rootPage: RecordsScreen(
-                sessionRepository: widget.sessionRepository,
-                bookRepository: widget.bookRepository,
-              ),
-            ),
-            _buildTabNavigator(
-              index: 2,
-              rootPage: CollectionsScreen(
-                collectionRepository: widget.collectionRepository,
-              ),
-            ),
-            _buildTabNavigator(
-              index: 3,
-              rootPage: SettingsScreen(
-                packageService: widget.packageService,
-                refreshSignal: _settingsRefresh,
-                environment: widget.environment,
-              ),
-            ),
+            _activatedTabs[_reviewTab]
+                ? _buildTabNavigator(
+                    index: _reviewTab,
+                    rootPage: ReviewScreen(
+                      bookRepository: widget.bookRepository,
+                      reviewRepository: widget.reviewRepository,
+                      refreshSignal: _reviewRefresh,
+                    ),
+                  )
+                : const SizedBox.shrink(),
+            _activatedTabs[_testTab]
+                ? _buildTabNavigator(
+                    index: _testTab,
+                    rootPage: TestHubScreen(
+                      bookRepository: widget.bookRepository,
+                      sessionRepository: widget.sessionRepository,
+                      refreshSignal: _testRefresh,
+                    ),
+                  )
+                : const SizedBox.shrink(),
+            _activatedTabs[_settingsTab]
+                ? _buildTabNavigator(
+                    index: _settingsTab,
+                    rootPage: SettingsScreen(
+                      packageService: widget.packageService,
+                      refreshSignal: _settingsRefresh,
+                      environment: widget.environment,
+                      demoSeeder: widget.demoSeeder,
+                    ),
+                  )
+                : const SizedBox.shrink(),
           ],
         ),
         bottomNavigationBar: DecoratedBox(
@@ -162,47 +202,47 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
             destinations: [
               NavigationDestination(
                 key: AppKeys.navLibrary,
-                icon: Padding(
+                icon: const Padding(
                   padding: EdgeInsets.only(top: 2),
                   child: Icon(Icons.book_rounded),
                 ),
-                selectedIcon: Padding(
+                selectedIcon: const Padding(
                   padding: EdgeInsets.only(top: 2),
                   child: Icon(Icons.book_rounded),
                 ),
                 label: context.l10n.navLibrary,
               ),
               NavigationDestination(
-                key: AppKeys.navRecords,
-                icon: Padding(
+                key: AppKeys.navReview,
+                icon: const Padding(
                   padding: EdgeInsets.only(top: 2),
-                  child: Icon(Icons.history_rounded),
+                  child: Icon(Icons.bookmark_outline_rounded),
                 ),
-                selectedIcon: Padding(
-                  padding: EdgeInsets.only(top: 2),
-                  child: Icon(Icons.history_rounded),
-                ),
-                label: context.l10n.navRecords,
-              ),
-              NavigationDestination(
-                key: AppKeys.navCollections,
-                icon: Padding(
-                  padding: EdgeInsets.only(top: 2),
-                  child: Icon(Icons.bookmark_border_rounded),
-                ),
-                selectedIcon: Padding(
+                selectedIcon: const Padding(
                   padding: EdgeInsets.only(top: 2),
                   child: Icon(Icons.bookmark_rounded),
                 ),
-                label: context.l10n.navCollections,
+                label: context.l10n.navReview,
+              ),
+              NavigationDestination(
+                key: AppKeys.navTest,
+                icon: const Padding(
+                  padding: EdgeInsets.only(top: 2),
+                  child: Icon(Icons.timer_outlined),
+                ),
+                selectedIcon: const Padding(
+                  padding: EdgeInsets.only(top: 2),
+                  child: Icon(Icons.timer_rounded),
+                ),
+                label: context.l10n.navTest,
               ),
               NavigationDestination(
                 key: AppKeys.navSettings,
-                icon: Padding(
+                icon: const Padding(
                   padding: EdgeInsets.only(top: 2),
                   child: Icon(Icons.settings_rounded),
                 ),
-                selectedIcon: Padding(
+                selectedIcon: const Padding(
                   padding: EdgeInsets.only(top: 2),
                   child: Icon(Icons.settings_rounded),
                 ),

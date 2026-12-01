@@ -3,6 +3,7 @@ import 'package:gotit/data/models/book.dart';
 import 'package:gotit/data/models/question.dart';
 import 'package:gotit/data/models/question_choice.dart';
 import 'package:gotit/data/models/question_type.dart';
+import 'package:gotit/data/models/test_snapshot.dart';
 import 'package:gotit/data/models/user_answer.dart';
 
 void main() {
@@ -65,6 +66,49 @@ void main() {
       expect(card.displayBack, 'Back side');
     });
 
+    test('choice questions grade the whole selection as a set', () {
+      const choices = [
+        QuestionChoice(key: 'A', content: '2'),
+        QuestionChoice(key: 'B', content: '4'),
+        QuestionChoice(key: 'C', content: '7'),
+      ];
+      const multi = Question(
+        bookId: 1,
+        choices: choices,
+        answer: ['A', 'C'],
+        questionType: QuestionType.multipleChoice,
+      );
+      expect(multi.isMultiSelect, isTrue);
+      expect(multi.isCorrectResponse(['A', 'C']), isTrue);
+      expect(multi.isCorrectResponse(['C', 'a']), isTrue);
+      expect(multi.isCorrectResponse(['A']), isFalse);
+      expect(multi.isCorrectResponse(['A', 'B', 'C']), isFalse);
+      expect(multi.isCorrectResponse(['A', 'B']), isFalse);
+      expect(multi.isCorrectResponse(['A', 'A']), isFalse);
+      expect(multi.isCorrectResponse(const []), isFalse);
+      expect(multi.isCorrectChoiceKey('C'), isTrue);
+
+      const single = Question(
+        bookId: 1,
+        choices: choices,
+        answer: ['B'],
+        questionType: QuestionType.multipleChoice,
+      );
+      expect(single.isMultiSelect, isFalse);
+      expect(single.isCorrectResponse(['b']), isTrue);
+      expect(single.isCorrectResponse(['A']), isFalse);
+    });
+
+    test('cloze responses stay order-sensitive', () {
+      const cloze = Question(
+        bookId: 1,
+        answer: ['live', 'data'],
+        questionType: QuestionType.cloze,
+      );
+      expect(cloze.isMultiSelect, isFalse);
+      expect(cloze.isCorrectResponse(['data', 'live']), isFalse);
+    });
+
     test('Book displayName falls back to sourceName', () {
       const bookWithName = Book(
         id: 1,
@@ -93,19 +137,59 @@ void main() {
         bookId: 1,
         responses: ['B'],
         isCorrect: true,
-        isMarked: true,
         answeredAt: 12345,
       );
 
       final map = answer.toMap();
       expect(map['isCorrect'], 1);
-      expect(map['isMarked'], 1);
+      expect(map.containsKey('isMarked'), isFalse);
 
       final fromMap = UserAnswer.fromMap(map);
       expect(fromMap.responses, ['B']);
       expect(fromMap.isCorrect, true);
-      expect(fromMap.isMarked, true);
-      expect(fromMap.everWrong, false);
+    });
+  });
+
+  group('TestSnapshot', () {
+    test('records every question in exam order, answered or not', () {
+      const questions = [
+        Question(id: 7, bookId: 1),
+        Question(id: 3, bookId: 1),
+        Question(id: 5, bookId: 1),
+      ];
+      final json = TestSnapshot.encode(questions, {
+        5: const UserAnswer(
+          questionId: 5,
+          responses: ['B'],
+          isCorrect: false,
+          answeredAt: 0,
+        ),
+        7: const UserAnswer(
+          questionId: 7,
+          responses: ['A'],
+          isCorrect: true,
+          answeredAt: 0,
+        ),
+      });
+
+      final entries = TestSnapshot.decode(json);
+      expect(entries.map((e) => e.questionId), [7, 3, 5]);
+      expect(entries.map((e) => e.isCorrect), [true, null, false]);
+      expect(entries.map((e) => e.isAnswered), [true, false, true]);
+      expect(entries.last.responses, ['B']);
+    });
+
+    test('decodes v1 snapshots and tolerates malformed values', () {
+      expect(
+        TestSnapshot.decode(
+          '[{"questionId":1,"responses":["A"],"isCorrect":true}]',
+        ).single.responses,
+        ['A'],
+      );
+      expect(TestSnapshot.decode(null), isEmpty);
+      expect(TestSnapshot.decode('not json'), isEmpty);
+      expect(TestSnapshot.decode('{"questionId":1}'), isEmpty);
+      expect(TestSnapshot.decode('[{"responses":[]}]'), isEmpty);
     });
   });
 }

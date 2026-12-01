@@ -32,7 +32,7 @@ There must be exactly one root-level `manifest.json` and exactly one root-level 
 {
   "format": "gotit-backup",
   "version": 1,
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "appVersion": "1.0.0+1",
   "createdAt": 1780000000000,
   "databaseSha256": "64 lowercase hex characters",
@@ -45,14 +45,14 @@ There must be exactly one root-level `manifest.json` and exactly one root-level 
 | :--- | :--- | :--- |
 | `format` | String | Must be exactly `gotit-backup`. |
 | `version` | Integer | Backup format version. This build writes and reads `1`. |
-| `schemaVersion` | Integer | SQLite schema version of `quiz.db`. Must match the running application. |
+| `schemaVersion` | Integer | SQLite schema version of `quiz.db`. Must be between `1` and the running application's `AppDatabase.schemaVersion`. |
 | `appVersion` | String | Human-readable application version and build number. |
 | `createdAt` | Integer | Unix epoch milliseconds at export time. |
 | `databaseSha256` | String | SHA-256 of the `quiz.db` entry. |
 | `bookCount` | Integer | Number of rows in `books` at export time. |
 | `questionCount` | Integer | Number of rows in `questions` at export time. |
 
-A backup from a different `schemaVersion` is rejected. Restore with the matching application version, then upgrade through normal database migrations.
+A backup from a newer `schemaVersion` is rejected; update the app to restore it. A backup from an older `schemaVersion` is upgraded in staging with `AppDatabase.migrator`, the same migrations an app upgrade runs, before it replaces the live database ([ADR-0017](../adr/0017-practice-centered-review-loop.md) §2.7).
 
 ---
 
@@ -67,7 +67,8 @@ Restore validates the archive before touching live data:
 - The manifest format and version must match.
 - `quiz.db` must match the manifest SHA-256.
 - SQLite `PRAGMA integrity_check` must return `ok`.
-- SQLite `PRAGMA user_version` must match both the manifest and `AppDatabase.schemaVersion`.
+- SQLite `PRAGMA user_version` must match the manifest's `schemaVersion`.
+- An older database is then migrated in staging and must pass `integrity_check` again at `AppDatabase.schemaVersion`.
 
 If any check fails, the live database and package directories are left unchanged.
 
@@ -90,7 +91,7 @@ Any failure during steps 1–5 restores the rollback files before surfacing the 
 
 ## Privacy
 
-Backups contain the complete local library, including answer history, SRS schedules, collections, and AI conversation logs. They do not contain API keys: credentials live exclusively in the platform secure store and are not part of `quiz.db` or the manifest.
+Backups contain the complete local library, including answer history, SRS schedules, starred questions, test history, and AI conversation logs. They do not contain API keys: credentials live exclusively in the platform secure store and are not part of `quiz.db` or the manifest.
 
 ---
 

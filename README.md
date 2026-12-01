@@ -5,7 +5,7 @@ A cross-platform native Flutter application for structured learning, question ba
 ## Key Features
 
 - **Local-First & Offline Capable**: SQLite persistence (WAL) with versioned, non-destructive schema migrations for packages, chapters, questions, answers, and study sessions.
-- **Complete Backup & Restore**: Export a `.gotitbackup` archive containing the library, progress, SRS schedule, collections, AI history, and package images; restore validates integrity and swaps data atomically.
+- **Complete Backup & Restore**: Export a `.gotitbackup` archive containing the library, progress, SRS schedule, starred questions, AI history, and package images; restore validates integrity and swaps data atomically.
 - **Hardware-Backed Credentials**: AI API keys live only in Android KeyStore / iOS Keychain, never in preferences or backups.
 - **Rich Question Types**:
   - Single / Multiple choice questions with tactile cards and instant verification feedback.
@@ -17,7 +17,8 @@ A cross-platform native Flutter application for structured learning, question ba
 - **AI Tutor Companion**: 72% viewport companion drawer supporting modern OpenAI Responses API, Google Gemini, and OpenAI chat completions streaming protocols with question-aware context injection, explicit timeouts, and cancellation.
 - **Localized Interface**: English and Simplified Chinese through Flutter's `gen-l10n` pipeline, with English fallback.
 - **Study Modes**:
-  - **Practice Mode**: Flexible interactive learning with chapter filtering, bookmarking, and instant explanations.
+  - **Practice Mode**: Flexible interactive learning with chapter practice, starring, and instant explanations. Each book and chapter keeps its own resume position.
+  - **Review**: Due cards, mistakes, and starred questions gathered per book, each one tap away from practice.
   - **Test Mode**: Simulated exam mode with customizable question counts and timer.
   - **Preview Mode**: Read-only browsing with answers and explanations revealed.
 - **Package Management**: Import question banks from `.ezp` (Easy Quiz Package) files with image asset extraction.
@@ -29,7 +30,6 @@ A cross-platform native Flutter application for structured learning, question ba
 
 - Flutter SDK 3.50+ (Dart 3.14+)
 - Android SDK 34+ and/or iOS 15+
-- Linux desktop: `flutter config --enable-linux-desktop`, plus `libgtk-3-dev`, `liblzma-dev`, `libsecret-1-dev`, `clang`, `cmake`, `ninja-build`, `pkg-config`
 
 ### Run
 
@@ -41,14 +41,11 @@ flutter run --flavor dev -t lib/main_dev.dart
 
 # Production flavor in debug mode (com.hihusky.gotit, pure clean UI)
 flutter run --flavor prod -t lib/main_prod.dart
-
-# Linux desktop (same flavors; requires the desktop toolchain above)
-flutter run -d linux --flavor dev -t lib/main_dev.dart
 ```
 
-Desktop data lives under `~/.local/share/<application-id>/` (database, package
-assets, diagnostics), and `dev`/`prod` are isolated by their `GApplication` ids.
-See [Supported Platforms](docs/reference/supported-platforms.md) for requirements
+Each flavor installs under its own application ID, so `dev` and `prod` never
+share a database, package cache, or diagnostics log. See
+[Supported Platforms](docs/reference/supported-platforms.md) for requirements
 and known limitations.
 
 ### Test
@@ -78,6 +75,6 @@ a signed AAB and an unsigned iOS compile check. See
 - [Database Design](docs/explanation/database-design.md)
 - [Backup Format](docs/reference/backup-format.md)
 - [Build & Release Guide](docs/dev/build-and-release.md)
-- [Development & Debugging Guide](docs/dev/development-and-debugging.md)
+- [Local Development Guide](docs/dev/local-dev.md)
 - [Manual Testing Guide](docs/dev/manual-testing.md)
 - [Architecture Decision Records](docs/index.md#7-architecture-decision-records-adrs)

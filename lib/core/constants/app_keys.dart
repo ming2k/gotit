@@ -8,8 +8,8 @@ abstract final class AppKeys {
   // ── Navigation & Main Shell ──────────────────────────────────────────────
   static const mainNavigationBar = Key('main_navigation_bar');
   static const navLibrary = Key('nav_destination_library');
-  static const navRecords = Key('nav_destination_records');
-  static const navCollections = Key('nav_destination_collections');
+  static const navReview = Key('nav_destination_review');
+  static const navTest = Key('nav_destination_test');
   static const navSettings = Key('nav_destination_settings');
 
   // ── Library / Home Screen ────────────────────────────────────────────────
@@ -20,8 +20,6 @@ abstract final class AppKeys {
   static const homeImportButton = Key('home_import_button');
   static const homeSeedDemoButton = Key('home_seed_demo_button');
   static const homeImportFromFileButton = Key('home_import_from_file_button');
-  static const homeHeroCard = Key('home_hero_card');
-  static const homeHeroResumeButton = Key('home_hero_resume_button');
 
   static ValueKey<String> bookCard(int bookId) => ValueKey('book_card_$bookId');
   static ValueKey<String> bookQuickActions(int bookId) =>
@@ -29,14 +27,12 @@ abstract final class AppKeys {
 
   // ── Book Actions Modal Sheet ─────────────────────────────────────────────
   static const sheetStartPractice = Key('sheet_start_practice');
-  static const sheetSimulatedTest = Key('sheet_simulated_test');
   static const sheetPreviewFlashcards = Key('sheet_preview_flashcards');
   static const sheetViewDetails = Key('sheet_view_details');
   static const sheetDeleteBook = Key('sheet_delete_book');
 
   // ── Book Detail Screen ───────────────────────────────────────────────────
   static const bookDetailPracticeButton = Key('book_detail_practice_button');
-  static const bookDetailTestButton = Key('book_detail_test_button');
   static const bookDetailPreviewButton = Key('book_detail_preview_button');
   static const bookDetailResumeButton = Key('book_detail_resume_button');
   static const bookDetailMoreMenu = Key('book_detail_more_menu');
@@ -54,13 +50,12 @@ abstract final class AppKeys {
       ValueKey('book_detail_node_expand_icon_$nodeId');
 
   // ── Practice Screen ──────────────────────────────────────────────────────
-  static const practiceBookmarkButton = Key('practice_bookmark_button');
   static const practiceChaptersButton = Key('practice_chapters_button');
   static const practiceOverviewButton = Key('practice_overview_button');
   static const practiceMoreMenu = Key('practice_more_menu');
   static const practicePrevButton = Key('practice_prev_button');
   static const practiceNextButton = Key('practice_next_button');
-  static const practiceCollectionsButton = Key('practice_collections_button');
+  static const practiceStarButton = Key('practice_star_button');
   static const practiceAskAiButton = Key('practice_ask_ai_button');
   static const practiceShowExplanationButton = Key(
     'practice_show_explanation_button',
@@ -68,6 +63,7 @@ abstract final class AppKeys {
 
   static ValueKey<String> quizChoiceCard(String choiceKey) =>
       ValueKey('quiz_choice_$choiceKey');
+  static const choiceSubmitButton = Key('choice_submit_button');
   static const flashcardCard = Key('flashcard_card');
   static const flashcardRevealButton = Key('flashcard_reveal_button');
   static ValueKey<String> clozeInputField(int blankIndex) =>
@@ -85,35 +81,31 @@ abstract final class AppKeys {
     'ai_chat_scroll_to_bottom_button',
   );
 
-  // ── Test Screen ──────────────────────────────────────────────────────────
+  // ── Test Hub & Test Screen ───────────────────────────────────────────────
+  static const testHubBookPicker = Key('test_hub_book_picker');
+  static const testHubScopePicker = Key('test_hub_scope_picker');
+  static const testHubStartButton = Key('test_hub_start_button');
+  static ValueKey<String> questionCountButton(int count) =>
+      ValueKey('test_q_count_$count');
+  static ValueKey<String> testHistoryItem(int sessionId) =>
+      ValueKey('test_history_$sessionId');
+  static ValueKey<String> testHistoryDeleteButton(int sessionId) =>
+      ValueKey('test_history_delete_$sessionId');
   static const testSubmitTopButton = Key('test_submit_top_button');
   static const testPrevButton = Key('test_prev_button');
   static const testNextButton = Key('test_next_button');
-  static const testSubmitDialogConfirm = Key('test_submit_dialog_confirm');
-  static const testRetakeButton = Key('test_retake_button');
-  static const testReviewMistakesButton = Key('test_review_mistakes_button');
+  static const testPracticeMistakesButton = Key(
+    'test_practice_mistakes_button',
+  );
   static const testFinishButton = Key('test_finish_button');
 
-  // ── Records Screen ───────────────────────────────────────────────────────
-  static ValueKey<String> recordItem(int sessionId) =>
-      ValueKey('record_item_$sessionId');
-  static ValueKey<String> recordResumeButton(int sessionId) =>
-      ValueKey('record_resume_$sessionId');
+  // ── Review Screen ────────────────────────────────────────────────────────
+  static const reviewSegmentMistakes = Key('review_segment_mistakes');
+  static const reviewSegmentStarred = Key('review_segment_starred');
+  static ValueKey<String> reviewBookTile(int bookId) =>
+      ValueKey('review_book_tile_$bookId');
 
-  // ── Collections Screens ──────────────────────────────────────────────────
-  static ValueKey<String> collectionItem(int collectionId) =>
-      ValueKey('collection_item_$collectionId');
-  static ValueKey<String> collectionDeleteButton(int collectionId) =>
-      ValueKey('collection_delete_$collectionId');
-  static const collectionDetailPracticeButton = Key(
-    'collection_detail_practice_button',
-  );
-  static ValueKey<String> collectionQuestionItem(int questionId) =>
-      ValueKey('collection_question_$questionId');
-  static ValueKey<String> collectionQuestionRemove(int questionId) =>
-      ValueKey('collection_question_remove_$questionId');
-
-  // ── Practice Modal Sheets (Node Picker, Overview, Collection Picker) ─────
+  // ── Practice Modal Sheets (Node Picker, Overview) ────────────────────────
   static const nodePickerCloseButton = Key('node_picker_close_button');
   static const nodePickerAllTile = Key('node_picker_all_tile');
   static ValueKey<String> nodePickerItem(String nodeId) =>
@@ -122,16 +114,6 @@ abstract final class AppKeys {
   static const overviewCloseButton = Key('overview_close_button');
   static ValueKey<String> overviewItem(int index) =>
       ValueKey('overview_item_$index');
-
-  static const collectionPickerToggleCreate = Key(
-    'collection_picker_toggle_create',
-  );
-  static const collectionPickerNameField = Key('collection_picker_name_field');
-  static const collectionPickerCreateButton = Key(
-    'collection_picker_create_button',
-  );
-  static ValueKey<String> collectionPickerItem(int collectionId) =>
-      ValueKey('collection_picker_item_$collectionId');
 
   // ── Settings Hub ─────────────────────────────────────────────────────────
   static const settingsTileAppearance = Key('settings_tile_appearance');
@@ -155,8 +137,6 @@ abstract final class AppKeys {
   static const switchContinuousFeedback = Key('switch_continuous_feedback');
   static const switchHapticFeedback = Key('switch_haptic_feedback');
   static const switchConfettiEffect = Key('switch_confetti_effect');
-  static ValueKey<String> questionCountButton(int count) =>
-      ValueKey('test_q_count_$count');
 
   // ── Settings: AI Tutor ───────────────────────────────────────────────────
   static const aiProviderDropdown = Key('ai_provider_dropdown');
@@ -176,6 +156,10 @@ abstract final class AppKeys {
   );
   static const switchAiIncludeUserAnswer = Key('switch_ai_include_user_answer');
   static const aiReasoningEffortDropdown = Key('ai_reasoning_effort_dropdown');
+  static const switchAiThinkingMode = Key('switch_ai_thinking_mode');
+  static const aiApiKeyVisibilityToggle = Key('ai_api_key_visibility_toggle');
+  static ValueKey<String> aiPickerOption(String id) =>
+      ValueKey('ai_picker_option_$id');
 
   // ── Settings: Data & Storage ─────────────────────────────────────────────
   static const dataSeedDemoButton = Key('data_seed_demo_button');

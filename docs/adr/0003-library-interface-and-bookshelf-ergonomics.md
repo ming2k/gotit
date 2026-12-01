@@ -1,6 +1,6 @@
 # ADR-0003: Library Interface Information Architecture and Bookshelf Ergonomics
 
-- **Status**: Accepted
+- **Status**: Superseded in part by [ADR-0017](0017-practice-centered-review-loop.md) (§2.1 and the card-tap rule in §2.3)
 - **Date**: 2026-10-24
 - **Deciders**: Engineering & Product Design Team
 

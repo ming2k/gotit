@@ -98,7 +98,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final settings = context.watch<SettingsRepository>();
 
     final aiProvider = AiProviderCatalog.resolve(settings.aiProvider);
-    final isKeyConfigured = settings.aiApiKey.trim().isNotEmpty;
 
     return Scaffold(
       appBar: AppBar(
@@ -139,9 +138,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           color: Color(0xFFFF9500),
                         ),
                         title: context.l10n.practiceFeedback,
-                        value: context.l10n.testQuestionCountQs(
-                          settings.testQuestionCount,
-                        ),
                         onTap: () =>
                             _open(context, const PracticeSettingsScreen()),
                       ),
@@ -160,14 +156,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       icon: Icons.auto_awesome_rounded,
                       color: theme.colorScheme.primary,
                     ),
-                    title: aiProvider.name,
-                    value: settings.aiModel,
-                    trailing: SettingsStatusPill(
-                      label: isKeyConfigured
-                          ? context.l10n.ready
-                          : context.l10n.noKey,
-                      isPositive: isKeyConfigured,
-                    ),
+                    title: context.l10n.aiTutor,
+                    value: aiProvider.name,
+                    valueMaxWidth: 180,
                     onTap: () => _open(context, const AiTutorSettingsScreen()),
                   ),
                 ),

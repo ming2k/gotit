@@ -5,9 +5,11 @@ import 'package:gotit/core/constants/app_keys.dart';
 import 'package:gotit/core/theme/app_theme.dart';
 import 'package:gotit/data/database/app_database.dart';
 import 'package:gotit/data/models/book.dart';
+import 'package:gotit/data/models/question.dart';
 import 'package:gotit/data/models/study_session.dart';
+import 'package:gotit/data/models/user_answer.dart';
 import 'package:gotit/data/repositories/book_repository.dart';
-import 'package:gotit/data/repositories/srs_repository.dart';
+import 'package:gotit/data/repositories/question_repository.dart';
 import 'package:gotit/data/repositories/study_session_repository.dart';
 import 'package:gotit/data/repositories/user_answer_repository.dart';
 import 'package:gotit/domain/services/package_service.dart';
@@ -30,7 +32,6 @@ void main() {
   late BookRepository bookRepo;
   late StudySessionRepository sessionRepo;
   late UserAnswerRepository userAnswerRepo;
-  late SrsRepository srsRepo;
   late PackageService packageService;
 
   setUp(() async {
@@ -55,7 +56,6 @@ void main() {
     bookRepo = BookRepository(appDb);
     sessionRepo = StudySessionRepository(appDb);
     userAnswerRepo = UserAnswerRepository(appDb);
-    srsRepo = SrsRepository(appDb);
     packageService = PackageService(
       paths: DirectoryAppPaths(tmp),
       database: appDb,
@@ -78,7 +78,6 @@ void main() {
             sessionRepository: sessionRepo,
             packageService: packageService,
             userAnswerRepository: userAnswerRepo,
-            srsRepository: srsRepo,
           ),
         ),
       );
@@ -112,7 +111,15 @@ void main() {
     expect(find.text('Question Banks'), findsOneWidget);
     expect(find.text('1'), findsOneWidget); // counter badge
     expect(find.text('Computer Networks'), findsOneWidget);
-    expect(find.text('50 questions • 5 chapters'), findsOneWidget);
+    expect(find.text('5 chapters · 50 questions'), findsOneWidget);
+    expect(find.text('Not started'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(AppKeys.bookCard(1)),
+        matching: find.byType(LinearProgressIndicator),
+      ),
+      findsOneWidget,
+    );
 
     // Verify semantic keys are mounted
     expect(find.byKey(AppKeys.bookCard(1)), findsOneWidget);
@@ -138,7 +145,7 @@ void main() {
   });
 
   testWidgets(
-    'Hero "Continue Learning" card renders when an active session exists',
+    'Each book card displays its own compact progress without a hero card',
     (tester) async {
       final now = DateTime.now().millisecondsSinceEpoch;
       await tester.runAsync(() async {
@@ -170,16 +177,17 @@ void main() {
 
       await pumpHomeScreen(tester);
 
-      // Verify Hero card is rendered at top with semantic keys
-      expect(find.byKey(AppKeys.homeHeroCard), findsOneWidget);
-      expect(find.byKey(AppKeys.homeHeroResumeButton), findsOneWidget);
-      expect(find.text('CONTINUE LEARNING'), findsOneWidget);
-      expect(find.text('Question 15 of 60'), findsOneWidget);
-      expect(find.text('25% complete'), findsOneWidget);
+      // No separate Continue Learning hero card; progress lives on each card.
+      expect(find.text('CONTINUE LEARNING'), findsNothing);
+      expect(find.byKey(AppKeys.bookCard(1)), findsOneWidget);
       expect(
-        find.widgetWithText(FilledButton, 'Resume Practice'),
+        find.descendant(
+          of: find.byKey(AppKeys.bookCard(1)),
+          matching: find.byType(LinearProgressIndicator),
+        ),
         findsOneWidget,
       );
+      expect(find.text('Not started'), findsOneWidget);
     },
   );
 
@@ -210,12 +218,10 @@ void main() {
 
       // Bottom sheet is displayed with structured list tiles mounted with AppKeys
       expect(find.byKey(AppKeys.sheetStartPractice), findsOneWidget);
-      expect(find.byKey(AppKeys.sheetSimulatedTest), findsOneWidget);
       expect(find.byKey(AppKeys.sheetPreviewFlashcards), findsOneWidget);
       expect(find.byKey(AppKeys.sheetViewDetails), findsOneWidget);
       expect(find.byKey(AppKeys.sheetDeleteBook), findsOneWidget);
       expect(find.text('Start Practice'), findsOneWidget);
-      expect(find.text('Simulated Test'), findsOneWidget);
       expect(find.text('Preview Flashcards'), findsOneWidget);
       expect(find.text('View Details & Chapters'), findsOneWidget);
       expect(find.text('Delete Question Bank'), findsOneWidget);
@@ -282,5 +288,52 @@ void main() {
 
     expect(find.text('Discrete Math'), findsOneWidget);
     expect(find.text('Algorithms'), findsOneWidget);
+  });
+
+  testWidgets('Book card shows recency and answered accuracy without due badge', (
+    tester,
+  ) async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    await tester.runAsync(() async {
+      await bookRepo.insertBook(
+        Book(
+          id: 1,
+          contentHash: 'bio_101',
+          sourceName: 'bio_101',
+          name: 'Biology',
+          totalQuestions: 4,
+          totalNodes: 1,
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+      await QuestionRepository(appDb).insertQuestions([
+        for (var id = 1; id <= 4; id++)
+          Question(id: id, bookId: 1, content: 'Q$id', answer: const ['A']),
+      ]);
+      for (final (id, correct) in [(1, true), (2, true), (3, false)]) {
+        await userAnswerRepo.saveUserAnswer(
+          1,
+          id,
+          UserAnswer(
+            responses: const ['A'],
+            isCorrect: correct,
+            answeredAt: now,
+          ),
+        );
+      }
+    });
+
+    await pumpHomeScreen(tester);
+
+    expect(find.text('1 chapter · 4 questions · Just now'), findsOneWidget);
+    expect(find.text('3/4 answered · 67% correct'), findsOneWidget);
+    final bar = tester.widget<LinearProgressIndicator>(
+      find.descendant(
+        of: find.byKey(AppKeys.bookCard(1)),
+        matching: find.byType(LinearProgressIndicator),
+      ),
+    );
+    expect(bar.value, 0.75);
   });
 }

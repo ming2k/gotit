@@ -1,8 +1,9 @@
-import 'dart:convert';
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gotit/data/database/app_database.dart';
+import 'package:gotit/data/models/question.dart';
+import 'package:gotit/data/models/question_type.dart';
 import 'package:gotit/data/models/study_session.dart';
+import 'package:gotit/data/models/test_snapshot.dart';
 import 'package:gotit/data/models/user_answer.dart';
 import 'package:gotit/data/repositories/study_result_repository.dart';
 import 'package:gotit/data/repositories/study_session_repository.dart';
@@ -15,7 +16,7 @@ void main() {
   });
 
   test(
-    'persists answers, SRS state, and session snapshot atomically',
+    'persists completed test snapshot without mutating practice answers or SRS',
     () async {
       final db = await databaseFactory.openDatabase(
         inMemoryDatabasePath,
@@ -55,6 +56,20 @@ void main() {
         'questionType': 'fill_blank',
         'sortOrder': 1,
       });
+      final skippedId = await db.insert('questions', {
+        'bookId': bookId,
+        'content': 'Skipped',
+        'choices': '[]',
+        'answer': '["C"]',
+        'questionType': 'fill_blank',
+        'sortOrder': 2,
+      });
+      Question question(int id) => Question(
+        id: id,
+        bookId: bookId,
+        questionType: QuestionType.fillBlank,
+        content: '',
+      );
 
       final sessionRepo = StudySessionRepository(appDb);
       final sessionId = await sessionRepo.saveSession(
@@ -63,7 +78,7 @@ void main() {
           mode: 'Test',
           startTime: now,
           lastActiveTime: now,
-          totalQuestions: 2,
+          totalQuestions: 3,
         ),
       );
 
@@ -71,6 +86,11 @@ void main() {
       await results.persistTestResults(
         sessionId: sessionId,
         bookId: bookId,
+        questions: [
+          question(correctId),
+          question(wrongId),
+          question(skippedId),
+        ],
         answers: {
           correctId: UserAnswer(
             questionId: correctId,
@@ -87,18 +107,16 @@ void main() {
             answeredAt: now,
           ),
         },
-        currentIndex: 1,
-        totalQuestions: 2,
+        currentIndex: 2,
+        totalQuestions: 3,
         elapsedSeconds: 42,
       );
 
       final answers = await db.query('user_answers', orderBy: 'questionId');
-      expect(answers, hasLength(2));
-      expect(answers.first['everWrong'], 0);
-      expect(answers.last['everWrong'], 1);
+      expect(answers, isEmpty);
 
       final srs = await db.query('srs_reviews', orderBy: 'questionId');
-      expect(srs, hasLength(2));
+      expect(srs, isEmpty);
 
       final session = await db.query(
         'study_sessions',
@@ -108,9 +126,15 @@ void main() {
       expect(session.single['isCompleted'], 1);
       expect(session.single['isActive'], 0);
       expect(session.single['elapsedSeconds'], 42);
-      final snapshot =
-          jsonDecode(session.single['answersJson'] as String) as List;
-      expect(snapshot, hasLength(2));
+      final snapshot = TestSnapshot.decode(
+        session.single['answersJson'] as String,
+      );
+      expect(snapshot.map((e) => e.questionId), [
+        correctId,
+        wrongId,
+        skippedId,
+      ]);
+      expect(snapshot.map((e) => e.isCorrect), [true, false, null]);
     },
   );
 }

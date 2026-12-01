@@ -8,6 +8,10 @@ import '../../../common/markdown_view.dart';
 
 class QuizChoiceCard extends StatefulWidget {
   final QuestionChoice choice;
+
+  /// Renders a checkbox-style badge and exposes `checked` semantics instead
+  /// of the mutually exclusive radio-style default.
+  final bool multiSelect;
   final bool isSelected;
   final bool showAnswer;
   final bool isCorrectChoice;
@@ -17,6 +21,7 @@ class QuizChoiceCard extends StatefulWidget {
   const QuizChoiceCard({
     super.key,
     required this.choice,
+    this.multiSelect = false,
     required this.isSelected,
     required this.showAnswer,
     required this.isCorrectChoice,
@@ -109,7 +114,9 @@ class _QuizChoiceCardState extends State<QuizChoiceCard>
     return Semantics(
       button: widget.onTap != null,
       onTap: widget.onTap,
-      selected: widget.isSelected,
+      selected: widget.multiSelect ? null : widget.isSelected,
+      checked: widget.multiSelect ? widget.isSelected : null,
+      inMutuallyExclusiveGroup: !widget.multiSelect,
       label: '${widget.choice.key}. ${widget.choice.content}',
       excludeSemantics: true,
       child: AnimatedBuilder(
@@ -149,7 +156,12 @@ class _QuizChoiceCardState extends State<QuizChoiceCard>
                       height: 32,
                       decoration: BoxDecoration(
                         color: badgeColor,
-                        shape: BoxShape.circle,
+                        shape: widget.multiSelect
+                            ? BoxShape.rectangle
+                            : BoxShape.circle,
+                        borderRadius: widget.multiSelect
+                            ? BorderRadius.circular(8)
+                            : null,
                       ),
                       alignment: Alignment.center,
                       child: Text(

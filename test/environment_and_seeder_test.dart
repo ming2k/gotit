@@ -11,7 +11,6 @@ import 'package:gotit/core/theme/app_theme.dart';
 import 'package:gotit/data/database/app_database.dart';
 import 'package:gotit/data/models/book.dart';
 import 'package:gotit/data/repositories/book_repository.dart';
-import 'package:gotit/data/repositories/srs_repository.dart';
 import 'package:gotit/data/repositories/study_session_repository.dart';
 import 'package:gotit/data/repositories/user_answer_repository.dart';
 import 'package:gotit/dev/dev_demo_seeder.dart';
@@ -126,7 +125,6 @@ void main() {
   late BookRepository bookRepo;
   late StudySessionRepository sessionRepo;
   late UserAnswerRepository userAnswerRepo;
-  late SrsRepository srsRepo;
   late PackageService packageService;
 
   setUp(() async {
@@ -144,7 +142,6 @@ void main() {
     bookRepo = BookRepository(appDb);
     sessionRepo = StudySessionRepository(appDb);
     userAnswerRepo = UserAnswerRepository(appDb);
-    srsRepo = SrsRepository(appDb);
     packageService = PackageService(
       paths: DirectoryAppPaths(tmp),
       database: appDb,
@@ -317,7 +314,6 @@ void main() {
                 sessionRepository: sessionRepo,
                 packageService: packageService,
                 userAnswerRepository: userAnswerRepo,
-                srsRepository: srsRepo,
               ),
             ),
           );
@@ -346,7 +342,6 @@ void main() {
                 sessionRepository: sessionRepo,
                 packageService: packageService,
                 userAnswerRepository: userAnswerRepo,
-                srsRepository: srsRepo,
                 demoSeeder: spy,
               ),
             ),

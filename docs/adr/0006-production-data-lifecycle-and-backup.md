@@ -1,6 +1,6 @@
 # ADR-0006: Production Data Lifecycle, Versioned Migrations, and Backup/Restore
 
-- **Status**: Accepted
+- **Status**: Accepted; cross-version restore amended by [ADR-0017](0017-practice-centered-review-loop.md) §2.7
 - **Date**: 2026-11-09
 - **Deciders**: Engineering Team
 - **Supersedes**: The destructive upgrade policy in [ADR-0005](0005-ezp-format-v2-and-hard-reset.md)
@@ -51,7 +51,7 @@ packages/<contentHash>/...
 - Export captures a consistent database snapshot using SQLite `VACUUM INTO` and copies only package asset directories referenced by `books.contentHash`.
 - Restore validates archive entry count, uncompressed size, path safety, manifest version, schema version, and the database digest **before** touching the live database.
 - Restore is staged and atomic: the live database is renamed to a rollback file, the staged database is moved into place, and the old file is deleted only after the new database opens and passes an integrity check. On any failure, the rollback file is restored.
-- A backup produced by a different schema version is rejected with an explicit message. Cross-version backup import is intentionally unsupported; users restore with the matching application version, then upgrade through normal migrations.
+- A backup produced by a newer schema version is rejected with an explicit message. A backup from an older schema is upgraded in staging with the same migrations as an app upgrade (amended by [ADR-0017](0017-practice-centered-review-loop.md) §2.7).
 - Restore is a user-initiated operation available only from Settings → Data & Storage. It is never triggered implicitly by an update.
 
 ### 2.3 Data ownership

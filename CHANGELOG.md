@@ -6,24 +6,41 @@ semantic versioning.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-01
+
 ### Added
 
 - OpenCode Go provider gateway for the `https://opencode.ai/zen/go/v1` subscription relay, with DeepSeek V4.1 Flash as the default model and automatic OpenCode session-affinity headers (`x-opencode-session`, `x-opencode-client`, `x-opencode-request`).
 - Provider-level channel affinity metadata so relay-specific routing headers stay separate from wire-protocol authentication.
-- Linux desktop runtime support: an injected FFI SQLite factory, XDG data paths,
-  native GTK file dialogs with Save As export, capability-gated haptics and
-  sharing, desktop keyboard navigation, and a checksummed release bundle.
-- `integration_test/platform_boot_test.dart` plus the `linux-runtime-smoke` CI
-  job, which open a real on-disk WAL database on Linux instead of only compiling.
-- ADR-0014 and the Supported Platforms reference.
+- ADR-0015 and a mobile-only Supported Platforms reference.
+- ADR-0016 recording the question type scope and multi-select grading.
+- **Review** tab (ADR-0017): Due, Mistakes, and Starred review sets for every
+  book, each one tap away from practice. The same sets appear in Book Detail.
+- Starring a question from the practice bottom bar. Stars are kept when answers
+  are reset or study records are cleared.
+- Test history in Book Detail, showing score, date, correct count, and duration.
+  Each test reopens its full results, and results with wrong answers offer
+  **Practice Mistakes**.
+- Restoring a backup from an older schema version. The staged copy is upgraded
+  with the same migrations as an app upgrade before it replaces the live
+  database.
 
 ### Changed
 
+- The product logo is now the blue-and-orange GotIt mark. `assets/branding/app_icon.svg` is the single source, `tool/generate_brand_assets.sh` renders the Android legacy, Android adaptive, and iOS launcher icons from it, and the `prod` adaptive-icon background is Brand Blue (`#1B6BF3`) while the `dev` flavor keeps Amber (`#D97706`).
+- The Settings hub's AI Tutor row now reads "AI Tutor" with the active provider
+  on the right; key status moved to the AI Tutor page header.
+- The AI Tutor page is regrouped into Connection, Model & Reasoning, System
+  Persona, and Prompt Context sections. Provider, protocol, and model are
+  single-line rows that open a bottom-sheet picker, text inputs use a filled
+  style that contrasts with the card in both themes, and reasoning effort is a
+  segmented control. Picking "Custom Model" now reliably shows the model ID field.
 - Platform selection now happens once in `lib/platform/app_services.dart`; the
   `AppDatabase` singleton and settable `databaseFactory` were replaced by an
   injected factory and explicit path policy (`AppPaths`).
-- Desktop credentials are probed before the first frame, so a missing or locked
-  keyring surfaces a retry screen instead of failing on the first AI request.
+- The composition root probes credentials before the first frame when
+  `AppCapabilities.probeSecureStorage` is set, so a missing or locked keyring
+  surfaces a retry screen instead of failing on the first AI request.
 - Material widgets and theming now come from `package:material_ui` and
   `package:cupertino_ui`, the SDK packages that replace the now-deprecated
   `package:flutter/material.dart`. Locale delegates are assembled in
@@ -32,6 +49,52 @@ semantic versioning.
 - CI and release workflows are pinned to Flutter `3.50.0`, matching the SDK the
   project actually targets, and `pubspec.yaml` declares `flutter: ">=3.50.0"` so
   an older toolchain fails at `pub get` instead of mid-build.
+- Package validation rejects an answer key listed twice and a `true_false`
+  question with more than one answer.
+- Navigation is now **Library**, **Review**, and **Settings**. Revealing a tab
+  refreshes it silently.
+- Library cards are larger: a 16 sp title, a meta line with chapters, questions,
+  and when the book was last studied, a 6 dp progress bar, and an
+  `answered/total · accuracy% correct` line with a due badge. Tapping a card
+  continues the book's most recent practice position in its own scope.
+- Book Detail shows Answered, Correct, and Accuracy, the book's review sets, the
+  most recent practice position with its chapter, and recent tests.
+- Database schema v2: stars move to `starred_questions`, absorbing every
+  bookmarked question and every question that was in a collection.
+  `user_answers.isMarked`, `user_answers.everWrong`, and
+  `study_sessions.collectionId` are removed. Active sessions are unique per
+  book, mode, and chapter.
+
+### Removed
+
+- The **Records** and **Collections** tabs, `CollectionDetailScreen`, the
+  in-practice collection picker, and the `collections` and `collection_items`
+  tables. Collected questions are migrated to stars.
+- The Linux desktop target: the `linux/` GTK runner, the `linux-smoke` and
+  `linux-runtime-smoke` CI jobs, the `linux` release job, and the
+  `gotit-linux-x64.tar.gz` artifact. Android and iOS are now the only supported
+  platforms; the platform-agnostic desktop branches in `lib/platform/` remain.
+
+### Fixed
+
+- Practicing a chapter or a collection no longer erases the whole-book practice
+  position. Each scope now keeps its own session.
+- Bookmarking an unanswered question no longer counts it as answered in Library
+  and Book Detail progress.
+- An abandoned simulated test no longer changes progress. Answers are recorded
+  only when the test is submitted.
+- Resuming a `Test` session from the former Records tab no longer opens it as
+  practice.
+- Relative times such as "2d ago" are localized.
+- Multi-select choice questions (`multiple_choice` with several answer keys)
+  are graded correctly. Previously the first tap was submitted and graded
+  against any one correct key, so a partial selection counted as correct and
+  was scheduled by SRS as recalled. Choices now toggle, a **Check** button
+  confirms, and the selection must equal the answer set exactly, in both
+  practice and test mode.
+- Answered choice questions in practice are locked until reset. Tapping
+  another choice after the answer was revealed no longer regrades the
+  question or re-rates it in SRS.
 
 ## [1.0.1] - 2026-11-20
 

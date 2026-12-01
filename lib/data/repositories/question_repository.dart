@@ -66,6 +66,23 @@ class QuestionRepository {
     return await _populateQuestions(rows);
   }
 
+  /// Questions whose id is returned by [idSubquery], in book order.
+  ///
+  /// A subquery instead of an `IN (?, ...)` list keeps large sets under
+  /// SQLite's bound-variable limit.
+  Future<List<Question>> getQuestionsSelectedBy(
+    String idSubquery,
+    List<Object?> arguments,
+  ) async {
+    final db = await _db.database;
+    final rows = await db.rawQuery(
+      'SELECT * FROM questions WHERE id IN ($idSubquery) '
+      'ORDER BY sortOrder ASC, id ASC',
+      arguments,
+    );
+    return await _populateQuestions(rows);
+  }
+
   Future<Question?> getQuestionById(int id) async {
     final db = await _db.database;
     final rows = await db.query(

@@ -104,7 +104,7 @@
       "title": "Chapter 2: 题型大全",
       "children": [
         {
-          "title": "Section 2.1: 单选题 (Multiple Choice)",
+          "title": "Section 2.1: 选择题 (Single & Multi-select)",
           "questions": [
             {
               "type": "multiple_choice",
@@ -141,6 +141,30 @@
               ],
               "answer": "C",
               "explanation": "$\\int_{0}^{\\pi} \\sin(x) \\, dx = [-\\cos(x)]_{0}^{\\pi} = -\\cos(\\pi) + \\cos(0) = -(-1) + 1 = 2$。"
+            },
+            {
+              "type": "multiple_choice",
+              "content": "以下哪些数是**质数**？（多选）",
+              "choices": [
+                { "key": "A", "content": "2" },
+                { "key": "B", "content": "9" },
+                { "key": "C", "content": "11" },
+                { "key": "D", "content": "15" }
+              ],
+              "answer": ["A", "C"],
+              "explanation": "2 和 11 只能被 1 和自身整除；$9 = 3^2$，$15 = 3 \\times 5$。"
+            },
+            {
+              "type": "multiple_choice",
+              "content": "以下哪些排序算法的平均时间复杂度为 $O(n \\log n)$？（多选）",
+              "choices": [
+                { "key": "A", "content": "归并排序" },
+                { "key": "B", "content": "冒泡排序" },
+                { "key": "C", "content": "快速排序" },
+                { "key": "D", "content": "堆排序" }
+              ],
+              "answer": ["A", "C", "D"],
+              "explanation": "归并、快速和堆排序的平均时间复杂度为 $O(n \\log n)$，冒泡排序为 $O(n^2)$。"
             }
           ]
         },

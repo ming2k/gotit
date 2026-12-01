@@ -75,14 +75,31 @@ Nest chapters by adding `children` arrays to any node (up to 10 levels deep).
 
 | Type | Protocol String | Choices | Answer | Notes |
 | :--- | :--- | :--- | :--- | :--- |
-| Multiple Choice | `multiple_choice` | Required | Required | Selectable cards with instant verification. |
-| True / False | `true_false` | Required (`A`/`B`) | Required | Binary question. |
+| Multiple Choice | `multiple_choice` | Required | Required (one key, or an array for multi-select) | One key grades on tap. Several keys make a multi-select question confirmed with **Check**. |
+| True / False | `true_false` | Required (`A`/`B`) | Required (exactly one key) | Binary question. |
 | Fill in the Blank | `fill_blank` | Not allowed | Required (one value) | Single text field. |
 | Cloze | `cloze` | Not allowed | Derived from markers | Inline `{{answer}}` blanks. |
 | Flashcard | `flashcard` | Not allowed | Not allowed | Flip card between `front` and `back`. |
 | Passage | `passage` | Not allowed | Not allowed | Contains nested `questions`. |
 
 For complete examples of every type, see the [format reference](../reference/package-format.md#question-object).
+
+### Multi-select answers
+
+List every correct key. The learner must select all of them, and nothing else, for the answer to count:
+
+```json
+{
+  "type": "multiple_choice",
+  "content": "Which sorting algorithms average $O(n \\log n)$?",
+  "choices": [
+    { "key": "A", "content": "Merge sort" },
+    { "key": "B", "content": "Bubble sort" },
+    { "key": "C", "content": "Quicksort" }
+  ],
+  "answer": ["A", "C"]
+}
+```
 
 ### Cloze answers
 

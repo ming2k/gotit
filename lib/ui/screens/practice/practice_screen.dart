@@ -9,8 +9,8 @@ import '../../../core/constants/app_keys.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../data/database/app_database.dart';
 import '../../../data/models/book.dart';
-import '../../../data/models/collection.dart';
 import '../../../data/models/node.dart';
+import '../../../data/models/practice_scope.dart';
 import '../../../data/models/question.dart';
 import '../../../data/models/question_type.dart';
 import '../../../data/models/srs_state.dart';
@@ -18,9 +18,9 @@ import '../../../data/models/study_session.dart';
 import '../../../data/models/user_answer.dart';
 import '../../../data/repositories/book_repository.dart';
 import '../../../data/repositories/chat_repository.dart';
-import '../../../data/repositories/collection_repository.dart';
 import '../../../data/repositories/node_repository.dart';
 import '../../../data/repositories/question_repository.dart';
+import '../../../data/repositories/review_repository.dart';
 import '../../../data/repositories/settings_repository.dart';
 import '../../../data/repositories/srs_repository.dart';
 import '../../../data/repositories/study_session_repository.dart';
@@ -39,28 +39,41 @@ import '../../common/empty_state.dart';
 import '../../common/error_state.dart';
 import '../../common/markdown_view.dart';
 import 'components/ai_chat_drawer.dart';
+import 'components/choice_question_view.dart';
 import 'components/cloze_input_view.dart';
-import 'components/collection_picker_sheet.dart';
 import 'components/flashcard_view.dart';
 import 'components/node_picker_sheet.dart';
 import 'components/overview_sheet.dart';
-import 'components/quiz_choice_card.dart';
 
 class PracticeScreen extends StatefulWidget {
   final int bookId;
-  final String? nodeId;
-  final int? collectionId;
+  final PracticeScope scope;
   final String mode; // 'Practice' or 'Preview'
   final FeedbackService? feedbackService;
 
   const PracticeScreen({
     super.key,
     required this.bookId,
-    this.nodeId,
-    this.collectionId,
-    this.mode = 'Practice',
+    this.scope = const BookScope(),
+    this.mode = StudySessionRepository.modePractice,
     this.feedbackService,
   });
+
+  /// Pushes practice full-screen above the tab shell and completes when the
+  /// learner leaves it, so callers can refresh.
+  static Future<void> open(
+    BuildContext context, {
+    required int bookId,
+    PracticeScope scope = const BookScope(),
+    String mode = StudySessionRepository.modePractice,
+  }) {
+    return Navigator.of(context, rootNavigator: true).push(
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            PracticeScreen(bookId: bookId, scope: scope, mode: mode),
+      ),
+    );
+  }
 
   @override
   State<PracticeScreen> createState() => _PracticeScreenState();
@@ -70,7 +83,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
   late final BookRepository _bookRepo;
   late final NodeRepository _nodeRepo;
   late final QuestionRepository _questionRepo;
-  late final CollectionRepository _collectionRepo;
+  late final ReviewRepository _reviewRepo;
   late final StudySessionRepository _sessionRepo;
   late final SrsRepository _srsRepo;
   late final UserAnswerRepository _answerRepo;
@@ -87,20 +100,18 @@ class _PracticeScreenState extends State<PracticeScreen> {
   List<Node> _nodes = [];
   List<Question> _questions = [];
   Map<int, UserAnswer> _userAnswers = {};
-  Set<int> _markedQuestions = {};
-  List<Collection> _availableCollections = [];
-  Set<int> _currentQuestionCollectionIds = {};
+  Set<int> _starred = {};
 
+  late PracticeScope _scope = widget.scope;
   int _currentIndex = 0;
   bool _manualExplanationRequested = false;
-  String _currentPartitionId = 'all';
   int _sessionId = -1;
   String? _imageBasePath;
   bool _isLoading = true;
   bool _isSubmitting = false;
   String? _loadError;
 
-  bool get isPreview => widget.mode == 'Preview';
+  bool get isPreview => widget.mode == StudySessionRepository.modePreview;
 
   @override
   void initState() {
@@ -110,7 +121,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
     _bookRepo = BookRepository(database);
     _nodeRepo = NodeRepository(database);
     _questionRepo = QuestionRepository(database);
-    _collectionRepo = CollectionRepository(database);
+    _reviewRepo = ReviewRepository(database, _questionRepo);
     _sessionRepo = StudySessionRepository(database);
     _srsRepo = SrsRepository(database);
     _answerRepo = UserAnswerRepository(database);
@@ -199,6 +210,14 @@ class _PracticeScreenState extends State<PracticeScreen> {
     return false;
   }
 
+  Future<List<Question>> _loadQuestionsInOrder(List<int> ids) async {
+    if (ids.isEmpty) return const [];
+    final byId = {
+      for (final q in await _questionRepo.getQuestionsByIds(ids)) q.id: q,
+    };
+    return [for (final id in ids) ?byId[id]];
+  }
+
   Future<void> _loadData() async {
     setState(() {
       _isLoading = true;
@@ -211,44 +230,56 @@ class _PracticeScreenState extends State<PracticeScreen> {
         return;
       }
 
-      _imageBasePath = await _packageService.getPackageImagePath(
+      final questionsFuture = switch (_scope) {
+        BookScope() => _questionRepo.getQuestions(widget.bookId),
+        ChapterScope(:final nodeId) => _questionRepo.getQuestionsByNode(nodeId),
+        ReviewScope(:final set) => _reviewRepo.getQuestions(widget.bookId, set),
+        QuestionIdsScope(:final questionIds) => _loadQuestionsInOrder(
+          questionIds,
+        ),
+      };
+
+      final imagePathFuture = _packageService.getPackageImagePath(
         book.contentHash,
       );
-      final nodes = await _nodeRepo.getNodes(widget.bookId);
+      final nodesFuture = _nodeRepo.getNodes(widget.bookId);
+      final answersFuture = _answerRepo.getUserAnswers(widget.bookId);
+      final starredFuture = _reviewRepo.getStarredIds(widget.bookId);
+      final tracksSession = !isPreview && _scope.isResumable;
+      final sessionFuture = tracksSession
+          ? _sessionRepo.findActive(
+              widget.bookId,
+              widget.mode,
+              nodeId: _scope.nodeId,
+            )
+          : Future<StudySession?>.value();
 
-      List<Question> questions = [];
-      if (widget.collectionId != null && widget.collectionId! > 0) {
-        questions = await _collectionRepo.getQuestionsByCollection(
-          widget.collectionId!,
-        );
-      } else if (widget.nodeId != null &&
-          widget.nodeId!.isNotEmpty &&
-          widget.nodeId != 'all') {
-        _currentPartitionId = widget.nodeId!;
-        questions = await _questionRepo.getQuestionsByNode(widget.nodeId!);
-      } else {
-        questions = await _questionRepo.getQuestions(widget.bookId);
-      }
+      final results = await Future.wait<Object?>([
+        imagePathFuture,
+        nodesFuture,
+        questionsFuture,
+        answersFuture,
+        starredFuture,
+        sessionFuture,
+      ]);
+
+      _imageBasePath = results[0] as String?;
+      final nodes = results[1] as List<Node>;
+      final questions = results[2] as List<Question>;
+      final answers = results[3] as Map<int, UserAnswer>;
+      final starred = results[4] as Set<int>;
+      final existing = results[5] as StudySession?;
 
       // Filter out passage parents that don't have answerable content directly
       final answerableQuestions = questions
           .where((q) => q.isAnswerable || q.choices.isNotEmpty)
           .toList();
 
-      final answers = await _answerRepo.getUserAnswers(widget.bookId);
-      final marked = answers.values
-          .where((a) => a.isMarked)
-          .map((a) => a.questionId)
-          .toSet();
-
-      // Check or create study session
+      // Resume the session of this scope, or start one. Review scopes are
+      // captured snapshots and never persisted (ADR-0017 §2.2).
       int startIndex = 0;
-      if (!isPreview) {
-        final sessions = await _sessionRepo.getActiveSessionsPerMode([
-          widget.bookId,
-        ]);
-        final existing = sessions[widget.bookId]?[widget.mode];
-
+      _sessionId = -1;
+      if (tracksSession) {
         if (existing != null &&
             existing.totalQuestions == answerableQuestions.length) {
           _sessionId = existing.id;
@@ -256,21 +287,31 @@ class _PracticeScreenState extends State<PracticeScreen> {
             0,
             (answerableQuestions.length - 1).clamp(0, 999999),
           );
+          unawaited(
+            _sessionRepo.updateSessionProgress(
+              existing.id,
+              startIndex,
+              answerableQuestions.length,
+            ),
+          );
         } else {
+          final now = DateTime.now().millisecondsSinceEpoch;
           _sessionId = await _sessionRepo.saveSession(
             StudySession(
               bookId: widget.bookId,
               mode: widget.mode,
-              startTime: DateTime.now().millisecondsSinceEpoch,
-              lastActiveTime: DateTime.now().millisecondsSinceEpoch,
+              startTime: now,
+              lastActiveTime: now,
               currentIndex: 0,
               totalQuestions: answerableQuestions.length,
+              nodeId: _scope.nodeId,
             ),
           );
         }
       }
 
       _currentIndex = startIndex;
+      _pageController.dispose();
       _pageController = PageController(initialPage: startIndex);
 
       if (!mounted) return;
@@ -279,33 +320,14 @@ class _PracticeScreenState extends State<PracticeScreen> {
         _nodes = nodes;
         _questions = answerableQuestions;
         _userAnswers = answers;
-        _markedQuestions = marked;
+        _starred = starred;
         _isLoading = false;
       });
-
-      _loadCollectionData();
     } catch (error) {
       if (!mounted) return;
       setState(() {
         _isLoading = false;
         _loadError = '$error';
-      });
-    }
-  }
-
-  Future<void> _loadCollectionData() async {
-    if (_questions.isEmpty || _currentIndex >= _questions.length) return;
-    final currentQ = _questions[_currentIndex];
-
-    final collections = await _collectionRepo.getCollectionsByBook(
-      widget.bookId,
-    );
-    final inIds = await _collectionRepo.getQuestionCollectionIds(currentQ.id);
-
-    if (mounted) {
-      setState(() {
-        _availableCollections = collections;
-        _currentQuestionCollectionIds = inIds;
       });
     }
   }
@@ -340,7 +362,6 @@ class _PracticeScreenState extends State<PracticeScreen> {
         bookId: widget.bookId,
         responses: responses,
         isCorrect: isCorrect,
-        isMarked: _markedQuestions.contains(q.id),
         answeredAt: DateTime.now().millisecondsSinceEpoch,
       );
 
@@ -351,6 +372,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
 
       // Save database
       await _answerRepo.saveUserAnswer(widget.bookId, q.id, answer);
+      unawaited(_saveSessionProgress(_currentIndex));
 
       if (isCorrect == null) return;
 
@@ -391,20 +413,20 @@ class _PracticeScreenState extends State<PracticeScreen> {
     }
   }
 
-  Future<void> _toggleMark() async {
+  Future<void> _toggleStar() async {
     if (_currentIndex >= _questions.length) return;
     final q = _questions[_currentIndex];
-    final isMarked = !_markedQuestions.contains(q.id);
+    final starred = !_starred.contains(q.id);
 
     setState(() {
-      if (isMarked) {
-        _markedQuestions.add(q.id);
+      if (starred) {
+        _starred.add(q.id);
       } else {
-        _markedQuestions.remove(q.id);
+        _starred.remove(q.id);
       }
     });
 
-    await _answerRepo.setMarked(widget.bookId, q.id, isMarked);
+    await _reviewRepo.setStarred(widget.bookId, q.id, starred);
   }
 
   Future<void> _resetCurrentQuestion() async {
@@ -426,12 +448,15 @@ class _PracticeScreenState extends State<PracticeScreen> {
     );
 
     if (confirmed) {
+      // Only this run's questions: resetting a chapter or a review set must
+      // not wipe the rest of the book.
+      final ids = [for (final q in _questions) q.id];
       setState(() {
-        _userAnswers.clear();
-        _markedQuestions.clear();
+        _userAnswers.removeWhere((id, _) => ids.contains(id));
         _currentIndex = 0;
       });
-      await _answerRepo.clearBookProgress(widget.bookId);
+      await _answerRepo.clearAnswers(ids);
+      unawaited(_saveSessionProgress(0));
       _goToQuestion(0);
     }
   }
@@ -441,7 +466,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
       return QuestionStatus.unanswered;
     }
     final q = _questions[index];
-    if (_markedQuestions.contains(q.id)) return QuestionStatus.marked;
+    if (_starred.contains(q.id)) return QuestionStatus.starred;
     final answer = _userAnswers[q.id];
     if (answer == null) return QuestionStatus.unanswered;
     return answer.isCorrect == true
@@ -474,26 +499,21 @@ class _PracticeScreenState extends State<PracticeScreen> {
       ),
       builder: (_) => NodePickerSheet(
         nodes: _nodes,
-        currentPartitionId: _currentPartitionId,
-        onNodeSelected: (nodeId) async {
-          _currentPartitionId = nodeId;
-          final List<Question> filtered;
-          if (nodeId == 'all') {
-            filtered = await _questionRepo.getQuestions(widget.bookId);
-          } else {
-            filtered = await _questionRepo.getQuestionsByNode(nodeId);
-          }
-          final ans = filtered
-              .where((q) => q.isAnswerable || q.choices.isNotEmpty)
-              .toList();
-          setState(() {
-            _questions = ans;
-            _currentIndex = 0;
-          });
-          _pageController.jumpToPage(0);
-        },
+        currentPartitionId: _scope.nodeId ?? 'all',
+        onNodeSelected: (nodeId) => _switchScope(
+          nodeId == 'all' ? const BookScope() : ChapterScope(nodeId),
+        ),
       ),
     );
+  }
+
+  /// Leaves the current scope's session untouched and opens [scope]'s own,
+  /// so picking a chapter never overwrites whole-book progress.
+  void _switchScope(PracticeScope scope) {
+    if (scope == _scope) return;
+    _autoAdvanceTimer?.cancel();
+    _scope = scope;
+    _loadData();
   }
 
   void _openOverview() {
@@ -509,59 +529,6 @@ class _PracticeScreenState extends State<PracticeScreen> {
         getStatus: _getQuestionStatus,
         onSelectQuestion: (idx) {
           _goToQuestion(idx);
-        },
-      ),
-    );
-  }
-
-  void _openCollectionPicker() {
-    if (_questions.isEmpty || _currentIndex >= _questions.length) return;
-    final q = _questions[_currentIndex];
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (_) => StatefulBuilder(
-        builder: (ctx, setSheetState) {
-          return CollectionPickerSheet(
-            collections: _availableCollections,
-            questionCollectionIds: _currentQuestionCollectionIds,
-            onToggleCollection: (colId) async {
-              final isIn = _currentQuestionCollectionIds.contains(colId);
-              await _collectionRepo.toggleQuestionInCollection(
-                colId,
-                q.id,
-                isIn,
-              );
-              final updated = await _collectionRepo.getQuestionCollectionIds(
-                q.id,
-              );
-              setState(() => _currentQuestionCollectionIds = updated);
-              setSheetState(() {});
-            },
-            onCreateCollection: (name) async {
-              final now = DateTime.now().millisecondsSinceEpoch;
-              await _collectionRepo.insertCollection(
-                Collection(bookId: widget.bookId, name: name, createdAt: now),
-              );
-              final collections = await _collectionRepo.getCollectionsByBook(
-                widget.bookId,
-              );
-              setState(() => _availableCollections = collections);
-              setSheetState(() {});
-            },
-            onDeleteCollection: (colId) async {
-              await _collectionRepo.deleteCollection(colId);
-              final collections = await _collectionRepo.getCollectionsByBook(
-                widget.bookId,
-              );
-              setState(() => _availableCollections = collections);
-              setSheetState(() {});
-            },
-          );
         },
       ),
     );
@@ -596,28 +563,17 @@ class _PracticeScreenState extends State<PracticeScreen> {
 
     final total = _questions.length;
     final progress = total > 0 ? (_currentIndex + 1) / total : 0.0;
-    final currentQ = _questions[_currentIndex];
-    final isMarked = _markedQuestions.contains(currentQ.id);
-
     return Scaffold(
       appBar: AppBar(
         title: Text('${_currentIndex + 1} / $total'),
         actions: [
-          IconButton(
-            key: AppKeys.practiceBookmarkButton,
-            icon: Icon(
-              isMarked ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
-              color: isMarked ? AppColors.warningColor : null,
+          if (_scope.isResumable)
+            IconButton(
+              key: AppKeys.practiceChaptersButton,
+              icon: const Icon(Icons.toc_rounded),
+              tooltip: context.l10n.chapters,
+              onPressed: _openNodePicker,
             ),
-            tooltip: context.l10n.bookmark,
-            onPressed: _toggleMark,
-          ),
-          IconButton(
-            key: AppKeys.practiceChaptersButton,
-            icon: const Icon(Icons.toc_rounded),
-            tooltip: context.l10n.chapters,
-            onPressed: _openNodePicker,
-          ),
           IconButton(
             key: AppKeys.practiceOverviewButton,
             icon: const Icon(Icons.grid_view_rounded),
@@ -659,7 +615,6 @@ class _PracticeScreenState extends State<PracticeScreen> {
                       _manualExplanationRequested = false;
                     });
                     _saveSessionProgress(index);
-                    _loadCollectionData();
                   },
                   itemBuilder: (context, index) {
                     final q = _questions[index];
@@ -777,28 +732,14 @@ class _PracticeScreenState extends State<PracticeScreen> {
       );
     }
 
-    return Column(
-      children: q.choices.map((choice) {
-        final isSelected = userAnswer?.responses.contains(choice.key) ?? false;
-        final isCorrectChoice = q.isCorrectChoiceKey(choice.key);
-
-        return Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: QuizChoiceCard(
-            key: AppKeys.quizChoiceCard(choice.key),
-            choice: choice,
-            isSelected: isSelected,
-            showAnswer: showAnswer,
-            isCorrectChoice: isCorrectChoice,
-            imageBasePath: _imageBasePath,
-            onTap: isPreview
-                ? null
-                : () {
-                    _submit([choice.key], q.isCorrectChoiceKey(choice.key));
-                  },
-          ),
-        );
-      }).toList(),
+    return ChoiceQuestionView(
+      question: q,
+      responses: userAnswer?.responses ?? const [],
+      showAnswer: showAnswer,
+      imageBasePath: _imageBasePath,
+      onSubmit: isPreview
+          ? null
+          : (responses) => _submit(responses, q.isCorrectResponse(responses)),
     );
   }
 
@@ -872,6 +813,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
     final theme = Theme.of(context);
     final isFirst = _currentIndex == 0;
     final isLast = _currentIndex == _questions.length - 1;
+    final isStarred = _starred.contains(_questions[_currentIndex].id);
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -886,10 +828,13 @@ class _PracticeScreenState extends State<PracticeScreen> {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             IconButton(
-              key: AppKeys.practiceCollectionsButton,
-              icon: const Icon(Icons.bookmark_add_rounded),
-              tooltip: context.l10n.collections,
-              onPressed: _openCollectionPicker,
+              key: AppKeys.practiceStarButton,
+              icon: Icon(
+                isStarred ? Icons.star_rounded : Icons.star_border_rounded,
+                color: isStarred ? AppColors.warningColor : null,
+              ),
+              tooltip: isStarred ? context.l10n.unstar : context.l10n.star,
+              onPressed: _toggleStar,
             ),
             Row(
               children: [

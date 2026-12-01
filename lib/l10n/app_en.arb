@@ -30,16 +30,10 @@
   "wrong": "Wrong",
   "unanswered": "Unanswered",
   "total": "Total",
-  "completed": "Completed",
-  "active": "Active",
-  "history": "History",
   "allQuestions": "All Questions",
   "selectChapter": "Select Chapter",
-  "collections": "Collections",
   "sectionDisplayError": "This section could not be displayed.",
   "navLibrary": "Library",
-  "navRecords": "Records",
-  "navCollections": "Collections",
   "navSettings": "Settings",
   "searchBooksHint": "Search books...",
   "searchTooltip": "Search",
@@ -54,7 +48,6 @@
       }
     }
   },
-  "continueLearning": "CONTINUE LEARNING",
   "questionOf": "Question {current} of {total}",
   "@questionOf": {
     "placeholders": {
@@ -66,15 +59,6 @@
       }
     }
   },
-  "percentComplete": "{percent}% complete",
-  "@percentComplete": {
-    "placeholders": {
-      "percent": {
-        "type": "int"
-      }
-    }
-  },
-  "resumeMode": "Resume {mode}",
   "answeredProgress": "{total} questions • {answered} answered ({percent}%)",
   "@answeredProgress": {
     "placeholders": {
@@ -100,24 +84,8 @@
       }
     }
   },
-  "correctPercent": " • {percent}% correct",
-  "@correctPercent": {
-    "placeholders": {
-      "percent": {
-        "type": "int"
-      }
-    }
-  },
   "dueCountShort": "{count} due",
   "@dueCountShort": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "dueToday": "{count} due today",
-  "@dueToday": {
     "placeholders": {
       "count": {
         "type": "int"
@@ -212,9 +180,6 @@
   "learningOverview": "Learning Overview",
   "answered": "Answered",
   "accuracy": "Accuracy",
-  "marked": "Marked",
-  "collectionsLabel": "Collections",
-  "noCustomCollections": "No custom collections yet.",
   "chaptersSections": "Chapters & Sections",
   "noChapters": "No chapters available.",
   "questionCount": "{count} questions",
@@ -227,54 +192,11 @@
   },
   "practiceAllChapter": "Practice All Chapter Questions",
   "clearStudyRecords": "Clear Study Records",
-  "clearRecordsMessage": "Are you sure you want to clear all answer records and sessions for this book? This cannot be undone.",
+  "clearRecordsMessage": "Clear all answers, practice positions, test history, and SRS schedules for this book? Starred questions are kept. This cannot be undone.",
   "clearRecords": "Clear Records",
   "deleteBook": "Delete Book",
   "deleteBookAllData": "Are you sure you want to delete \"{name}\"? All data will be permanently deleted.",
   "@deleteBookAllData": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "continueSession": "Continue {mode} Session",
-  "@continueSession": {
-    "placeholders": {
-      "mode": {
-        "type": "String"
-      }
-    }
-  },
-  "progressInline": "Progress: {current}/{total}",
-  "@progressInline": {
-    "placeholders": {
-      "current": {
-        "type": "int"
-      },
-      "total": {
-        "type": "int"
-      }
-    }
-  },
-  "newCollection": "New Collection",
-  "collectionName": "Collection name",
-  "noCollectionsYet": "No collections yet",
-  "noCollectionsMessage": "Create collections from question bank details or while practicing.",
-  "itemCount": "{count} items",
-  "@itemCount": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "collectionIsEmpty": "Collection is empty",
-  "collectionEmptyMessage": "Add questions to this collection while practicing.",
-  "practiceCollection": "Practice Collection",
-  "deleteCollection": "Delete Collection",
-  "deleteCollectionMessage": "Are you sure you want to delete \"{name}\"?",
-  "@deleteCollectionMessage": {
     "placeholders": {
       "name": {
         "type": "String"
@@ -292,7 +214,6 @@
   "quiz": "Quiz",
   "noQuestionsSection": "No questions in this section",
   "noQuestionsMessage": "Try selecting a different chapter or mode.",
-  "bookmark": "Bookmark",
   "chapters": "Chapters",
   "overview": "Overview",
   "resetThisQuestion": "Reset this question",
@@ -301,8 +222,6 @@
   "resetAllQuestionsMessage": "Are you sure you want to clear your answers for all questions in this session?",
   "showExplanationAnalysis": "Show Explanation & Analysis",
   "aiTutor": "AI Tutor",
-  "newCollectionName": "New collection name...",
-  "noCollectionsCreate": "No collections yet. Tap + to create one.",
   "questionOverview": "Question Overview ({total})",
   "@questionOverview": {
     "placeholders": {
@@ -327,14 +246,6 @@
       }
     }
   },
-  "markedCount": "Marked ({count})",
-  "@markedCount": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "pendingCount": "Pending ({count})",
   "@pendingCount": {
     "placeholders": {
@@ -347,6 +258,8 @@
   "questionFront": "QUESTION / FRONT",
   "tapToFlip": "Tap to flip and reveal answer",
   "tapToFlipBack": "Tap to flip back",
+  "selectAllThatApply": "Select all that apply",
+  "checkAnswer": "Check",
   "typeAnswerHint": "Type your answer here...",
   "answerForBlankHint": "Answer for blank {index}...",
   "@answerForBlankHint": {
@@ -475,34 +388,6 @@
     }
   },
   "testTitle": "Test",
-  "studyRecords": "Study Records",
-  "noStudyHistory": "No study history yet",
-  "noStudyHistoryMessage": "Start practicing to record your study progress.",
-  "questionBankHash": "Question Bank #{id}",
-  "@questionBankHash": {
-    "placeholders": {
-      "id": {
-        "type": "int"
-      }
-    }
-  },
-  "sessionProgress": "{mode} • Progress: {current}/{total} • {relative}",
-  "@sessionProgress": {
-    "placeholders": {
-      "mode": {
-        "type": "String"
-      },
-      "current": {
-        "type": "int"
-      },
-      "total": {
-        "type": "int"
-      },
-      "relative": {
-        "type": "String"
-      }
-    }
-  },
   "settings": "Settings",
   "preferences": "Preferences",
   "preferencesAi": "Preferences & AI",
@@ -568,13 +453,8 @@
       }
     }
   },
-  "aiTutorDescription": "API keys are sealed into platform hardware secure storage (Android KeyStore / iOS Keychain). Providers connect via modern OpenAI Responses API, Google Gemini SSE, or standard Chat Completions.",
-  "gatewayModel": "Gateway & Model",
-  "providerGateway": "Provider Gateway",
-  "wireProtocol": "Wire Protocol",
-  "modelSelection": "Model Selection",
   "customModel": "Custom Model...",
-  "customModelHint": "Enter model ID (e.g. deepseek-v3, gpt-4.5-preview)",
+  "customModelHint": "Enter model ID (e.g. deepseek-flash, gpt-6-luna)",
   "customBaseUrl": "Custom Base URL",
   "apiKey": "API Key",
   "apiKeyHint": "Enter provider API key",
@@ -599,12 +479,22 @@
   },
   "systemPromptRestored": "System prompt restored to default.",
   "reasoningThinkingMode": "Reasoning / Thinking Mode",
-  "effort": "Effort:",
+  "effort": "Effort",
+  "effortLow": "Low",
+  "effortMedium": "Medium",
+  "effortHigh": "High",
+  "aiConnection": "Connection",
+  "aiConnectionDescription": "API keys are kept in the platform secure store (Android KeyStore / iOS Keychain) and are never written to preferences or backups.",
+  "aiProviderLabel": "Provider",
+  "aiProtocolLabel": "Protocol",
+  "aiModelLabel": "Model",
+  "aiModelReasoning": "Model & Reasoning",
+  "aiModelReasoningDescription": "Reasoning trades response speed for deeper step-by-step analysis. Higher effort is slower and uses more tokens.",
   "sampleDataQa": "Sample Data & QA",
   "sampleDataDescription": "Seeds 7 verified question banks covering Multiple Choice, True/False, Fill in Blank, Cloze, Flashcards, and Reading Passage.",
   "builtInDemoBanks": "Built-in Demo Banks",
   "backupRestore": "Backup & Restore",
-  "backupDescription": "Exports a complete .gotitbackup archive containing your library, progress, SRS schedule, collections, AI history, and package images. The app never uploads this archive; it is handed to your share sheet.",
+  "backupDescription": "Exports a complete .gotitbackup archive containing your library, progress, SRS schedule, starred questions, AI history, and package images. The app never uploads this archive; it is handed to your share sheet.",
   "exportBackup": "Export Library Backup",
   "restoreBackup": "Restore from Backup",
   "storageMetrics": "Storage Metrics",
@@ -613,7 +503,7 @@
   "dataManagementDescription": "Permanently wipes all imported question banks, sessions, and answer history. This action cannot be undone.",
   "clearAllDatabaseData": "Clear All Database Data",
   "resetAllData": "Reset All Data",
-  "resetAllDataMessage": "This will permanently erase all question banks, study sessions, answer history, and collections. This action cannot be undone.",
+  "resetAllDataMessage": "This will permanently erase all question banks, study sessions, answer history, and starred questions. This action cannot be undone.",
   "allDataReset": "All database records have been reset.",
   "backupCreated": "Backup created: {banks} banks, {questions} questions.",
   "@backupCreated": {
@@ -636,7 +526,7 @@
   },
   "selectBackup": "Select a GotIt backup",
   "restoreLibraryBackup": "Restore Library Backup",
-  "restoreMessage": "This replaces every question bank, answer record, SRS schedule, collection, and AI conversation with the contents of the backup. The current data is kept as a rollback file only until the restore finishes. This cannot be undone afterwards.",
+  "restoreMessage": "This replaces every question bank, answer record, SRS schedule, starred question, and AI conversation with the contents of the backup. The current data is kept as a rollback file only until the restore finishes. This cannot be undone afterwards.",
   "restoreBackupConfirm": "Restore Backup",
   "validatingBackup": "Validating backup...",
   "restoreComplete": "Restore complete",
@@ -675,7 +565,6 @@
   "readingArchive": "Reading backup archive...",
   "validatingDatabase": "Validating database...",
   "installingBackup": "Installing backup...",
-  "exporting": "Exporting library backup...",
   "backupShareText": "GotIt library backup ({banks} banks, {questions} questions)",
   "@backupShareText": {
     "placeholders": {
@@ -687,7 +576,6 @@
       }
     }
   },
-  "dueTodayLabel": "Due Today",
   "importDemoBanks": "Import 7 Built-in Demo Banks",
   "readingPackage": "Reading package...",
   "verifyingPackage": "Verifying and parsing package...",
@@ -703,7 +591,101 @@
   "diagnosticsExport": "GotIt diagnostics",
   "continueWithoutAi": "Continue without AI",
   "secureStorageUnavailable": "Secure storage is unavailable. Your API key was not saved.",
-  "modePractice": "Practice",
-  "modeTest": "Test",
-  "modePreview": "Preview"
+  "navReview": "Review",
+  "navTest": "Test",
+  "star": "Star",
+  "unstar": "Remove star",
+  "reviewMistakes": "Mistakes",
+  "reviewStarred": "Starred",
+  "starredCount": "Starred ({count})",
+  "@starredCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "noMistakes": "No mistakes",
+  "noMistakesMessage": "Questions you miss in practice appear here.",
+  "noStarred": "No starred questions",
+  "noStarredMessage": "Star questions during practice to keep them here.",
+  "newTest": "New Test",
+  "questionBank": "Question Bank",
+  "testScope": "Scope",
+  "wholeBook": "Whole Book",
+  "startTest": "Start Test",
+  "testHistory": "Test History",
+  "noTestsYet": "No tests yet",
+  "noTestsYetMessage": "Configure a test above to evaluate yourself.",
+  "noBanksForTest": "No question banks",
+  "noBanksForTestMessage": "Import a question bank in Library to start testing.",
+  "deleteTestRecord": "Delete Test Record?",
+  "deleteTestRecordMessage": "This test result will be permanently removed.",
+  "done": "Done",
+  "practiceTestMistakes": "Practice Test Mistakes",
+  "relativeJustNow": "Just now",
+  "relativeMinutes": "{count}m ago",
+  "@relativeMinutes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "relativeHours": "{count}h ago",
+  "@relativeHours": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "relativeDays": "{count}d ago",
+  "@relativeDays": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chapterCount": "{count, plural, =1{1 chapter} other{{count} chapters}}",
+  "@chapterCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "answeredAccuracy": "{answered}/{total} answered · {accuracy}% correct",
+  "@answeredAccuracy": {
+    "placeholders": {
+      "answered": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "accuracy": {
+        "type": "int"
+      }
+    }
+  },
+  "notStarted": "Not started",
+  "continuePractice": "Continue Practice",
+  "recentTests": "Recent Tests",
+  "testHistorySummary": "{correct}/{total} correct · {time}",
+  "@testHistorySummary": {
+    "placeholders": {
+      "correct": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "practiceMistakes": "Practice Mistakes"
 }

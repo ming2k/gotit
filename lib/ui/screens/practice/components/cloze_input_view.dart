@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/constants/app_keys.dart';
@@ -47,7 +48,7 @@ class _ClozeInputViewState extends State<ClozeInputView> {
   void didUpdateWidget(covariant ClozeInputView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.question.id != oldWidget.question.id ||
-        !_listEquals(widget.responses, oldWidget.responses)) {
+        !listEquals(widget.responses, oldWidget.responses)) {
       for (final c in _controllers) {
         c.dispose();
       }
@@ -275,13 +276,5 @@ class _ClozeInputViewState extends State<ClozeInputView> {
         ],
       ],
     );
-  }
-
-  static bool _listEquals(List<String> a, List<String> b) {
-    if (a.length != b.length) return false;
-    for (var i = 0; i < a.length; i++) {
-      if (a[i] != b[i]) return false;
-    }
-    return true;
   }
 }

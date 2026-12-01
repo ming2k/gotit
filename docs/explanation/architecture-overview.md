@@ -2,7 +2,7 @@
 
 ## Overview
 
-**GotIt** is a local-first, offline-capable mobile and desktop learning application built with **Flutter** (Dart 3). It implements clean architecture with unidirectional reactive data flow, domain-scoped repositories, native SQLite database persistence, hardware-backed keystore security, and an intelligent AI tutor companion.
+**GotIt** is a local-first, offline-capable mobile learning application built with **Flutter** (Dart 3). It implements clean architecture with unidirectional reactive data flow, domain-scoped repositories, native SQLite database persistence, hardware-backed keystore security, and an intelligent AI tutor companion.
 
 ---
 
@@ -11,7 +11,7 @@
 ```
 ┌────────────────────────────────────────────────────────┐
 │                        UI Layer                        │
-│  Screens (Home, Detail, Practice, Test, Records, ...)  │
+│  Screens (Home, Review, Detail, Practice, Test, ...)   │
 │  Widgets (QuizChoiceCard, Flashcard, Cloze, Markdown)  │
 │  State Management (Provider / ChangeNotifier)          │
 └──────────────────────────┬─────────────────────────────┘
@@ -34,12 +34,12 @@
 ### 1. UI Layer
 
 - **Screens**: Each screen represents a cohesive user journey:
-  - `HomeScreen`: Uncluttered bookshelf browsing with progress indicators, SRS review badges, "Continue Learning" Hero resume card, search filtering, import orchestration, and secondary action bottom sheets.
-  - `BookDetailScreen`: Metric analytics, SRS queues, chapter/node tree, custom collections, and session history.
-  - `PracticeScreen`: Interactive PageView quiz interface, dopamine progress bar, confetti particles, and the 72% AI Tutor companion sheet.
-  - `TestScreen`: Exam simulation with timer countdown, question grid, and diagnostic results report.
-  - `RecordsScreen`: Study session telemetry, recency grouping, and learning duration stats.
-  - `CollectionsScreen` & `CollectionDetailScreen`: Custom bookmarks and smart mistake notebook.
+  - The shell (`MainNavigationScreen`) has three tabs: Library, Review, and Settings. Practice is the hub; every other surface either chooses what to practice or reads what practice recorded ([ADR-0017](../adr/0017-practice-centered-review-loop.md)).
+  - `HomeScreen` (Library): Book cards with chapter and question counts, last-studied time, progress, accuracy, and due badges. Tapping a card continues the book's most recent practice session in its own scope; search, import, and the quick-actions sheet (Practice, Test, Preview, Details, Delete) cover the rest.
+  - `ReviewScreen` (Review): Due, Mistakes, and Starred counts for every book with something to review, each one tap away from practice in that `ReviewScope`.
+  - `BookDetailScreen`: Answered, correct, and accuracy metrics; the book's review sets; the most recent practice position; test history (reopened in `TestResultScreen`); and the chapter tree.
+  - `PracticeScreen`: Interactive PageView quiz over a `PracticeScope` (whole book, one chapter, or one review set), with star toggle, dopamine progress bar, confetti, and the 72% AI Tutor companion sheet. Book and chapter scopes resume their own session; review scopes are captured when practice opens and are never persisted.
+  - `TestScreen`: Exam simulation with timer. Grading is deferred to submission, and the results (`TestResultView`, shared with `TestResultScreen`) offer **Practice mistakes**.
   - `SettingsScreen`: Root settings hub exposing four second-level pages — `AppearanceSettingsScreen` (theme mode), `PracticeSettingsScreen` (interaction toggles and exam defaults), `AiTutorSettingsScreen` (gateway, model, credentials, persona, prompt context), and `DataSettingsScreen` (backup/restore, diagnostics export, storage counters, full reset; `dev` flavor also renders QA demo seeding).
 - **Environment Isolation (`AppEnvironment` & Flavors)**: `main_dev.dart` (`dev` flavor, `com.hihusky.gotit.dev`) injects `DevDemoSeeder` (`DemoSeedPort`) and enables automatic first-install sample seeding and QA controls; `main_prod.dart` (`prod` flavor, `com.hihusky.gotit`) supplies `AppEnvironment.prod()` with `demoSeeder == null` and zero `lib/dev/` imports or `assets/demo_packages/` assets.
 - **Components**: Reusable, tactile widgets in `lib/ui/common/` and `lib/ui/screens/practice/components/`:
@@ -60,15 +60,16 @@
 
 ### 3. Data Layer
 
-- **Local Database (`AppDatabase`)**: Encapsulates `sqflite` managing `quiz.db` with 10 relational tables, foreign key constraints (including self-referential cascade on nodes and questions), WAL journaling, and append-only versioned migrations. The production baseline is schema v1; downgrades are rejected without deleting data.
+- **Local Database (`AppDatabase`)**: Encapsulates `sqflite` managing `quiz.db` with 9 relational tables, foreign key constraints (including self-referential cascade on nodes and questions), WAL journaling, and append-only versioned migrations. The current schema is v2; downgrades are rejected without deleting data. See [Database Design](database-design.md).
 - **Repositories**: Domain-specific data gateways providing typed CRUD operations:
   - `BookRepository`: Querying books ordered by recent study activity.
   - `NodeRepository`: Recursive chapter tree reconstruction.
   - `QuestionRepository`: Aggregating questions and parent passage contexts.
   - `UserAnswerRepository`: Atomic answer persistence.
-  - `SrsRepository`: Review schedule updates and due card queues.
-  - `StudySessionRepository`: Multi-mode study session state and progress resume.
-  - `CollectionRepository`: Collection aggregation and question tagging.
+  - `SrsRepository`: Review schedule updates and SRS statistics.
+  - `ReviewRepository`: The only owner of review-set membership (Due, Mistakes, Starred), per-book counts in one query, and starring.
+  - `StudySessionRepository`: Scoped practice positions (one active per book, mode, and chapter) and completed test history.
+  - `StudyResultRepository`: Grades a submitted test in one transaction (answers, SRS, and session snapshot).
   - `ChatRepository`: Multi-session AI history and settle-based scroll offsets.
 - **Security (`SecretStore`)**: Hardware-backed secret storage utilizing Android KeyStore (AES-GCM) and iOS Keychain via `flutter_secure_storage`. API keys exist only in the secure store and the in-memory active-provider cache; the keychain item is device-bound and Android backups are disabled.
 - **Observability (`CrashReporter`)**: `LocalCrashReporter` writes a size-capped JSONL diagnostic log; `SentryCrashReporter` activates only when `SENTRY_DSN` is injected at build time. Startup failures render a retryable screen instead of a white screen.

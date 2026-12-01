@@ -42,16 +42,6 @@ class SrsRepository {
     return updated;
   }
 
-  Future<List<int>> getDueQuestionIds(int bookId, {int? nowMs}) async {
-    final now = nowMs ?? DateTime.now().millisecondsSinceEpoch;
-    final db = await _db.database;
-    final rows = await db.rawQuery(
-      'SELECT questionId FROM srs_reviews WHERE bookId = ? AND dueDate <= ?',
-      [bookId, now],
-    );
-    return rows.map((r) => r['questionId'] as int).toList();
-  }
-
   Future<SrsStats> getSrsStats(int bookId, {int? nowMs}) async {
     final now = nowMs ?? DateTime.now().millisecondsSinceEpoch;
     final db = await _db.database;

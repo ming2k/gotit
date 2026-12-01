@@ -105,34 +105,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get total => '总计';
 
   @override
-  String get completed => '已完成';
-
-  @override
-  String get active => '进行中';
-
-  @override
-  String get history => '历史记录';
-
-  @override
   String get allQuestions => '全部题目';
 
   @override
   String get selectChapter => '选择章节';
 
   @override
-  String get collections => '题集';
-
-  @override
   String get sectionDisplayError => '此部分暂时无法显示。';
 
   @override
   String get navLibrary => '题库';
-
-  @override
-  String get navRecords => '记录';
-
-  @override
-  String get navCollections => '题集';
 
   @override
   String get navSettings => '设置';
@@ -158,21 +140,8 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get continueLearning => '继续学习';
-
-  @override
   String questionOf(int current, int total) {
     return '第 $current / $total 题';
-  }
-
-  @override
-  String percentComplete(int percent) {
-    return '已完成 $percent%';
-  }
-
-  @override
-  String resumeMode(Object mode) {
-    return '继续$mode';
   }
 
   @override
@@ -186,18 +155,8 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String correctPercent(int percent) {
-    return ' • 正确率 $percent%';
-  }
-
-  @override
   String dueCountShort(int count) {
     return '$count 待复习';
-  }
-
-  @override
-  String dueToday(int count) {
-    return '今日 $count 待复习';
   }
 
   @override
@@ -305,15 +264,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get accuracy => '正确率';
 
   @override
-  String get marked => '已标记';
-
-  @override
-  String get collectionsLabel => '题集';
-
-  @override
-  String get noCustomCollections => '暂无自定义题集。';
-
-  @override
   String get chaptersSections => '章节与分区';
 
   @override
@@ -331,7 +281,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get clearStudyRecords => '清除学习记录';
 
   @override
-  String get clearRecordsMessage => '确定清除该题库的全部答题记录和学习会话吗？此操作无法撤销。';
+  String get clearRecordsMessage =>
+      '确定清除该题库的全部答题记录、练习进度、测试历史与 SRS 计划吗？收藏的题目会保留。此操作无法撤销。';
 
   @override
   String get clearRecords => '清除记录';
@@ -342,50 +293,6 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String deleteBookAllData(String name) {
     return '确定删除“$name”吗？所有数据将被永久删除。';
-  }
-
-  @override
-  String continueSession(String mode) {
-    return '继续$mode会话';
-  }
-
-  @override
-  String progressInline(int current, int total) {
-    return '进度：$current/$total';
-  }
-
-  @override
-  String get newCollection => '新建题集';
-
-  @override
-  String get collectionName => '题集名称';
-
-  @override
-  String get noCollectionsYet => '暂无题集';
-
-  @override
-  String get noCollectionsMessage => '可在题库详情或练习过程中创建题集。';
-
-  @override
-  String itemCount(int count) {
-    return '$count 项';
-  }
-
-  @override
-  String get collectionIsEmpty => '题集为空';
-
-  @override
-  String get collectionEmptyMessage => '请在练习时将题目加入此题集。';
-
-  @override
-  String get practiceCollection => '练习此题集';
-
-  @override
-  String get deleteCollection => '删除题集';
-
-  @override
-  String deleteCollectionMessage(String name) {
-    return '确定删除“$name”吗？';
   }
 
   @override
@@ -401,9 +308,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get noQuestionsMessage => '请尝试选择其他章节或模式。';
-
-  @override
-  String get bookmark => '收藏';
 
   @override
   String get chapters => '章节';
@@ -430,12 +334,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aiTutor => 'AI 辅导';
 
   @override
-  String get newCollectionName => '新题集名称…';
-
-  @override
-  String get noCollectionsCreate => '暂无题集。点击 + 创建一个。';
-
-  @override
   String questionOverview(int total) {
     return '题目总览（$total）';
   }
@@ -448,11 +346,6 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String wrongCount(int count) {
     return '错误（$count）';
-  }
-
-  @override
-  String markedCount(int count) {
-    return '已标记（$count）';
   }
 
   @override
@@ -471,6 +364,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get tapToFlipBack => '点击翻回正面';
+
+  @override
+  String get selectAllThatApply => '选择所有正确答案';
+
+  @override
+  String get checkAnswer => '检查答案';
 
   @override
   String get typeAnswerHint => '在此输入答案…';
@@ -592,25 +491,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get testTitle => '测试';
 
   @override
-  String get studyRecords => '学习记录';
-
-  @override
-  String get noStudyHistory => '暂无学习记录';
-
-  @override
-  String get noStudyHistoryMessage => '开始练习后即可记录学习进度。';
-
-  @override
-  String questionBankHash(int id) {
-    return '题库 #$id';
-  }
-
-  @override
-  String sessionProgress(String mode, int current, int total, String relative) {
-    return '$mode • 进度：$current/$total • $relative';
-  }
-
-  @override
   String get settings => '设置';
 
   @override
@@ -711,26 +591,10 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get aiTutorDescription =>
-      'API 密钥仅保存在平台硬件安全存储中（Android KeyStore / iOS Keychain）。支持 OpenAI Responses API、Google Gemini SSE 与标准 Chat Completions 协议。';
-
-  @override
-  String get gatewayModel => '网关与模型';
-
-  @override
-  String get providerGateway => '服务商网关';
-
-  @override
-  String get wireProtocol => '通信协议';
-
-  @override
-  String get modelSelection => '模型选择';
-
-  @override
   String get customModel => '自定义模型…';
 
   @override
-  String get customModelHint => '输入模型 ID（例如 deepseek-v3、gpt-4.5-preview）';
+  String get customModelHint => '输入模型 ID（例如 deepseek-flash、gpt-6-luna）';
 
   @override
   String get customBaseUrl => '自定义 Base URL';
@@ -786,7 +650,39 @@ class AppLocalizationsZh extends AppLocalizations {
   String get reasoningThinkingMode => '推理 / 思考模式';
 
   @override
-  String get effort => '强度：';
+  String get effort => '强度';
+
+  @override
+  String get effortLow => '低';
+
+  @override
+  String get effortMedium => '中';
+
+  @override
+  String get effortHigh => '高';
+
+  @override
+  String get aiConnection => '连接';
+
+  @override
+  String get aiConnectionDescription =>
+      'API 密钥保存在平台安全存储（Android KeyStore / iOS Keychain）中，不会写入偏好设置或备份。';
+
+  @override
+  String get aiProviderLabel => '服务商';
+
+  @override
+  String get aiProtocolLabel => '协议';
+
+  @override
+  String get aiModelLabel => '模型';
+
+  @override
+  String get aiModelReasoning => '模型与推理';
+
+  @override
+  String get aiModelReasoningDescription =>
+      '推理模式以响应速度换取更深入的逐步分析。强度越高，响应越慢，消耗的 Token 越多。';
 
   @override
   String get sampleDataQa => '示例数据与质量验证';
@@ -802,7 +698,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get backupDescription =>
-      '导出完整的 .gotitbackup 归档，包含题库、进度、SRS 计划、题集、AI 历史与题库图片。应用不会上传归档，只会交给系统分享面板。';
+      '导出完整的 .gotitbackup 归档，包含题库、进度、SRS 计划、收藏题目、AI 历史与题库图片。应用不会上传归档，只会交给系统分享面板。';
 
   @override
   String get exportBackup => '导出题库备份';
@@ -829,7 +725,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get resetAllData => '重置全部数据';
 
   @override
-  String get resetAllDataMessage => '这将永久清除所有题库、学习会话、答题记录与题集。此操作无法撤销。';
+  String get resetAllDataMessage => '这将永久清除所有题库、学习会话、答题记录与收藏的题目。此操作无法撤销。';
 
   @override
   String get allDataReset => '全部数据库记录已重置。';
@@ -852,7 +748,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get restoreMessage =>
-      '这将用备份内容替换全部题库、答题记录、SRS 计划、题集与 AI 对话。恢复完成前，当前数据仅作为回滚文件保留；完成后无法撤销。';
+      '这将用备份内容替换全部题库、答题记录、SRS 计划、收藏题目与 AI 对话。恢复完成前，当前数据仅作为回滚文件保留；完成后无法撤销。';
 
   @override
   String get restoreBackupConfirm => '恢复备份';
@@ -922,15 +818,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get installingBackup => '正在安装备份…';
 
   @override
-  String get exporting => '正在导出题库备份…';
-
-  @override
   String backupShareText(int banks, int questions) {
     return 'GotIt 题库备份（$banks 个题库，$questions 道题）';
   }
-
-  @override
-  String get dueTodayLabel => '今日待复习';
 
   @override
   String get importDemoBanks => '导入 7 个内置示例题库';
@@ -978,11 +868,124 @@ class AppLocalizationsZh extends AppLocalizations {
   String get secureStorageUnavailable => '安全存储不可用，API 密钥未保存。';
 
   @override
-  String get modePractice => '练习';
+  String get navReview => '复习';
 
   @override
-  String get modeTest => '测试';
+  String get navTest => '测试';
 
   @override
-  String get modePreview => '预览';
+  String get star => '收藏';
+
+  @override
+  String get unstar => '取消收藏';
+
+  @override
+  String get reviewMistakes => '错题';
+
+  @override
+  String get reviewStarred => '收藏';
+
+  @override
+  String starredCount(int count) {
+    return '已收藏（$count）';
+  }
+
+  @override
+  String get noMistakes => '暂无错题';
+
+  @override
+  String get noMistakesMessage => '练习中做错的题目会出现在这里。';
+
+  @override
+  String get noStarred => '暂无收藏';
+
+  @override
+  String get noStarredMessage => '在练习中收藏的题目会保存在这里。';
+
+  @override
+  String get newTest => '新建测试';
+
+  @override
+  String get questionBank => '题库';
+
+  @override
+  String get testScope => '范围';
+
+  @override
+  String get wholeBook => '整本书';
+
+  @override
+  String get startTest => '开始测试';
+
+  @override
+  String get testHistory => '测试记录';
+
+  @override
+  String get noTestsYet => '暂无测试记录';
+
+  @override
+  String get noTestsYetMessage => '在上方配置并开始一次模拟测试。';
+
+  @override
+  String get noBanksForTest => '暂无题库';
+
+  @override
+  String get noBanksForTestMessage => '请先在题库页导入题库后再开始测试。';
+
+  @override
+  String get deleteTestRecord => '删除测试记录？';
+
+  @override
+  String get deleteTestRecordMessage => '该次测试记录将被永久删除。';
+
+  @override
+  String get done => '完成';
+
+  @override
+  String get practiceTestMistakes => '练习本次错题';
+
+  @override
+  String get relativeJustNow => '刚刚';
+
+  @override
+  String relativeMinutes(int count) {
+    return '$count 分钟前';
+  }
+
+  @override
+  String relativeHours(int count) {
+    return '$count 小时前';
+  }
+
+  @override
+  String relativeDays(int count) {
+    return '$count 天前';
+  }
+
+  @override
+  String chapterCount(int count) {
+    return '$count 章';
+  }
+
+  @override
+  String answeredAccuracy(int answered, int total, int accuracy) {
+    return '已答 $answered/$total · 正确率 $accuracy%';
+  }
+
+  @override
+  String get notStarted => '尚未开始';
+
+  @override
+  String get continuePractice => '继续练习';
+
+  @override
+  String get recentTests => '最近测试';
+
+  @override
+  String testHistorySummary(int correct, int total, String time) {
+    return '答对 $correct/$total · 用时 $time';
+  }
+
+  @override
+  String get practiceMistakes => '练习错题';
 }

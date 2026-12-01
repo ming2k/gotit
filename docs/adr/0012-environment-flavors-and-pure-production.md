@@ -67,6 +67,6 @@ GotIt previously shipped a single application identifier (`com.hihusky.gotit`) a
 ## 5. Related
 
 - [ADR-0009: Release Engineering, Crash Reporting, and Distribution](0009-release-engineering-and-crash-reporting.md)
-- [Development and Debugging](../dev/development-and-debugging.md)
+- [Local Development Guide](../dev/local-dev.md)
 - [Build & Release Engineering Guide](../dev/build-and-release.md)
 - [Manual Testing Guide](../dev/manual-testing.md)

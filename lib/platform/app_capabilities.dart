@@ -43,7 +43,7 @@ class AppCapabilities {
     systemChrome: true,
   );
 
-  /// Linux / Windows / macOS desktop.
+  /// Windows / macOS desktop.
   static const AppCapabilities desktop = AppCapabilities(
     haptics: false,
     shareSheet: false,

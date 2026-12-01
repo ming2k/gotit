@@ -7,17 +7,17 @@ import 'package:gotit/platform/app_paths.dart';
 import 'package:gotit/platform/app_services.dart';
 import 'package:integration_test/integration_test.dart';
 
-/// Runs the real platform composition root on a physical/desktop device.
+/// Runs the real platform composition root on a physical device or simulator.
 ///
-/// This is the regression guard for the class of bug where a Linux build
-/// compiles and launches but the database layer still uses the mobile plugin.
+/// This is the regression guard for the class of bug where a build compiles and
+/// launches but the database layer still uses the wrong plugin factory.
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets('composition root opens an on-disk WAL database', (tester) async {
     final services = await createAppServices();
 
-    if (Platform.isLinux || Platform.isMacOS || Platform.isWindows) {
+    if (Platform.isMacOS || Platform.isWindows) {
       expect(services.capabilities.desktopWindow, isTrue);
     } else {
       expect(services.capabilities.systemChrome, isTrue);

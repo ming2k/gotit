@@ -1,6 +1,6 @@
 # ADR-0004: Typography-First Bookshelf Architecture and Generic Icon Retirement
 
-- **Status**: Accepted
+- **Status**: Accepted; card layout in §2.1 superseded by [ADR-0017](0017-practice-centered-review-loop.md) §2.6
 - **Date**: 2026-10-25
 - **Deciders**: Engineering & Product Design Team
 

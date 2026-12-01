@@ -1,0 +1,371 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:gotit/core/constants/app_keys.dart';
+import 'package:gotit/core/theme/app_theme.dart';
+import 'package:gotit/data/database/app_database.dart';
+import 'package:gotit/data/models/book.dart';
+import 'package:gotit/data/models/practice_scope.dart';
+import 'package:gotit/data/models/question.dart';
+import 'package:gotit/data/models/question_choice.dart';
+import 'package:gotit/data/models/question_type.dart';
+import 'package:gotit/data/models/user_answer.dart';
+import 'package:gotit/data/repositories/book_repository.dart';
+import 'package:gotit/data/repositories/question_repository.dart';
+import 'package:gotit/data/repositories/review_repository.dart';
+import 'package:gotit/data/repositories/settings_repository.dart';
+import 'package:gotit/data/repositories/study_session_repository.dart';
+import 'package:gotit/data/repositories/user_answer_repository.dart';
+import 'package:gotit/data/security/secret_store.dart';
+import 'package:gotit/l10n/l10n.dart';
+import 'package:gotit/platform/app_capabilities.dart';
+import 'package:gotit/platform/app_paths.dart';
+import 'package:gotit/platform/file_dialog.dart';
+import 'package:gotit/ui/screens/practice/practice_screen.dart';
+import 'package:gotit/ui/screens/review/review_screen.dart';
+import 'package:gotit/ui/screens/test/test_hub_screen.dart';
+import 'package:gotit/ui/screens/test/test_result_view.dart';
+import 'package:gotit/ui/screens/test/test_screen.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+void main() {
+  setUpAll(() {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+  });
+
+  late Database db;
+  late AppDatabase appDb;
+  late Directory tmp;
+  late SettingsRepository settings;
+  late BookRepository bookRepo;
+  late ReviewRepository reviewRepo;
+  late StudySessionRepository sessionRepo;
+  late UserAnswerRepository answerRepo;
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({
+      SettingsRepository.keySoundEffects: false,
+      SettingsRepository.keyHapticFeedback: false,
+      SettingsRepository.keyConfettiEffect: false,
+      SettingsRepository.keyTestQuestionCount: 10,
+    });
+    settings = SettingsRepository(
+      await SharedPreferences.getInstance(),
+      InMemorySecretStore(),
+    );
+    tmp = Directory.systemTemp.createTempSync('gotit_review_flow_');
+    db = await databaseFactory.openDatabase(
+      inMemoryDatabasePath,
+      options: OpenDatabaseOptions(
+        version: AppDatabase.schemaVersion,
+        onConfigure: AppDatabase.configureConnection,
+        onCreate: (db, version) => AppDatabase.createSchema(db),
+      ),
+    );
+    appDb = AppDatabase.attach(db);
+    bookRepo = BookRepository(appDb);
+    reviewRepo = ReviewRepository(appDb);
+    sessionRepo = StudySessionRepository(appDb);
+    answerRepo = UserAnswerRepository(appDb);
+  });
+
+  tearDown(() async {
+    await db.close();
+    if (tmp.existsSync()) tmp.deleteSync(recursive: true);
+  });
+
+  Future<void> seedBook() async {
+    await bookRepo.insertBook(
+      const Book(
+        id: 1,
+        contentHash: 'chem',
+        sourceName: 'chem.ezp',
+        name: 'Chemistry',
+        totalQuestions: 2,
+        totalNodes: 1,
+        createdAt: 0,
+        updatedAt: 0,
+      ),
+    );
+    await db.insert('nodes', {
+      'id': 'n1',
+      'bookId': 1,
+      'title': 'Atoms',
+      'sortOrder': 0,
+      'depth': 0,
+    });
+    await QuestionRepository(appDb).insertQuestions([
+      for (final (id, stem) in [(1, 'Chem Q1'), (2, 'Chem Q2')])
+        Question(
+          id: id,
+          bookId: 1,
+          nodeId: 'n1',
+          sortOrder: id,
+          content: stem,
+          questionType: QuestionType.multipleChoice,
+          answer: const ['A'],
+          choices: const [
+            QuestionChoice(key: 'A', content: 'Right'),
+            QuestionChoice(key: 'B', content: 'Wrong'),
+          ],
+        ),
+    ]);
+  }
+
+  Future<void> pump(WidgetTester tester, Widget home) async {
+    await tester.runAsync(() async {
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider.value(value: settings),
+            Provider<AppDatabase>.value(value: appDb),
+            Provider<AppPaths>.value(value: DirectoryAppPaths(tmp)),
+            Provider<AppCapabilities>.value(value: AppCapabilities.mobile),
+            Provider<FileDialogPort>.value(
+              value: PlatformFileDialog(useNativeDialogs: false),
+            ),
+          ],
+          child: MaterialApp(
+            localizationsDelegates: appLocalizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            theme: AppTheme.lightTheme,
+            home: home,
+          ),
+        ),
+      );
+      await Future.delayed(const Duration(milliseconds: 300));
+    });
+    await tester.pumpAndSettle();
+  }
+
+  /// Taps with real I/O allowed to finish, since taps here write SQLite.
+  Future<void> tapAndWait(WidgetTester tester, Finder finder) async {
+    await tester.runAsync(() async {
+      await tester.tap(finder);
+      await tester.pump();
+      await Future.delayed(const Duration(milliseconds: 300));
+    });
+    await tester.pumpAndSettle();
+  }
+
+  Future<int> count(String table) async =>
+      (await db.rawQuery('SELECT COUNT(*) AS n FROM $table')).single['n']!
+          as int;
+
+  Widget reviewScreen() =>
+      ReviewScreen(bookRepository: bookRepo, reviewRepository: reviewRepo);
+
+  Widget testHubScreen() =>
+      TestHubScreen(bookRepository: bookRepo, sessionRepository: sessionRepo);
+
+  testWidgets('Review shows focused empty states for Mistakes and Starred', (
+    tester,
+  ) async {
+    await tester.runAsync(seedBook);
+    await pump(tester, reviewScreen());
+
+    expect(find.text('Mistakes (0)'), findsOneWidget);
+    expect(find.text('Starred (0)'), findsOneWidget);
+    expect(find.text('No mistakes'), findsOneWidget);
+    expect(find.byKey(AppKeys.reviewBookTile(1)), findsNothing);
+
+    await tapAndWait(tester, find.byKey(AppKeys.reviewSegmentStarred));
+    expect(find.text('No starred questions'), findsOneWidget);
+  });
+
+  testWidgets('Review opens practice on exactly the wrong or starred questions', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      await seedBook();
+      await answerRepo.saveUserAnswer(
+        1,
+        2,
+        const UserAnswer(responses: ['B'], isCorrect: false, answeredAt: 0),
+      );
+      await reviewRepo.setStarred(1, 1, true);
+    });
+    await pump(tester, reviewScreen());
+
+    expect(find.text('Mistakes (1)'), findsOneWidget);
+    expect(find.text('Starred (1)'), findsOneWidget);
+    expect(find.byKey(AppKeys.reviewBookTile(1)), findsOneWidget);
+
+    await tapAndWait(tester, find.byKey(AppKeys.reviewBookTile(1)));
+
+    expect(find.byType(PracticeScreen), findsOneWidget);
+    expect(find.text('1 / 1'), findsOneWidget);
+    expect(find.textContaining('Chem Q2'), findsOneWidget);
+    // A review run is a snapshot: no chapter switching, no resumable session.
+    expect(find.byKey(AppKeys.practiceChaptersButton), findsNothing);
+    expect(await tester.runAsync(() => count('study_sessions')), 0);
+  });
+
+  testWidgets('Starred segment opens practice on starred questions only', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      await seedBook();
+      await reviewRepo.setStarred(1, 1, true);
+    });
+    await pump(tester, reviewScreen());
+
+    expect(find.text('No mistakes'), findsOneWidget);
+    await tapAndWait(tester, find.byKey(AppKeys.reviewSegmentStarred));
+    expect(find.byKey(AppKeys.reviewBookTile(1)), findsOneWidget);
+
+    await tapAndWait(tester, find.byKey(AppKeys.reviewBookTile(1)));
+    expect(find.byType(PracticeScreen), findsOneWidget);
+    expect(find.text('1 / 1'), findsOneWidget);
+    expect(find.textContaining('Chem Q1'), findsOneWidget);
+  });
+
+  testWidgets('Starring in practice is stored apart from answers', (
+    tester,
+  ) async {
+    await tester.runAsync(seedBook);
+    await pump(tester, const PracticeScreen(bookId: 1));
+
+    expect(find.byIcon(Icons.star_border_rounded), findsOneWidget);
+    await tapAndWait(tester, find.byKey(AppKeys.practiceStarButton));
+
+    expect(find.byIcon(Icons.star_rounded), findsOneWidget);
+    expect(await tester.runAsync(() => reviewRepo.getStarredIds(1)), {1});
+    expect(await tester.runAsync(() => count('user_answers')), 0);
+  });
+
+  testWidgets('Chapter practice keeps the whole-book position', (tester) async {
+    await tester.runAsync(seedBook);
+    await pump(tester, const PracticeScreen(bookId: 1));
+    await tapAndWait(tester, find.byKey(AppKeys.practiceNextButton));
+    expect(find.text('2 / 2'), findsOneWidget);
+
+    await tapAndWait(tester, find.byKey(AppKeys.practiceChaptersButton));
+    await tapAndWait(tester, find.byKey(AppKeys.nodePickerItem('n1')));
+    expect(find.text('1 / 2'), findsOneWidget);
+
+    final rows = await tester.runAsync(
+      () => db.query('study_sessions', where: 'isActive = 1', orderBy: 'id'),
+    );
+    expect(rows!.map((r) => r['nodeId']), [null, 'n1']);
+    expect(rows.first['currentIndex'], 1);
+  });
+
+  testWidgets('Reset all in a chapter clears only that chapter', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      await seedBook();
+      await db.insert('nodes', {
+        'id': 'n2',
+        'bookId': 1,
+        'title': 'Bonds',
+        'sortOrder': 1,
+        'depth': 0,
+      });
+      await db.update('questions', {'nodeId': 'n2'}, where: 'id = 2');
+      for (final id in [1, 2]) {
+        await answerRepo.saveUserAnswer(
+          1,
+          id,
+          const UserAnswer(responses: ['A'], isCorrect: true, answeredAt: 0),
+        );
+      }
+    });
+    await pump(
+      tester,
+      const PracticeScreen(bookId: 1, scope: ChapterScope('n1')),
+    );
+
+    await tapAndWait(tester, find.byKey(AppKeys.practiceMoreMenu));
+    await tapAndWait(tester, find.text('Reset all questions'));
+    await tapAndWait(tester, find.byKey(AppKeys.dialogConfirmButton));
+
+    final left = await tester.runAsync(() => answerRepo.getUserAnswers(1));
+    expect(left!.keys, [2]);
+  });
+
+  testWidgets(
+    'TestHub launches isolated tests, tracks history, practices exact test mistakes, and deletes records',
+    (tester) async {
+      await tester.runAsync(seedBook);
+      await pump(tester, testHubScreen());
+
+      expect(find.byKey(AppKeys.testHubBookPicker), findsOneWidget);
+      expect(find.byKey(AppKeys.testHubScopePicker), findsOneWidget);
+      expect(find.byKey(AppKeys.questionCountButton(10)), findsOneWidget);
+      expect(find.byKey(AppKeys.questionCountButton(50)), findsOneWidget);
+      expect(find.byKey(AppKeys.testHubStartButton), findsOneWidget);
+      expect(find.text('No tests yet'), findsOneWidget);
+
+      await tapAndWait(tester, find.byKey(AppKeys.questionCountButton(50)));
+      expect(settings.testQuestionCount, 50);
+
+      await tapAndWait(tester, find.byKey(AppKeys.testHubStartButton));
+      expect(find.byType(TestScreen), findsOneWidget);
+
+      // Answer Q1 wrong, leave Q2 unanswered.
+      await tapAndWait(tester, find.byKey(AppKeys.quizChoiceCard('B')));
+      await tapAndWait(tester, find.byKey(AppKeys.testSubmitTopButton));
+      await tapAndWait(tester, find.byKey(AppKeys.dialogConfirmButton));
+
+      expect(find.byType(TestResultView), findsOneWidget);
+      expect(find.byKey(AppKeys.testPracticeMistakesButton), findsOneWidget);
+      // Tests are isolated from daily practice progress.
+      expect(await tester.runAsync(() => count('user_answers')), 0);
+
+      // Practice mistakes from this specific test (1 wrong question).
+      await tapAndWait(tester, find.byKey(AppKeys.testPracticeMistakesButton));
+      expect(find.byType(PracticeScreen), findsOneWidget);
+      expect(find.text('1 / 1'), findsOneWidget);
+
+      // Return to TestHub and inspect history.
+      await tester.runAsync(() async {
+        await tester.pageBack();
+        await tester.pump();
+        await Future.delayed(const Duration(milliseconds: 300));
+      });
+      await tester.pumpAndSettle();
+
+      final historyTile = find.byWidgetPredicate(
+        (w) =>
+            w.key is ValueKey<String> &&
+            (w.key! as ValueKey<String>).value.startsWith('test_history_') &&
+            !(w.key! as ValueKey<String>).value.startsWith(
+              'test_history_delete_',
+            ),
+      );
+      expect(historyTile, findsOneWidget);
+      expect(find.textContaining('0/2 correct · 00:0'), findsOneWidget);
+
+      // Reopen test result from TestHub history.
+      await tapAndWait(tester, historyTile);
+      expect(find.byType(TestResultScreen), findsOneWidget);
+      expect(find.text('0%'), findsOneWidget);
+      expect(find.textContaining('Chem Q'), findsNWidgets(2));
+
+      // Pop back and delete the history record.
+      await tester.runAsync(() async {
+        await tester.pageBack();
+        await tester.pump();
+        await Future.delayed(const Duration(milliseconds: 300));
+      });
+      await tester.pumpAndSettle();
+
+      final deleteButton = find.byWidgetPredicate(
+        (w) =>
+            w.key is ValueKey<String> &&
+            (w.key! as ValueKey<String>).value.startsWith(
+              'test_history_delete_',
+            ),
+      );
+      await tapAndWait(tester, deleteButton);
+      await tapAndWait(tester, find.byKey(AppKeys.dialogConfirmButton));
+      expect(find.text('No tests yet'), findsOneWidget);
+    },
+  );
+}

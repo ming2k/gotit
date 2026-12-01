@@ -247,6 +247,14 @@ class PackageService {
     }
   }
 
+  /// Fast check used at startup to determine whether interrupted import
+  /// reconciliation must block the first frame or can run asynchronously.
+  Future<bool> hasPendingImports() async {
+    final root = await packagesRoot();
+    final pendingDirectory = Directory(p.join(root.path, '.pending'));
+    return pendingDirectory.exists();
+  }
+
   /// Reconciles imports interrupted by process death and removes orphan asset
   /// directories. Runs once at startup before the library is displayed.
   Future<void> reconcilePendingImports() async {

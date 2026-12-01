@@ -6,26 +6,33 @@ enum AiProtocol {
   gemini(
     id: 'gemini',
     display: 'Google AI Studio (Native SSE)',
+    shortName: 'Gemini SSE',
     endpointHint: 'Official Google AI Studio native protocol. Requests: {Base URL}/v1beta/models/...:streamGenerateContent',
   ),
   responses(
     id: 'responses',
     display: 'OpenAI (Responses API)',
+    shortName: 'Responses',
     endpointHint: 'Modern OpenAI Responses API protocol. Requests: {Base URL}/v1/responses',
   ),
   openai(
     id: 'openai',
     display: 'OpenAI (Chat Completions)',
+    shortName: 'Chat Completions',
     endpointHint: 'OpenAI Chat Completions protocol. Requests: {Base URL}/v1/chat/completions or Google AI Studio /v1beta/openai/chat/completions',
   );
 
   final String id;
   final String display;
+
+  /// Compact label for single-line summary rows.
+  final String shortName;
   final String endpointHint;
 
   const AiProtocol({
     required this.id,
     required this.display,
+    required this.shortName,
     required this.endpointHint,
   });
 
@@ -603,10 +610,14 @@ class AiProviderCatalog {
       usesCustomHost: false,
       baseUrlHint: 'Official DeepSeek API endpoint (https://api.deepseek.com). Modern Responses API protocol.',
       presetModels: [
-        AiModelDef(id: 'deepseek-chat', display: 'DeepSeek Chat (V3 / Flash)'),
         AiModelDef(
-          id: 'deepseek-reasoner',
-          display: 'DeepSeek Reasoner (R1 / Pro)',
+          id: 'deepseek-flash',
+          display: 'DeepSeek Flash (V4.1)',
+          isReasoning: true,
+        ),
+        AiModelDef(
+          id: 'deepseek-v4-pro',
+          display: 'DeepSeek V4 Pro',
           isReasoning: true,
         ),
       ],
@@ -638,16 +649,28 @@ class AiProviderCatalog {
         ),
         AiModelDef(id: 'glm-5.3', display: 'GLM-5.3', isReasoning: true),
         AiModelDef(
-          id: 'qwen3.8-flash',
-          display: 'Qwen3.8 Flash',
-          isReasoning: true,
-        ),
-        AiModelDef(
-          id: 'qwen3.8-max',
-          display: 'Qwen3.8 Max',
+          id: 'kimi-k3.1-pro',
+          display: 'Kimi K3.1 Pro',
           isReasoning: true,
         ),
         AiModelDef(id: 'kimi-k3', display: 'Kimi K3', isReasoning: true),
+        AiModelDef(id: 'hy4-flash', display: 'Hy4 Flash', isReasoning: true),
+        AiModelDef(id: 'hy4', display: 'Hy4', isReasoning: true),
+        AiModelDef(
+          id: 'minimax-m3.1-flash',
+          display: 'MiniMax M3.1 Flash',
+          isReasoning: true,
+        ),
+        AiModelDef(
+          id: 'mimo-v2.6-flash',
+          display: 'MiMo V2.6 Flash',
+          isReasoning: true,
+        ),
+        AiModelDef(
+          id: 'mimo-v2.6-pro',
+          display: 'MiMo V2.6 Pro',
+          isReasoning: true,
+        ),
       ],
     ),
     AiProviderDef(
@@ -660,13 +683,23 @@ class AiProviderCatalog {
       baseUrlHint: 'Official Google AI Studio endpoint (https://generativelanguage.googleapis.com). Supports native Gemini SSE and OpenAI-compatible endpoint (/v1beta/openai).',
       presetModels: [
         AiModelDef(
-          id: 'gemini-2.5-flash',
-          display: 'Gemini 2.5 Flash',
+          id: 'gemini-4-hydrogen',
+          display: 'Gemini 4 Hydrogen',
           isReasoning: true,
         ),
         AiModelDef(
-          id: 'gemini-2.5-pro',
-          display: 'Gemini 2.5 Pro',
+          id: 'gemini-4-neon',
+          display: 'Gemini 4 Neon',
+          isReasoning: true,
+        ),
+        AiModelDef(
+          id: 'gemini-4-carbon',
+          display: 'Gemini 4 Carbon',
+          isReasoning: true,
+        ),
+        AiModelDef(
+          id: 'gemini-4-argon',
+          display: 'Gemini 4 Argon',
           isReasoning: true,
         ),
         AiModelDef(
@@ -675,13 +708,14 @@ class AiProviderCatalog {
           isReasoning: true,
         ),
         AiModelDef(
-          id: 'gemini-3.7-flash',
-          display: 'Gemini 3.7 Flash',
+          id: 'gemini-3.6-flash',
+          display: 'Gemini 3.6 Flash',
           isReasoning: true,
         ),
-        AiModelDef(id: 'gemini-2.0-flash', display: 'Gemini 2.0 Flash'),
-        AiModelDef(id: 'gemini-1.5-flash', display: 'Gemini 1.5 Flash'),
-        AiModelDef(id: 'gemini-1.5-pro', display: 'Gemini 1.5 Pro'),
+        AiModelDef(
+          id: 'gemini-3.5-flash-lite',
+          display: 'Gemini 3.5 Flash-Lite',
+        ),
       ],
     ),
     AiProviderDef(
@@ -693,10 +727,22 @@ class AiProviderCatalog {
       usesCustomHost: false,
       baseUrlHint: 'Official OpenAI API (https://api.openai.com). Modern Responses API protocol.',
       presetModels: [
-        AiModelDef(id: 'gpt-4o', display: 'GPT-4o'),
-        AiModelDef(id: 'gpt-4o-mini', display: 'GPT-4o mini'),
-        AiModelDef(id: 'o1', display: 'o1', isReasoning: true),
-        AiModelDef(id: 'o3-mini', display: 'o3-mini', isReasoning: true),
+        AiModelDef(
+          id: 'gpt-6.2-sol',
+          display: 'GPT-6.2 Sol',
+          isReasoning: true,
+        ),
+        AiModelDef(
+          id: 'gpt-6.2-astra',
+          display: 'GPT-6.2 Astra',
+          isReasoning: true,
+        ),
+        AiModelDef(
+          id: 'gpt-6.1-terra',
+          display: 'GPT-6.1 Terra',
+          isReasoning: true,
+        ),
+        AiModelDef(id: 'gpt-6-luna', display: 'GPT-6 Luna', isReasoning: true),
       ],
     ),
     AiProviderDef(

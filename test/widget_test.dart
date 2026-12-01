@@ -5,7 +5,7 @@ import 'package:gotit/core/constants/app_keys.dart';
 import 'package:gotit/core/theme/app_theme.dart';
 import 'package:gotit/data/database/app_database.dart';
 import 'package:gotit/data/repositories/book_repository.dart';
-import 'package:gotit/data/repositories/collection_repository.dart';
+import 'package:gotit/data/repositories/review_repository.dart';
 import 'package:gotit/data/repositories/settings_repository.dart';
 import 'package:gotit/data/repositories/study_session_repository.dart';
 import 'package:gotit/data/security/secret_store.dart';
@@ -51,7 +51,7 @@ void main() {
 
     final bookRepo = BookRepository(appDb);
     final sessionRepo = StudySessionRepository(appDb);
-    final collectionRepo = CollectionRepository(appDb);
+    final reviewRepo = ReviewRepository(appDb);
     final packageService = PackageService(
       paths: DirectoryAppPaths(tmp),
       database: appDb,
@@ -75,7 +75,7 @@ void main() {
             home: MainNavigationScreen(
               bookRepository: bookRepo,
               sessionRepository: sessionRepo,
-              collectionRepository: collectionRepo,
+              reviewRepository: reviewRepo,
               packageService: packageService,
             ),
           ),
@@ -86,8 +86,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Library'), findsNWidgets(2));
-    expect(find.text('Records'), findsOneWidget);
-    expect(find.text('Collections'), findsOneWidget);
+    expect(find.text('Review'), findsOneWidget);
+    expect(find.text('Records'), findsNothing);
+    expect(find.text('Collections'), findsNothing);
     expect(find.text('Settings'), findsOneWidget);
     expect(find.text('Load 7 Built-in Demo Banks'), findsNothing);
     expect(find.byKey(AppKeys.homeSeedDemoButton), findsNothing);
@@ -126,8 +127,13 @@ void main() {
     expect(find.text('THEME'), findsOneWidget);
     expect(find.byType(NavigationBar), findsOneWidget);
 
-    // Switch to Library tab while inside Appearance subpage
-    await tester.tap(find.text('Library').last);
+    // Switch to Library tab while inside Appearance subpage. Revealing the tab
+    // refreshes it from the database, so let real I/O complete.
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Library').last);
+      await tester.pump();
+      await Future.delayed(const Duration(milliseconds: 200));
+    });
     await tester.pumpAndSettle();
     expect(find.text('Preferences & AI'), findsNothing);
 
@@ -184,7 +190,7 @@ void main() {
 
       final bookRepo = BookRepository(appDb);
       final sessionRepo = StudySessionRepository(appDb);
-      final collectionRepo = CollectionRepository(appDb);
+      final reviewRepo = ReviewRepository(appDb);
       final packageService = PackageService(
         paths: DirectoryAppPaths(tmp),
         database: appDb,
@@ -208,7 +214,7 @@ void main() {
               home: MainNavigationScreen(
                 bookRepository: bookRepo,
                 sessionRepository: sessionRepo,
-                collectionRepository: collectionRepo,
+                reviewRepository: reviewRepo,
                 packageService: packageService,
               ),
             ),

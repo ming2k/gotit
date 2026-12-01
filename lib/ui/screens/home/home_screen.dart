@@ -3,12 +3,11 @@ import 'package:provider/provider.dart';
 
 import '../../../core/config/app_environment.dart';
 import '../../../core/constants/app_keys.dart';
-import '../../../core/theme/app_colors.dart';
 import '../../../data/database/app_database.dart';
 import '../../../data/models/book.dart';
+import '../../../data/models/practice_scope.dart';
 import '../../../data/models/study_session.dart';
 import '../../../data/repositories/book_repository.dart';
-import '../../../data/repositories/srs_repository.dart';
 import '../../../data/repositories/study_session_repository.dart';
 import '../../../data/repositories/user_answer_repository.dart';
 import '../../../domain/services/package_service.dart';
@@ -19,23 +18,21 @@ import '../../common/error_state.dart';
 import '../../common/mnemora_card.dart';
 import '../book_detail/book_detail_screen.dart';
 import '../practice/practice_screen.dart';
-import '../test/test_screen.dart';
 
-/// The central library hub displaying the user's question banks with
-/// clear learning progression, spaced repetition alerts, and an uncluttered
-/// bookshelf visual hierarchy.
+/// The library: the user's question banks with progress, accuracy, and recency,
+/// each one tap away from practice (ADR-0018).
 ///
-/// Follows ADR-0003:
-/// - Eliminates multi-button noise from book cards in favor of progressive disclosure.
-/// - Prioritizes in-progress sessions in a dedicated "Continue Learning" Hero section.
-/// - Provides secondary actions (Test, Preview, Delete) via clean bottom sheets.
+/// - Tapping a card continues the book's most recent practice session in its
+///   own scope, or starts a whole-book session.
+/// - Secondary actions (Preview, Details, Delete) live in the quick-actions
+///   sheet, opened from the overflow button or a long press.
 class HomeScreen extends StatefulWidget {
   final BookRepository bookRepository;
   final StudySessionRepository sessionRepository;
   final PackageService packageService;
   final UserAnswerRepository? userAnswerRepository;
-  final SrsRepository? srsRepository;
   final DemoSeedPort? demoSeeder;
+  final Listenable? refreshSignal;
 
   const HomeScreen({
     super.key,
@@ -43,8 +40,8 @@ class HomeScreen extends StatefulWidget {
     required this.sessionRepository,
     required this.packageService,
     this.userAnswerRepository,
-    this.srsRepository,
     this.demoSeeder,
+    this.refreshSignal,
   });
 
   @override
@@ -53,15 +50,10 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   late final UserAnswerRepository _userAnswerRepository;
-  late final SrsRepository _srsRepository;
 
   List<Book> _books = [];
-  Map<int, Map<String, StudySession>> _activeSessions = {};
-  StudySession? _recentActiveSession;
-  Book? _recentActiveBook;
+  Map<int, StudySession> _activePractice = {};
   Map<int, BookProgressSummary> _progressSummaries = {};
-  Map<int, int> _srsDueCounts = {};
-  int _totalDueCount = 0;
 
   bool _isLoading = true;
   String _searchQuery = '';
@@ -77,17 +69,18 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    final needsDatabase =
-        widget.userAnswerRepository == null || widget.srsRepository == null;
-    final database = needsDatabase ? context.read<AppDatabase>() : null;
+    final database = widget.userAnswerRepository == null
+        ? context.read<AppDatabase>()
+        : null;
     _userAnswerRepository =
         widget.userAnswerRepository ?? UserAnswerRepository(database!);
-    _srsRepository = widget.srsRepository ?? SrsRepository(database!);
+    widget.refreshSignal?.addListener(_loadData);
     _loadData();
   }
 
   @override
   void dispose() {
+    widget.refreshSignal?.removeListener(_loadData);
     _searchController.dispose();
     super.dispose();
   }
@@ -105,53 +98,33 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  /// Reloads silently over the current content; the spinner is shown only
+  /// before the first load and when retrying after an error.
   Future<void> _loadData() async {
-    setState(() {
-      _isLoading = true;
-      _loadError = null;
-    });
+    if (_loadError != null) {
+      setState(() {
+        _isLoading = true;
+        _loadError = null;
+      });
+    }
     try {
       final books = await widget.bookRepository.getBooks(query: _searchQuery);
 
       final bookIds = books.map((b) => b.id).toList();
 
-      final sessions = await widget.sessionRepository.getActiveSessionsPerMode(
-        bookIds,
-      );
-      final allSessions = await widget.sessionRepository.getAllSessions();
-      final progressMap = await _userAnswerRepository.getProgressSummaries(
-        bookIds,
-      );
-      final dueMap = await _srsRepository.getDueCountsByBooks(bookIds);
+      final results = await Future.wait<Object>([
+        widget.sessionRepository.getLatestActivePractice(bookIds),
+        _userAnswerRepository.getProgressSummaries(bookIds),
+      ]);
 
-      // Identify the single most recently active in-progress session for the hero
-      StudySession? recentSession;
-      Book? recentBook;
-      for (final s in allSessions) {
-        if (s.isActive && s.totalQuestions > 0) {
-          final match = books.where((b) => b.id == s.bookId).firstOrNull;
-          if (match != null) {
-            recentSession = s;
-            recentBook = match;
-            break;
-          }
-        }
-      }
-
-      int totalDue = 0;
-      for (final count in dueMap.values) {
-        totalDue += count;
-      }
+      final sessions = results[0] as Map<int, StudySession>;
+      final progressMap = results[1] as Map<int, BookProgressSummary>;
 
       if (!mounted) return;
       setState(() {
         _books = books;
-        _activeSessions = sessions;
-        _recentActiveSession = recentSession;
-        _recentActiveBook = recentBook;
+        _activePractice = sessions;
         _progressSummaries = progressMap;
-        _srsDueCounts = dueMap;
-        _totalDueCount = totalDue;
         _isLoading = false;
       });
     } catch (error) {
@@ -271,54 +244,28 @@ class _HomeScreenState extends State<HomeScreen> {
         .then((_) => _loadData());
   }
 
-  void _resumeSession(Book book, StudySession session) {
-    if (session.mode == 'Test') {
-      Navigator.of(context, rootNavigator: true)
-          .push(MaterialPageRoute(builder: (_) => TestScreen(bookId: book.id)))
-          .then((_) => _loadData());
-    } else {
-      Navigator.of(context, rootNavigator: true)
-          .push(
-            MaterialPageRoute(
-              builder: (_) =>
-                  PracticeScreen(bookId: book.id, mode: session.mode),
-            ),
-          )
-          .then((_) => _loadData());
-    }
+  Future<void> _startPractice(Book book) async {
+    await PracticeScreen.open(
+      context,
+      bookId: book.id,
+      scope: _activePractice[book.id]?.scope ?? const BookScope(),
+    );
+    if (mounted) _loadData();
   }
 
-  void _startPractice(Book book) {
-    Navigator.of(context, rootNavigator: true)
-        .push(
-          MaterialPageRoute(
-            builder: (_) => PracticeScreen(bookId: book.id, mode: 'Practice'),
-          ),
-        )
-        .then((_) => _loadData());
-  }
-
-  void _startTest(Book book) {
-    Navigator.of(context, rootNavigator: true)
-        .push(MaterialPageRoute(builder: (_) => TestScreen(bookId: book.id)))
-        .then((_) => _loadData());
-  }
-
-  void _startPreview(Book book) {
-    Navigator.of(context, rootNavigator: true)
-        .push(
-          MaterialPageRoute(
-            builder: (_) => PracticeScreen(bookId: book.id, mode: 'Preview'),
-          ),
-        )
-        .then((_) => _loadData());
+  Future<void> _startPreview(Book book) async {
+    await PracticeScreen.open(
+      context,
+      bookId: book.id,
+      mode: StudySessionRepository.modePreview,
+    );
+    if (mounted) _loadData();
   }
 
   void _showBookActionsSheet(Book book) {
     final theme = Theme.of(context);
-    final practiceSession = _activeSessions[book.id]?['Practice'];
-    final hasActivePractice =
-        practiceSession != null && practiceSession.totalQuestions > 0;
+    final practiceSession = _activePractice[book.id];
+    final hasActivePractice = practiceSession != null;
     final progress = _progressSummaries[book.id];
 
     showModalBottomSheet<void>(
@@ -428,42 +375,10 @@ class _HomeScreenState extends State<HomeScreen> {
                             color: theme.colorScheme.onSurfaceVariant,
                           ),
                         )
-                      : Text(
-                          context.l10n.simulatedTestSubtitle,
-                          style: TextStyle(
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
-                        ),
+                      : null,
                   onTap: () {
                     Navigator.of(sheetContext).pop();
                     _startPractice(book);
-                  },
-                ),
-                ListTile(
-                  key: AppKeys.sheetSimulatedTest,
-                  leading: Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.secondaryContainer,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Icon(
-                      Icons.timer_rounded,
-                      color: theme.colorScheme.secondary,
-                      size: 22,
-                    ),
-                  ),
-                  title: Text(
-                    context.l10n.simulatedTest,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  subtitle: Text(
-                    context.l10n.simulatedTestSubtitle,
-                    style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
-                  ),
-                  onTap: () {
-                    Navigator.of(sheetContext).pop();
-                    _startTest(book);
                   },
                 ),
                 ListTile(
@@ -681,20 +596,12 @@ class _HomeScreenState extends State<HomeScreen> {
       );
     }
 
-    final hasHero =
-        _recentActiveSession != null &&
-        _recentActiveBook != null &&
-        _searchQuery.isEmpty;
-
     return ListView(
-      padding: const EdgeInsets.only(top: 8, bottom: 24),
+      padding: const EdgeInsets.only(top: 4, bottom: 20),
       children: [
-        // 1. Hero: In-progress session pick-up card
-        if (hasHero) _buildHeroCard(_recentActiveBook!, _recentActiveSession!),
-
-        // 2. Bookshelf Header with counters & SRS status
+        // 1. Bookshelf Header with counters & SRS status
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 8),
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 6),
           child: Row(
             children: [
               Text(
@@ -720,49 +627,13 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
               ),
-              const Spacer(),
-              if (_totalDueCount > 0)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.warningColor.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: AppColors.warningColor.withValues(alpha: 0.3),
-                      width: 0.8,
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(
-                        Icons.alarm_rounded,
-                        size: 13,
-                        color: AppColors.warningColor,
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        context.l10n.dueCount(_totalDueCount),
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.warningColor,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
             ],
           ),
         ),
 
-        // 3. Bookshelf Items
+        // 2. Bookshelf Items
         ..._books.map((book) {
           final progress = _progressSummaries[book.id];
-          final dueCount = _srsDueCounts[book.id] ?? 0;
 
           return Dismissible(
             key: ValueKey(book.id),
@@ -789,299 +660,103 @@ class _HomeScreenState extends State<HomeScreen> {
               await widget.packageService.deletePackage(book.contentHash);
               _loadData();
             },
-            child: _buildCleanBookCard(book, progress, dueCount),
+            child: _buildBookCard(book, progress),
           );
         }),
       ],
     );
   }
 
-  Widget _buildHeroCard(Book book, StudySession session) {
+  Widget _buildBookCard(Book book, BookProgressSummary? progress) {
     final theme = Theme.of(context);
-    final progressRatio = session.totalQuestions > 0
-        ? ((session.currentIndex + 1) / session.totalQuestions).clamp(0.0, 1.0)
-        : 0.0;
-    final percent = (progressRatio * 100).round();
+    final answered = progress?.answeredCount ?? 0;
+    final total = book.totalQuestions;
+    final progressRatio = total > 0 ? (answered / total).clamp(0.0, 1.0) : 0.0;
+    final mutedStyle = theme.textTheme.bodySmall?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    final lastAnsweredAt = progress?.lastAnsweredAt ?? 0;
+    final meta = [
+      context.l10n.chapterCount(book.totalNodes),
+      context.l10n.questionCount(total),
+      if (lastAnsweredAt > 0) context.relativeTime(lastAnsweredAt),
+    ].join(' · ');
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
-      child: Material(
-        key: AppKeys.homeHeroCard,
-        color: theme.colorScheme.primaryContainer.withValues(alpha: 0.35),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(
-            color: theme.colorScheme.primary.withValues(alpha: 0.25),
-            width: 1.0,
-          ),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () => _openBookDetail(book),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
+    return MnemoraCard(
+      key: AppKeys.bookCard(book.id),
+      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      padding: EdgeInsets.zero,
+      onTap: () => _startPractice(book),
+      onLongPress: () => _showBookActionsSheet(book),
+      child: Stack(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // Section eyebrow
-                Row(
-                  children: [
-                    Icon(
-                      Icons.play_circle_filled_rounded,
-                      size: 15,
-                      color: theme.colorScheme.primary,
+                // Leaves room for the overflow button without letting its
+                // touch target inflate a single-line title.
+                Padding(
+                  padding: const EdgeInsets.only(right: 28),
+                  child: Text(
+                    book.displayName,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      height: 1.3,
                     ),
-                    const SizedBox(width: 6),
-                    Text(
-                      context.l10n.continueLearning,
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        fontWeight: FontWeight.bold,
-                        letterSpacing: 0.6,
-                        color: theme.colorScheme.primary,
-                      ),
-                    ),
-                    const Spacer(),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.surface.withValues(alpha: 0.6),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        context.sessionModeLabel(session.mode),
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          fontWeight: FontWeight.w600,
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                  ],
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  meta,
+                  style: mutedStyle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
                 const SizedBox(height: 12),
-
-                // Book info
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      book.displayName,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      context.l10n.questionOf(
-                        session.currentIndex + 1,
-                        session.totalQuestions,
-                      ),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-
-                // Progress line
                 ClipRRect(
-                  borderRadius: BorderRadius.circular(4),
+                  borderRadius: BorderRadius.circular(3),
                   child: LinearProgressIndicator(
                     value: progressRatio,
-                    minHeight: 5,
+                    minHeight: 6,
                     backgroundColor: theme.colorScheme.surfaceContainerHighest,
                     valueColor: AlwaysStoppedAnimation<Color>(
                       theme.colorScheme.primary,
                     ),
                   ),
                 ),
-                const SizedBox(height: 12),
-
-                // CTA action row
-                Row(
-                  children: [
-                    Text(
-                      context.l10n.percentComplete(percent),
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                    const Spacer(),
-                    FilledButton.icon(
-                      key: AppKeys.homeHeroResumeButton,
-                      style: FilledButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 8,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                      ),
-                      onPressed: () => _resumeSession(book, session),
-                      icon: const Icon(Icons.play_arrow_rounded, size: 18),
-                      label: Text(
-                        context.l10n.resumeMode(
-                          context.sessionModeLabel(session.mode),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildCleanBookCard(
-    Book book,
-    BookProgressSummary? progress,
-    int dueCount,
-  ) {
-    final theme = Theme.of(context);
-    final answered = progress?.answeredCount ?? 0;
-    final total = book.totalQuestions;
-    final progressRatio = total > 0 ? (answered / total).clamp(0.0, 1.0) : 0.0;
-    final percent = (progressRatio * 100).round();
-
-    return MnemoraCard(
-      key: AppKeys.bookCard(book.id),
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      onTap: () => _openBookDetail(book),
-      onLongPress: () => _showBookActionsSheet(book),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // 1. Content
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Book Title
+                const SizedBox(height: 10),
                 Text(
-                  book.displayName,
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
-                    height: 1.25,
-                  ),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 4),
-
-                // Question volume & chapter stats
-                Text(
-                  context.l10n.questionsChapters(
-                    book.totalQuestions,
-                    book.totalNodes,
-                  ),
-                  style: theme.textTheme.bodySmall?.copyWith(
+                  answered > 0
+                      ? context.l10n.answeredAccuracy(
+                          answered,
+                          total,
+                          progress!.accuracy,
+                        )
+                      : context.l10n.notStarted,
+                  style: theme.textTheme.labelMedium?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
-
-                // Progression bar (when answered > 0)
-                if (answered > 0) ...[
-                  const SizedBox(height: 8),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(3),
-                    child: LinearProgressIndicator(
-                      value: progressRatio,
-                      minHeight: 4,
-                      backgroundColor:
-                          theme.colorScheme.surfaceContainerHighest,
-                      valueColor: AlwaysStoppedAnimation<Color>(
-                        theme.colorScheme.primary,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Row(
-                    children: [
-                      Text(
-                        '$answered/$total ($percent%)',
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                          fontSize: 11,
-                        ),
-                      ),
-                      if (progress != null && progress.accuracy > 0) ...[
-                        Text(
-                          context.l10n.correctPercent(progress.accuracy),
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: AppColors.successColor,
-                            fontWeight: FontWeight.w600,
-                            fontSize: 11,
-                          ),
-                        ),
-                      ],
-                      if (dueCount > 0) ...[
-                        const Spacer(),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 1,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppColors.warningColor.withValues(
-                              alpha: 0.12,
-                            ),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            context.l10n.dueCountShort(dueCount),
-                            style: const TextStyle(
-                              color: AppColors.warningColor,
-                              fontSize: 10,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ] else if (dueCount > 0) ...[
-                  const SizedBox(height: 6),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppColors.warningColor.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      context.l10n.dueToday(dueCount),
-                      style: const TextStyle(
-                        color: AppColors.warningColor,
-                        fontSize: 10,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ],
               ],
             ),
           ),
-
-          // 3. Trailing Quick-Action Menu Trigger
-          IconButton(
-            key: AppKeys.bookQuickActions(book.id),
-            icon: const Icon(Icons.more_vert_rounded, size: 20),
-            color: theme.colorScheme.onSurfaceVariant,
-            tooltip: context.l10n.quickActions,
-            onPressed: () => _showBookActionsSheet(book),
+          // Fully inside the stack so the whole 48 dp target is hit-testable.
+          Positioned(
+            top: 4,
+            right: 4,
+            child: IconButton(
+              key: AppKeys.bookQuickActions(book.id),
+              icon: const Icon(Icons.more_vert_rounded, size: 20),
+              color: theme.colorScheme.onSurfaceVariant,
+              tooltip: context.l10n.quickActions,
+              onPressed: () => _showBookActionsSheet(book),
+            ),
           ),
         ],
       ),

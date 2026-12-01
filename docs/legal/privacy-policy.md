@@ -15,7 +15,7 @@ GotIt is local-first. The following data is stored only on your device unless
 you explicitly export it:
 
 - Imported question banks and package images.
-- Answer history, study sessions, collections, and spaced-repetition schedules.
+- Answer history, study sessions, test results, starred questions, and spaced-repetition schedules.
 - AI Tutor conversation history.
 - Application preferences.
 

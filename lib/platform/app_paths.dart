@@ -14,8 +14,8 @@ import '../data/database/app_database.dart';
 /// * Mobile keeps the historical layout (SQLite's databases directory and
 ///   `Documents/packages`) so existing installations need no migration.
 /// * Desktop stores everything under the OS application-support directory
-///   (`$XDG_DATA_HOME/<app>` on Linux) because `Documents` is user-visible and
-///   the current working directory is not stable across launches.
+///   (`getApplicationSupportDirectory()`) because `Documents` is user-visible
+///   and the current working directory is not stable across launches.
 abstract interface class AppPaths {
   /// Absolute path of the live SQLite database file.
   Future<String> databaseFile();
@@ -56,12 +56,12 @@ class MobileAppPaths implements AppPaths {
   }
 }
 
-/// Linux (and future Windows/macOS) path policy.
+/// Desktop (Windows/macOS) path policy.
 ///
 /// All mutable application state lives under a single support root:
 ///
 /// ```text
-/// ~/.local/share/<application-id>/
+/// <application-support>/<application-id>/
 ///   db/quiz.db
 ///   db/quiz.db-wal
 ///   packages/<content-hash>/...

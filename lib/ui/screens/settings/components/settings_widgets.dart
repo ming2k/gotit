@@ -288,6 +288,9 @@ class SettingsNavTile extends StatelessWidget {
   final Widget? trailing;
   final VoidCallback? onTap;
 
+  /// Upper bound for the right-aligned value; the title keeps the rest.
+  final double valueMaxWidth;
+
   const SettingsNavTile({
     super.key,
     required this.leading,
@@ -295,6 +298,7 @@ class SettingsNavTile extends StatelessWidget {
     this.value,
     this.trailing,
     this.onTap,
+    this.valueMaxWidth = 140,
   });
 
   @override
@@ -331,7 +335,7 @@ class SettingsNavTile extends StatelessWidget {
                 if (value != null && value!.isNotEmpty) ...[
                   const SizedBox(width: 8),
                   ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 140),
+                    constraints: BoxConstraints(maxWidth: valueMaxWidth),
                     child: Text(
                       value!,
                       maxLines: 1,

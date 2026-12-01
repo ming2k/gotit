@@ -54,13 +54,20 @@ class SettingsRepository extends ChangeNotifier {
   /// Legacy keys are deleted, never migrated. A secure-storage failure
   /// propagates so the application can show a retryable startup error instead
   /// of silently operating without credentials.
-  static Future<SettingsRepository> create({SecretStore? secretStore}) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_legacyKeyAiApiKey);
-    await prefs.remove(_legacyKeyAiConnectionProfiles);
+  static Future<SettingsRepository> create({
+    SecretStore? secretStore,
+    SharedPreferences? prefs,
+  }) async {
+    final resolvedPrefs = prefs ?? await SharedPreferences.getInstance();
+    if (resolvedPrefs.containsKey(_legacyKeyAiApiKey)) {
+      await resolvedPrefs.remove(_legacyKeyAiApiKey);
+    }
+    if (resolvedPrefs.containsKey(_legacyKeyAiConnectionProfiles)) {
+      await resolvedPrefs.remove(_legacyKeyAiConnectionProfiles);
+    }
 
     final repo = SettingsRepository(
-      prefs,
+      resolvedPrefs,
       secretStore ?? const FlutterSecureSecretStore(),
     );
     repo._aiApiKey =

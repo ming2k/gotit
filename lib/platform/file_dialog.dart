@@ -9,7 +9,7 @@ import 'package:path_provider/path_provider.dart';
 ///
 /// Mobile has no concept of a user-visible save location, so [_saveFallback]
 /// hands back a temporary file that callers share through the OS share sheet.
-/// Desktop uses native GTK/portal dialogs instead of shelling out to `zenity`.
+/// Desktop uses native `file_selector` dialogs; mobile uses `file_picker`.
 abstract interface class FileDialogPort {
   Future<File?> pickFile({required List<String> extensions, String? title});
 
@@ -22,7 +22,7 @@ abstract interface class FileDialogPort {
 }
 
 class PlatformFileDialog implements FileDialogPort {
-  /// `true` on Linux/macOS/Windows, `false` on mobile.
+  /// `true` on Windows/macOS, `false` on mobile.
   final bool useNativeDialogs;
 
   const PlatformFileDialog({required this.useNativeDialogs});

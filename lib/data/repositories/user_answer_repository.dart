@@ -7,9 +7,13 @@ class BookProgressSummary {
   final int answeredCount;
   final int correctCount;
 
+  /// Epoch milliseconds of the most recent answer in the book.
+  final int lastAnsweredAt;
+
   const BookProgressSummary({
     required this.answeredCount,
     required this.correctCount,
+    required this.lastAnsweredAt,
   });
 
   int get accuracy =>
@@ -55,46 +59,17 @@ class UserAnswerRepository {
     UserAnswer answer,
   ) async {
     final db = await _db.database;
-    final existing = await getUserAnswer(questionId);
-
-    final toSave = answer.copyWith(
-      questionId: questionId,
-      bookId: bookId,
-      isMarked: existing?.isMarked ?? answer.isMarked,
-      everWrong: (answer.isCorrect == false) || (existing?.everWrong ?? false),
-      answeredAt: DateTime.now().millisecondsSinceEpoch,
-    );
-
     await db.insert(
       'user_answers',
-      toSave.toMap(),
+      answer
+          .copyWith(
+            questionId: questionId,
+            bookId: bookId,
+            answeredAt: DateTime.now().millisecondsSinceEpoch,
+          )
+          .toMap(),
       conflictAlgorithm: ConflictAlgorithm.replace,
     );
-  }
-
-  Future<void> setMarked(int bookId, int questionId, bool isMarked) async {
-    final db = await _db.database;
-    final existing = await getUserAnswer(questionId);
-    if (existing != null) {
-      await db.update(
-        'user_answers',
-        {'isMarked': isMarked ? 1 : 0},
-        where: 'questionId = ?',
-        whereArgs: [questionId],
-      );
-    } else {
-      final newAnswer = UserAnswer(
-        questionId: questionId,
-        bookId: bookId,
-        isMarked: isMarked,
-        answeredAt: DateTime.now().millisecondsSinceEpoch,
-      );
-      await db.insert(
-        'user_answers',
-        newAnswer.toMap(),
-        conflictAlgorithm: ConflictAlgorithm.replace,
-      );
-    }
   }
 
   Future<void> clearAnswer(int questionId) async {
@@ -104,6 +79,16 @@ class UserAnswerRepository {
       where: 'questionId = ?',
       whereArgs: [questionId],
     );
+  }
+
+  /// Clears the answers of exactly [questionIds], e.g. one practice run.
+  Future<void> clearAnswers(Iterable<int> questionIds) async {
+    final db = await _db.database;
+    final batch = db.batch();
+    for (final id in questionIds) {
+      batch.delete('user_answers', where: 'questionId = ?', whereArgs: [id]);
+    }
+    await batch.commit(noResult: true);
   }
 
   Future<void> clearBookProgress(int bookId) async {
@@ -120,7 +105,8 @@ class UserAnswerRepository {
     final rows = await db.rawQuery('''
       SELECT bookId,
              COUNT(*) as answeredCount,
-             SUM(CASE WHEN isCorrect = 1 THEN 1 ELSE 0 END) as correctCount
+             SUM(CASE WHEN isCorrect = 1 THEN 1 ELSE 0 END) as correctCount,
+             MAX(answeredAt) as lastAnsweredAt
       FROM user_answers
       WHERE bookId IN ($placeholders)
       GROUP BY bookId
@@ -134,6 +120,7 @@ class UserAnswerRepository {
       result[bookId] = BookProgressSummary(
         answeredCount: answered,
         correctCount: correct,
+        lastAnsweredAt: (row['lastAnsweredAt'] as num?)?.toInt() ?? 0,
       );
     }
     return result;

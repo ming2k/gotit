@@ -70,6 +70,9 @@ android {
             // Never fall back to the debug certificate for prod. Prod release
             // tasks are validated below and fail when signing material is absent.
             isDebuggable = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
             if (keystorePropertiesFile.exists()) {
                 signingConfig = signingConfigs.getByName("release")
             }

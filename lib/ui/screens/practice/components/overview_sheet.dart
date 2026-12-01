@@ -26,7 +26,7 @@ class OverviewSheet extends StatelessWidget {
     // Calculate statistics
     int correctCount = 0;
     int wrongCount = 0;
-    int markedCount = 0;
+    int starredCount = 0;
     int unansweredCount = 0;
 
     for (int i = 0; i < totalQuestions; i++) {
@@ -37,8 +37,8 @@ class OverviewSheet extends StatelessWidget {
         case QuestionStatus.wrong:
           wrongCount++;
           break;
-        case QuestionStatus.marked:
-          markedCount++;
+        case QuestionStatus.starred:
+          starredCount++;
           break;
         case QuestionStatus.unanswered:
           unansweredCount++;
@@ -100,7 +100,7 @@ class OverviewSheet extends StatelessWidget {
                   ),
                   _legendItem(
                     AppColors.warningColor,
-                    context.l10n.markedCount(markedCount),
+                    context.l10n.starredCount(starredCount),
                   ),
                   _legendItem(
                     theme.colorScheme.surfaceContainerHighest,
@@ -135,7 +135,7 @@ class OverviewSheet extends StatelessWidget {
                     case QuestionStatus.wrong:
                       bg = AppColors.errorColor;
                       break;
-                    case QuestionStatus.marked:
+                    case QuestionStatus.starred:
                       bg = AppColors.warningColor;
                       break;
                     case QuestionStatus.unanswered:

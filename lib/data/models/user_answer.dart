@@ -11,10 +11,6 @@ class UserAnswer {
   /// `true`/`false` for graded questions, `null` for ungraded (e.g. a revealed
   /// flashcard).
   final bool? isCorrect;
-
-  /// True once the question has ever been answered incorrectly.
-  final bool everWrong;
-  final bool isMarked;
   final int answeredAt;
 
   const UserAnswer({
@@ -22,8 +18,6 @@ class UserAnswer {
     this.bookId = 0,
     this.responses = const [],
     this.isCorrect,
-    this.everWrong = false,
-    this.isMarked = false,
     required this.answeredAt,
   });
 
@@ -35,8 +29,6 @@ class UserAnswer {
       'bookId': bookId,
       'response': jsonEncode(responses),
       'isCorrect': isCorrect == null ? null : (isCorrect! ? 1 : 0),
-      'everWrong': everWrong ? 1 : 0,
-      'isMarked': isMarked ? 1 : 0,
       'answeredAt': answeredAt,
     };
   }
@@ -47,8 +39,6 @@ class UserAnswer {
       bookId: map['bookId'] as int? ?? 0,
       responses: _decodeResponses(map['response']),
       isCorrect: _decodeBool(map['isCorrect']),
-      everWrong: _decodeFlag(map['everWrong']),
-      isMarked: _decodeFlag(map['isMarked']),
       answeredAt: map['answeredAt'] as int? ?? 0,
     );
   }
@@ -58,8 +48,6 @@ class UserAnswer {
     int? bookId,
     List<String>? responses,
     bool? isCorrect,
-    bool? everWrong,
-    bool? isMarked,
     int? answeredAt,
   }) {
     return UserAnswer(
@@ -67,8 +55,6 @@ class UserAnswer {
       bookId: bookId ?? this.bookId,
       responses: responses ?? this.responses,
       isCorrect: isCorrect ?? this.isCorrect,
-      everWrong: everWrong ?? this.everWrong,
-      isMarked: isMarked ?? this.isMarked,
       answeredAt: answeredAt ?? this.answeredAt,
     );
   }
@@ -95,11 +81,5 @@ class UserAnswer {
     if (raw is bool) return raw;
     if (raw is int) return raw == 1;
     return null;
-  }
-
-  static bool _decodeFlag(dynamic raw) {
-    if (raw is bool) return raw;
-    if (raw is int) return raw == 1;
-    return false;
   }
 }

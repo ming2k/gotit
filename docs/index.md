@@ -48,8 +48,8 @@ High-level architecture, design rationale, and domain concepts:
 
 Engineering standards, build procedures, manual testing playbooks, and release verification:
 
-- [Development and Debugging Guide](dev/development-and-debugging.md) — Hot reload workflow, IDE breakpoints, DevTools, TDD testing, and `dev` sample seeding.
-- [Build & Release Engineering Guide](dev/build-and-release.md) — `dev` / `prod` flavor matrix, Android signing, iOS/Linux builds, fail-closed guards, and CI workflows.
+- [Local Development Guide](dev/local-dev.md) — Running `dev` / `prod` flavors, hot reload, IDE debugging, DevTools, testing, migrations, localization, and `dev` demo seeding.
+- [Build & Release Engineering Guide](dev/build-and-release.md) — `dev` / `prod` flavor matrix, Android signing, iOS builds, fail-closed guards, and CI workflows.
 - [Documentation Style Guide](dev/documentation/style-guide.md) — Documentation standards, Diátaxis taxonomy, and relative hyperlink hygiene.
 - [Manual Testing & Full-Stack Verification Guide](dev/manual-testing.md) — Comprehensive manual testing suites, testing invariants, exploratory playbooks, and release sign-off checklist.
 
@@ -80,3 +80,7 @@ Historical record of critical architectural decisions and trade-offs:
 - [ADR-0012: Environment Flavors and Pure Production Builds](adr/0012-environment-flavors-and-pure-production.md)
 - [ADR-0013: Relay Channel Affinity and the OpenCode Go Provider](adr/0013-relay-channel-affinity-and-opencode-go.md)
 - [ADR-0014: Multi-Platform Runtime, Desktop Data Policy, and Platform Capabilities](adr/0014-multi-platform-runtime-and-desktop-support.md)
+- [ADR-0015: Removal of the Linux Desktop Target](adr/0015-remove-linux-desktop-target.md)
+- [ADR-0016: Question Type Scope and Multi-select Grading](adr/0016-question-type-scope.md)
+- [ADR-0017: Practice-Centered Review Loop](adr/0017-practice-centered-review-loop.md)
+- [ADR-0018: Decoupled Tests and Minimalist Review](adr/0018-decoupled-tests-and-minimalist-review.md)

@@ -82,8 +82,8 @@ void main() {
       expect(deepseek.defaultProtocol, AiProtocol.responses);
       expect(deepseek.defaultBaseUrl, 'https://api.deepseek.com');
       expect(deepseek.usesCustomHost, false);
-      expect(deepseek.presetModels.first.id, 'deepseek-chat');
-      expect(deepseek.presetModels[1].id, 'deepseek-reasoner');
+      expect(deepseek.presetModels.first.id, 'deepseek-flash');
+      expect(deepseek.presetModels[1].id, 'deepseek-v4-pro');
       expect(deepseek.presetModels[1].isReasoning, true);
     });
 
@@ -557,7 +557,7 @@ void main() {
       expect(settings.aiProvider, 'deepseek');
       expect(settings.aiProtocol, AiProtocol.responses);
       expect(settings.aiBaseUrl, 'https://api.deepseek.com');
-      expect(settings.aiModel, 'deepseek-chat');
+      expect(settings.aiModel, 'deepseek-flash');
 
       await settings.setAiApiKey('deepseek-key-777');
       expect(settings.aiApiKey, 'deepseek-key-777');
@@ -576,7 +576,7 @@ void main() {
       expect(settings.aiProvider, 'deepseek');
       expect(settings.aiApiKey, 'deepseek-key-777');
       expect(settings.aiProtocol, AiProtocol.responses);
-      expect(settings.aiModel, 'deepseek-chat');
+      expect(settings.aiModel, 'deepseek-flash');
 
       // 6. Switch back to Estuary: Estuary credentials and last model are restored!
       await settings.switchProvider('estuary');

@@ -11,6 +11,8 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'fixtures/schema_v1.dart';
+
 void main() {
   setUpAll(() {
     sqfliteFfiInit();
@@ -172,7 +174,7 @@ void main() {
     expect(await _bookCount(fixture.liveDb), 1);
   });
 
-  test('rejects a backup from a different schema version', () async {
+  test('rejects a backup from a newer schema version', () async {
     final fixture = await _BackupFixture.create();
     addTearDown(fixture.dispose);
 
@@ -199,6 +201,72 @@ void main() {
       ),
     );
     expect(await _bookCount(fixture.liveDb), 1);
+  });
+
+  test('upgrades a v1 backup in staging before installing it', () async {
+    final fixture = await _BackupFixture.create();
+    addTearDown(fixture.dispose);
+
+    final v1Path = p.join(fixture.root.path, 'v1.db');
+    final v1 = await databaseFactoryFfi.openDatabase(
+      v1Path,
+      options: OpenDatabaseOptions(
+        version: 1,
+        onCreate: (db, version) => createSchemaV1(db),
+      ),
+    );
+    await v1.insert('books', {
+      'id': 7,
+      'contentHash': 'hash-v1',
+      'sourceName': 'v1.ezp',
+      'createdAt': 1,
+      'updatedAt': 1,
+    });
+    await v1.insert('questions', {
+      'id': 70,
+      'bookId': 7,
+      'content': 'Q',
+      'questionType': 'fill_blank',
+    });
+    await v1.insert('user_answers', {
+      'questionId': 70,
+      'bookId': 7,
+      'response': '["A"]',
+      'isCorrect': 0,
+      'isMarked': 1,
+      'answeredAt': 5,
+    });
+    await v1.close();
+
+    final dbBytes = await File(v1Path).readAsBytes();
+    final backup = File(p.join(fixture.root.path, 'v1.gotitbackup'));
+    await _writeArchive(
+      backup,
+      BackupManifest(
+        schemaVersion: 1,
+        appVersion: '1.0.1+2',
+        createdAt: 1,
+        databaseSha256: sha256.convert(dbBytes).toString(),
+        bookCount: 1,
+        questionCount: 1,
+      ),
+      dbBytes,
+    );
+
+    await fixture.service.restoreFrom(backup);
+
+    final live = fixture.liveDb;
+    expect(await live.getVersion(), AppDatabase.schemaVersion);
+    expect(await live.query('starred_questions'), [
+      {'questionId': 70, 'bookId': 7, 'starredAt': 5},
+    ]);
+    final answer = (await live.query('user_answers')).single;
+    expect(answer['isCorrect'], 0);
+    expect(answer.keys, isNot(contains('isMarked')));
+    final tables = await live.rawQuery(
+      "SELECT name FROM sqlite_master WHERE name = 'collections'",
+    );
+    expect(tables, isEmpty);
   });
 }
 

@@ -62,6 +62,9 @@ class BackupService {
   final int schemaVersion;
   final DatabaseFactory factory;
 
+  /// Upgrades a backup from an older schema in staging (ADR-0017 §2.7).
+  final SchemaMigrator migrator;
+
   File get _restoreMarker => File('$databasePath.restore-marker');
 
   static const int maxArchiveBytes = 2 * 1024 * 1024 * 1024;
@@ -78,19 +81,24 @@ class BackupService {
     required this.appVersion,
     required this.schemaVersion,
     required this.factory,
+    this.migrator = AppDatabase.migrator,
   });
 
   static Future<BackupService> create({
     required AppPaths paths,
     required AppDatabase database,
     PackageService? packageService,
+    String? appVersion,
   }) async {
-    var appVersion = 'unknown';
-    try {
-      final packageInfo = await PackageInfo.fromPlatform();
-      appVersion = '${packageInfo.version}+${packageInfo.buildNumber}';
-    } catch (_) {
-      // Package metadata is not available in every desktop/test sandbox.
+    var resolvedAppVersion = appVersion ?? 'unknown';
+    if (appVersion == null) {
+      try {
+        final packageInfo = await PackageInfo.fromPlatform();
+        resolvedAppVersion =
+            '${packageInfo.version}+${packageInfo.buildNumber}';
+      } catch (_) {
+        // Package metadata is not available in every desktop/test sandbox.
+      }
     }
     final databasePath = database.path;
     if (databasePath == null) {
@@ -113,7 +121,7 @@ class BackupService {
       reopenDatabase: () async {
         await database.database;
       },
-      appVersion: appVersion,
+      appVersion: resolvedAppVersion,
       schemaVersion: AppDatabase.schemaVersion,
       factory: database.factory!,
     );
@@ -321,10 +329,12 @@ class BackupService {
         throw BackupException(error.message);
       }
 
-      if (manifest.schemaVersion != schemaVersion) {
+      if (manifest.schemaVersion < 1 ||
+          manifest.schemaVersion > schemaVersion) {
         throw BackupException(
           'This backup uses database schema v${manifest.schemaVersion}; '
-          'this build uses v$schemaVersion. Restore with the matching app version.',
+          'this build supports v1 to v$schemaVersion. Update the app to '
+          'restore it.',
         );
       }
 
@@ -341,6 +351,10 @@ class BackupService {
         );
       }
       await _validateDatabase(stagedDatabase, manifest.schemaVersion);
+      if (manifest.schemaVersion < schemaVersion) {
+        await _upgradeStagedDatabase(stagedDatabase, manifest.schemaVersion);
+        await _validateDatabase(stagedDatabase, schemaVersion);
+      }
 
       onProgress?.call(BackupPhase.installingBackup, 0.7);
       await _install(staged, stagedDatabase, manifest);
@@ -517,6 +531,31 @@ class BackupService {
       }
     } finally {
       await db.close();
+    }
+  }
+
+  /// Runs the same migrations an app upgrade runs, on the staged copy only,
+  /// so a failure leaves the live database untouched.
+  Future<void> _upgradeStagedDatabase(File database, int fromVersion) async {
+    final db = await factory.openDatabase(
+      database.path,
+      options: OpenDatabaseOptions(
+        version: schemaVersion,
+        singleInstance: false,
+        onConfigure: AppDatabase.configureConnection,
+        onUpgrade: (db, oldVersion, newVersion) =>
+            migrator.migrate(db, oldVersion, newVersion),
+      ),
+    );
+    try {
+      // Fold the WAL back into the file so the staged copy is self-contained.
+      await db.rawQuery('PRAGMA wal_checkpoint(TRUNCATE);');
+    } finally {
+      await db.close();
+    }
+    for (final suffix in const ['-wal', '-shm']) {
+      final sidecar = File('${database.path}$suffix');
+      if (await sidecar.exists()) await sidecar.delete();
     }
   }
 

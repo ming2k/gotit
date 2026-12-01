@@ -1,6 +1,6 @@
 # Build & Release Engineering Guide
 
-This guide documents how to run, build, sign, verify, and troubleshoot **GotIt** across its isolated **`dev`** and **`prod`** flavors on Android, iOS, and Linux.
+This guide documents how to run, build, sign, verify, and troubleshoot **GotIt** across its isolated **`dev`** and **`prod`** flavors on Android and iOS.
 
 ---
 
@@ -12,10 +12,9 @@ GotIt enforces strict separation between development and production at the nativ
 | :--- | :--- | :--- |
 | **Android `applicationId`** | `com.hihusky.gotit.dev` | `com.hihusky.gotit` |
 | **iOS Bundle Identifier** | `com.hihusky.gotit.dev` | `com.hihusky.gotit` |
-| **Linux `APPLICATION_ID`** | `com.hihusky.gotit.dev` | `com.hihusky.gotit` |
 | **Launcher / App Title** | `GotIt Dev` | `GotIt` |
 | **Android `versionName`** | `<version>-dev` | `<version>` |
-| **Android Adaptive Icon** | Amber (`#D97706`) | Teal (`#0F766E`) |
+| **Android Adaptive Icon** | Amber (`#D97706`) | Brand Blue (`#1B6BF3`) |
 | **Dart Entrypoint (`-t`)** | `lib/main_dev.dart` | `lib/main_prod.dart` |
 | **Demo Assets (`assets/demo_packages/`)** | Bundled & auto-seeded on fresh install | **Excluded** from bundle & code |
 | **Sample Data & QA UI** | Visible (Library empty state & Data Settings) | **Removed** |
@@ -96,9 +95,7 @@ Outputs:
 
 ---
 
-## 4. iOS & Linux Builds
-
-### iOS (macOS + Xcode)
+## 4. iOS Builds
 
 `ios/Runner.xcodeproj` defines custom schemes (`dev` and `prod`) mapped to build configurations (`Debug-dev`, `Profile-dev`, `Release-dev`, `Debug-prod`, `Profile-prod`, `Release-prod`) and `ios/Flutter/{Debug,Profile,Release}-{dev,prod}.xcconfig`:
 
@@ -110,33 +107,13 @@ flutter build ios --release --flavor prod -t lib/main_prod.dart --no-codesign
 flutter build ipa --release --flavor prod -t lib/main_prod.dart
 ```
 
-### Linux Desktop
+### Desktop Targets
 
-`linux/CMakeLists.txt` selects `APPLICATION_ID` and window title from `FLUTTER_APP_FLAVOR` (`dev` or `prod`) and fails configuration if unset:
-
-```bash
-# Run with hot reload
-flutter run -d linux --flavor dev -t lib/main_dev.dart
-flutter run -d linux --flavor prod -t lib/main_prod.dart
-
-# Build
-flutter build linux --debug --flavor dev -t lib/main_dev.dart
-flutter build linux --release --flavor prod -t lib/main_prod.dart
-```
-
-Runtime dependencies: GTK 3, a Secret Service provider (for AI credentials),
-GStreamer 1.0 base/good plugins (feedback audio), and a desktop portal or native
-GTK dialog backend. Build requires `flutter config --enable-linux-desktop` and
-`libgtk-3-dev liblzma-dev libsecret-1-dev clang cmake ninja-build pkg-config`.
-
-The composition root selects `databaseFactoryFfi` and XDG data paths on desktop
-(`lib/platform/app_services.dart`); mobile keeps the sqflite plugin and the
-historical `Documents/packages` layout. See
-[Supported Platforms](../reference/supported-platforms.md).
-
-The release workflow packages `build/linux/x64/release/bundle` as
-`gotit-linux-x64.tar.gz` with a SHA-256 checksum. Unpack it anywhere and run
-`bundle/gotit`; data is created under `~/.local/share/<application-id>/`.
+There is no desktop runner: `linux/`, `windows/`, and `macos/` are absent, and no
+CI job builds them. Desktop support was withdrawn in
+[ADR-0015](../adr/0015-remove-linux-desktop-target.md). The platform-agnostic
+composition root (`lib/platform/app_services.dart`) keeps its desktop branches, but
+no supported build selects them.
 
 ---
 
@@ -147,7 +124,7 @@ The build system actively blocks flavor/entrypoint mix-ups and insecure release 
 | Trigger | Enforcing Layer | Failure Reason |
 | :--- | :--- | :--- |
 | Running `flutter run` / `flutter build` without `-t` | Flutter CLI | `Target file "lib/main.dart" not found.` |
-| Omitting `--flavor` on Android / iOS / Linux | Gradle / Xcode / CMake | Refuses ambiguous flavorless build |
+| Omitting `--flavor` on Android / iOS | Gradle / Xcode | Refuses ambiguous flavorless build |
 | Passing `-t lib/main_dev.dart` with `--flavor prod` (or vice versa) | `android/app/build.gradle.kts` & Dart startup assertion | Rejects mismatched entrypoint |
 | Building `prodRelease` without `android/key.properties` | `android/app/build.gradle.kts` | Refuses debug-signed or unsigned prod release |
 
@@ -159,7 +136,6 @@ The build system actively blocks flavor/entrypoint mix-ups and insecure release 
   1. `flutter analyze --fatal-infos`
   2. `flutter test --coverage` with a 50% line-coverage floor
   3. Android debug APK builds for both `dev` and `prod`
-  4. Linux desktop debug compiles for both `dev` and `prod`
 - **Release Pipeline (`.github/workflows/release.yml`)**: Triggered by tags matching `v*`:
   1. Decodes `ANDROID_KEYSTORE_BASE64` and writes `android/key.properties` from GitHub Secrets
   2. Runs `flutter analyze --fatal-infos` and `flutter test`
@@ -181,9 +157,36 @@ The build system actively blocks flavor/entrypoint mix-ups and insecure release 
 
 ---
 
-## 8. Related Documentation
+## 8. Branding Assets
 
-- [Development and Debugging Guide](development-and-debugging.md)
+The product logo has exactly one editable source, `assets/branding/app_icon.svg`. Every launcher artifact is rendered from it by `tool/generate_brand_assets.sh`:
+
+| Artifact | Size | Notes |
+| :--- | :--- | :--- |
+| `assets/branding/app_icon.png` | `1024x1024` | Master raster copy for store listings and design hand-off |
+| `android/app/src/main/res/mipmap-*/ic_launcher.png` | `48`–`192` px | Legacy launcher icons, full-bleed artwork |
+| `android/app/src/main/res/drawable/ic_launcher_foreground.png` | `432x432` | Adaptive-icon foreground: the SVG background plate is dropped and the artwork is fitted to the 66 dp safe zone, so the declared background colour shows through the launcher mask |
+| `ios/Runner/Assets.xcassets/AppIcon.appiconset/*.png` | `20`–`1024` px | Opaque true-colour PNGs; the App Store rejects alpha |
+
+```bash
+# Regenerate after editing assets/branding/app_icon.svg
+./tool/generate_brand_assets.sh
+
+# Dependencies: rsvg-convert, ImageMagick (magick/convert), python3
+```
+
+Two rules keep the output consistent:
+
+1. The adaptive-icon background colour lives in `android/app/src/main/res/values/ic_launcher_background.xml` (prod, `#1B6BF3`) and `android/app/src/dev/res/values/ic_launcher_background.xml` (dev, `#D97706`). The dev tint is the only intended brand deviation and keeps dev installs distinguishable on a launcher.
+2. The background must stay a `<rect>` element in the SVG. The generator strips `<rect>` nodes to build the transparent adaptive foreground; artwork paths must not use one.
+
+`assets/branding/` is not declared in `pubspec.yaml`, so the logo is never bundled into the app at runtime.
+
+---
+
+## 9. Related Documentation
+
+- [Local Development Guide](local-dev.md)
 - [Manual Testing & Release Verification](manual-testing.md)
 - [ADR-0009: Release Engineering, Crash Reporting, and Distribution](../adr/0009-release-engineering-and-crash-reporting.md)
 - [ADR-0012: Environment Flavors and Pure Production Builds](../adr/0012-environment-flavors-and-pure-production.md)

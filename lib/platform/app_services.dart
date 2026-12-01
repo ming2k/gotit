@@ -44,8 +44,7 @@ class AppServices {
 /// Must be called after `WidgetsFlutterBinding.ensureInitialized()` because the
 /// path policy queries platform channels.
 Future<AppServices> createAppServices() async {
-  final isDesktop =
-      !kIsWeb && (Platform.isLinux || Platform.isWindows || Platform.isMacOS);
+  final isDesktop = !kIsWeb && (Platform.isWindows || Platform.isMacOS);
 
   final AppPaths paths;
   final AppCapabilities capabilities;

@@ -105,34 +105,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get total => 'Total';
 
   @override
-  String get completed => 'Completed';
-
-  @override
-  String get active => 'Active';
-
-  @override
-  String get history => 'History';
-
-  @override
   String get allQuestions => 'All Questions';
 
   @override
   String get selectChapter => 'Select Chapter';
 
   @override
-  String get collections => 'Collections';
-
-  @override
   String get sectionDisplayError => 'This section could not be displayed.';
 
   @override
   String get navLibrary => 'Library';
-
-  @override
-  String get navRecords => 'Records';
-
-  @override
-  String get navCollections => 'Collections';
 
   @override
   String get navSettings => 'Settings';
@@ -158,21 +140,8 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get continueLearning => 'CONTINUE LEARNING';
-
-  @override
   String questionOf(int current, int total) {
     return 'Question $current of $total';
-  }
-
-  @override
-  String percentComplete(int percent) {
-    return '$percent% complete';
-  }
-
-  @override
-  String resumeMode(Object mode) {
-    return 'Resume $mode';
   }
 
   @override
@@ -186,18 +155,8 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String correctPercent(int percent) {
-    return ' • $percent% correct';
-  }
-
-  @override
   String dueCountShort(int count) {
     return '$count due';
-  }
-
-  @override
-  String dueToday(int count) {
-    return '$count due today';
   }
 
   @override
@@ -308,15 +267,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get accuracy => 'Accuracy';
 
   @override
-  String get marked => 'Marked';
-
-  @override
-  String get collectionsLabel => 'Collections';
-
-  @override
-  String get noCustomCollections => 'No custom collections yet.';
-
-  @override
   String get chaptersSections => 'Chapters & Sections';
 
   @override
@@ -335,7 +285,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get clearRecordsMessage =>
-      'Are you sure you want to clear all answer records and sessions for this book? This cannot be undone.';
+      'Clear all answers, practice positions, test history, and SRS schedules for this book? Starred questions are kept. This cannot be undone.';
 
   @override
   String get clearRecords => 'Clear Records';
@@ -346,52 +296,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String deleteBookAllData(String name) {
     return 'Are you sure you want to delete \"$name\"? All data will be permanently deleted.';
-  }
-
-  @override
-  String continueSession(String mode) {
-    return 'Continue $mode Session';
-  }
-
-  @override
-  String progressInline(int current, int total) {
-    return 'Progress: $current/$total';
-  }
-
-  @override
-  String get newCollection => 'New Collection';
-
-  @override
-  String get collectionName => 'Collection name';
-
-  @override
-  String get noCollectionsYet => 'No collections yet';
-
-  @override
-  String get noCollectionsMessage =>
-      'Create collections from question bank details or while practicing.';
-
-  @override
-  String itemCount(int count) {
-    return '$count items';
-  }
-
-  @override
-  String get collectionIsEmpty => 'Collection is empty';
-
-  @override
-  String get collectionEmptyMessage =>
-      'Add questions to this collection while practicing.';
-
-  @override
-  String get practiceCollection => 'Practice Collection';
-
-  @override
-  String get deleteCollection => 'Delete Collection';
-
-  @override
-  String deleteCollectionMessage(String name) {
-    return 'Are you sure you want to delete \"$name\"?';
   }
 
   @override
@@ -407,9 +311,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get noQuestionsMessage => 'Try selecting a different chapter or mode.';
-
-  @override
-  String get bookmark => 'Bookmark';
 
   @override
   String get chapters => 'Chapters';
@@ -437,12 +338,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aiTutor => 'AI Tutor';
 
   @override
-  String get newCollectionName => 'New collection name...';
-
-  @override
-  String get noCollectionsCreate => 'No collections yet. Tap + to create one.';
-
-  @override
   String questionOverview(int total) {
     return 'Question Overview ($total)';
   }
@@ -455,11 +350,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String wrongCount(int count) {
     return 'Wrong ($count)';
-  }
-
-  @override
-  String markedCount(int count) {
-    return 'Marked ($count)';
   }
 
   @override
@@ -478,6 +368,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get tapToFlipBack => 'Tap to flip back';
+
+  @override
+  String get selectAllThatApply => 'Select all that apply';
+
+  @override
+  String get checkAnswer => 'Check';
 
   @override
   String get typeAnswerHint => 'Type your answer here...';
@@ -600,26 +496,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get testTitle => 'Test';
 
   @override
-  String get studyRecords => 'Study Records';
-
-  @override
-  String get noStudyHistory => 'No study history yet';
-
-  @override
-  String get noStudyHistoryMessage =>
-      'Start practicing to record your study progress.';
-
-  @override
-  String questionBankHash(int id) {
-    return 'Question Bank #$id';
-  }
-
-  @override
-  String sessionProgress(String mode, int current, int total, String relative) {
-    return '$mode • Progress: $current/$total • $relative';
-  }
-
-  @override
   String get settings => 'Settings';
 
   @override
@@ -726,27 +602,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get aiTutorDescription =>
-      'API keys are sealed into platform hardware secure storage (Android KeyStore / iOS Keychain). Providers connect via modern OpenAI Responses API, Google Gemini SSE, or standard Chat Completions.';
-
-  @override
-  String get gatewayModel => 'Gateway & Model';
-
-  @override
-  String get providerGateway => 'Provider Gateway';
-
-  @override
-  String get wireProtocol => 'Wire Protocol';
-
-  @override
-  String get modelSelection => 'Model Selection';
-
-  @override
   String get customModel => 'Custom Model...';
 
   @override
   String get customModelHint =>
-      'Enter model ID (e.g. deepseek-v3, gpt-4.5-preview)';
+      'Enter model ID (e.g. deepseek-flash, gpt-6-luna)';
 
   @override
   String get customBaseUrl => 'Custom Base URL';
@@ -805,7 +665,39 @@ class AppLocalizationsEn extends AppLocalizations {
   String get reasoningThinkingMode => 'Reasoning / Thinking Mode';
 
   @override
-  String get effort => 'Effort:';
+  String get effort => 'Effort';
+
+  @override
+  String get effortLow => 'Low';
+
+  @override
+  String get effortMedium => 'Medium';
+
+  @override
+  String get effortHigh => 'High';
+
+  @override
+  String get aiConnection => 'Connection';
+
+  @override
+  String get aiConnectionDescription =>
+      'API keys are kept in the platform secure store (Android KeyStore / iOS Keychain) and are never written to preferences or backups.';
+
+  @override
+  String get aiProviderLabel => 'Provider';
+
+  @override
+  String get aiProtocolLabel => 'Protocol';
+
+  @override
+  String get aiModelLabel => 'Model';
+
+  @override
+  String get aiModelReasoning => 'Model & Reasoning';
+
+  @override
+  String get aiModelReasoningDescription =>
+      'Reasoning trades response speed for deeper step-by-step analysis. Higher effort is slower and uses more tokens.';
 
   @override
   String get sampleDataQa => 'Sample Data & QA';
@@ -822,7 +714,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get backupDescription =>
-      'Exports a complete .gotitbackup archive containing your library, progress, SRS schedule, collections, AI history, and package images. The app never uploads this archive; it is handed to your share sheet.';
+      'Exports a complete .gotitbackup archive containing your library, progress, SRS schedule, starred questions, AI history, and package images. The app never uploads this archive; it is handed to your share sheet.';
 
   @override
   String get exportBackup => 'Export Library Backup';
@@ -852,7 +744,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get resetAllDataMessage =>
-      'This will permanently erase all question banks, study sessions, answer history, and collections. This action cannot be undone.';
+      'This will permanently erase all question banks, study sessions, answer history, and starred questions. This action cannot be undone.';
 
   @override
   String get allDataReset => 'All database records have been reset.';
@@ -875,7 +767,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get restoreMessage =>
-      'This replaces every question bank, answer record, SRS schedule, collection, and AI conversation with the contents of the backup. The current data is kept as a rollback file only until the restore finishes. This cannot be undone afterwards.';
+      'This replaces every question bank, answer record, SRS schedule, starred question, and AI conversation with the contents of the backup. The current data is kept as a rollback file only until the restore finishes. This cannot be undone afterwards.';
 
   @override
   String get restoreBackupConfirm => 'Restore Backup';
@@ -946,15 +838,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get installingBackup => 'Installing backup...';
 
   @override
-  String get exporting => 'Exporting library backup...';
-
-  @override
   String backupShareText(int banks, int questions) {
     return 'GotIt library backup ($banks banks, $questions questions)';
   }
-
-  @override
-  String get dueTodayLabel => 'Due Today';
 
   @override
   String get importDemoBanks => 'Import 7 Built-in Demo Banks';
@@ -1006,11 +892,134 @@ class AppLocalizationsEn extends AppLocalizations {
       'Secure storage is unavailable. Your API key was not saved.';
 
   @override
-  String get modePractice => 'Practice';
+  String get navReview => 'Review';
 
   @override
-  String get modeTest => 'Test';
+  String get navTest => 'Test';
 
   @override
-  String get modePreview => 'Preview';
+  String get star => 'Star';
+
+  @override
+  String get unstar => 'Remove star';
+
+  @override
+  String get reviewMistakes => 'Mistakes';
+
+  @override
+  String get reviewStarred => 'Starred';
+
+  @override
+  String starredCount(int count) {
+    return 'Starred ($count)';
+  }
+
+  @override
+  String get noMistakes => 'No mistakes';
+
+  @override
+  String get noMistakesMessage => 'Questions you miss in practice appear here.';
+
+  @override
+  String get noStarred => 'No starred questions';
+
+  @override
+  String get noStarredMessage =>
+      'Star questions during practice to keep them here.';
+
+  @override
+  String get newTest => 'New Test';
+
+  @override
+  String get questionBank => 'Question Bank';
+
+  @override
+  String get testScope => 'Scope';
+
+  @override
+  String get wholeBook => 'Whole Book';
+
+  @override
+  String get startTest => 'Start Test';
+
+  @override
+  String get testHistory => 'Test History';
+
+  @override
+  String get noTestsYet => 'No tests yet';
+
+  @override
+  String get noTestsYetMessage =>
+      'Configure a test above to evaluate yourself.';
+
+  @override
+  String get noBanksForTest => 'No question banks';
+
+  @override
+  String get noBanksForTestMessage =>
+      'Import a question bank in Library to start testing.';
+
+  @override
+  String get deleteTestRecord => 'Delete Test Record?';
+
+  @override
+  String get deleteTestRecordMessage =>
+      'This test result will be permanently removed.';
+
+  @override
+  String get done => 'Done';
+
+  @override
+  String get practiceTestMistakes => 'Practice Test Mistakes';
+
+  @override
+  String get relativeJustNow => 'Just now';
+
+  @override
+  String relativeMinutes(int count) {
+    return '${count}m ago';
+  }
+
+  @override
+  String relativeHours(int count) {
+    return '${count}h ago';
+  }
+
+  @override
+  String relativeDays(int count) {
+    return '${count}d ago';
+  }
+
+  @override
+  String chapterCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count chapters',
+      one: '1 chapter',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String answeredAccuracy(int answered, int total, int accuracy) {
+    return '$answered/$total answered · $accuracy% correct';
+  }
+
+  @override
+  String get notStarted => 'Not started';
+
+  @override
+  String get continuePractice => 'Continue Practice';
+
+  @override
+  String get recentTests => 'Recent Tests';
+
+  @override
+  String testHistorySummary(int correct, int total, String time) {
+    return '$correct/$total correct · $time';
+  }
+
+  @override
+  String get practiceMistakes => 'Practice Mistakes';
 }

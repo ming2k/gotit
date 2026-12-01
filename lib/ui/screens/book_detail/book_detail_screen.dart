@@ -5,14 +5,12 @@ import '../../../core/constants/app_keys.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../data/database/app_database.dart';
 import '../../../data/models/book.dart';
-import '../../../data/models/collection.dart';
 import '../../../data/models/node.dart';
-import '../../../data/models/srs_state.dart';
+import '../../../data/models/practice_scope.dart';
 import '../../../data/models/study_session.dart';
 import '../../../data/models/user_answer.dart';
 import '../../../data/repositories/book_repository.dart';
 import '../../../data/repositories/chat_repository.dart';
-import '../../../data/repositories/collection_repository.dart';
 import '../../../data/repositories/node_repository.dart';
 import '../../../data/repositories/srs_repository.dart';
 import '../../../data/repositories/study_session_repository.dart';
@@ -26,7 +24,6 @@ import '../../common/error_state.dart';
 import '../../common/metric_card.dart';
 import '../../common/mnemora_card.dart';
 import '../practice/practice_screen.dart';
-import '../test/test_screen.dart';
 
 class BookDetailScreen extends StatefulWidget {
   final int bookId;
@@ -41,7 +38,6 @@ class BookDetailScreen extends StatefulWidget {
 class _BookDetailScreenState extends State<BookDetailScreen> {
   late final BookRepository _bookRepo;
   late final NodeRepository _nodeRepo;
-  late final CollectionRepository _collectionRepo;
   late final StudySessionRepository _sessionRepo;
   late final SrsRepository _srsRepo;
   late final UserAnswerRepository _answerRepo;
@@ -50,9 +46,7 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
 
   Book? _book;
   List<Node> _nodes = [];
-  List<Collection> _collections = [];
-  List<StudySession> _sessions = [];
-  SrsStats _srsStats = const SrsStats();
+  StudySession? _activePractice;
   Map<int, UserAnswer> _answers = {};
   bool _isLoading = true;
   String? _loadError;
@@ -64,7 +58,6 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
     final paths = context.read<AppPaths>();
     _bookRepo = BookRepository(database);
     _nodeRepo = NodeRepository(database);
-    _collectionRepo = CollectionRepository(database);
     _sessionRepo = StudySessionRepository(database);
     _srsRepo = SrsRepository(database);
     _answerRepo = UserAnswerRepository(database);
@@ -90,20 +83,16 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
       }
 
       final nodes = await _nodeRepo.getNodes(widget.bookId);
-      final collections = await _collectionRepo.getCollectionsByBook(
+      final active = await _sessionRepo.getLatestActivePractice([
         widget.bookId,
-      );
-      final sessions = await _sessionRepo.getSessionsByBook(widget.bookId);
-      final stats = await _srsRepo.getSrsStats(widget.bookId);
+      ]);
       final answers = await _answerRepo.getUserAnswers(widget.bookId);
 
       if (!mounted) return;
       setState(() {
         _book = book;
         _nodes = nodes;
-        _collections = collections;
-        _sessions = sessions;
-        _srsStats = stats;
+        _activePractice = active[widget.bookId];
         _answers = answers;
         _isLoading = false;
       });
@@ -116,41 +105,25 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
     }
   }
 
-  Future<void> _createCollection() async {
-    final controller = TextEditingController();
-    final name = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(context.l10n.newCollection),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          decoration: InputDecoration(
-            hintText: context.l10n.collectionName,
-            border: OutlineInputBorder(),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: Text(context.l10n.cancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(controller.text.trim()),
-            child: Text(context.l10n.create),
-          ),
-        ],
-      ),
+  Future<void> _practice({
+    PracticeScope scope = const BookScope(),
+    String mode = StudySessionRepository.modePractice,
+  }) async {
+    await PracticeScreen.open(
+      context,
+      bookId: widget.bookId,
+      scope: scope,
+      mode: mode,
     );
-
-    if (name != null && name.isNotEmpty) {
-      final now = DateTime.now().millisecondsSinceEpoch;
-      await _collectionRepo.insertCollection(
-        Collection(bookId: widget.bookId, name: name, createdAt: now),
-      );
-      _loadData();
-    }
+    if (mounted) _loadData();
   }
+
+  String _scopeLabel(PracticeScope scope) => switch (scope) {
+    ChapterScope(:final nodeId) =>
+      _nodes.where((n) => n.id == nodeId).firstOrNull?.displayTitle ??
+          context.l10n.allQuestions,
+    _ => context.l10n.allQuestions,
+  };
 
   Future<void> _clearRecords() async {
     final confirmed = await ConfirmationDialog.show(
@@ -210,10 +183,6 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
     final correctCount = _answers.values
         .where((a) => a.isCorrect == true)
         .length;
-    final wrongCount = _answers.values
-        .where((a) => a.isCorrect == false)
-        .length;
-    final markedCount = _answers.values.where((a) => a.isMarked).length;
     final accuracy = answeredCount > 0
         ? (correctCount / answeredCount * 100).round()
         : 0;
@@ -297,43 +266,9 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                         borderRadius: BorderRadius.circular(12),
                       ),
                     ),
-                    onPressed: () {
-                      Navigator.of(context, rootNavigator: true)
-                          .push(
-                            MaterialPageRoute(
-                              builder: (_) => PracticeScreen(
-                                bookId: book.id,
-                                mode: 'Practice',
-                              ),
-                            ),
-                          )
-                          .then((_) => _loadData());
-                    },
+                    onPressed: () => _practice(),
                     icon: const Icon(Icons.play_arrow_rounded),
                     label: Text(context.l10n.practice),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    key: AppKeys.bookDetailTestButton,
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                    onPressed: () {
-                      Navigator.of(context, rootNavigator: true)
-                          .push(
-                            MaterialPageRoute(
-                              builder: (_) => TestScreen(bookId: book.id),
-                            ),
-                          )
-                          .then((_) => _loadData());
-                    },
-                    icon: const Icon(Icons.timer_rounded, size: 18),
-                    label: Text(context.l10n.test),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -346,18 +281,8 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                         borderRadius: BorderRadius.circular(12),
                       ),
                     ),
-                    onPressed: () {
-                      Navigator.of(context, rootNavigator: true)
-                          .push(
-                            MaterialPageRoute(
-                              builder: (_) => PracticeScreen(
-                                bookId: book.id,
-                                mode: 'Preview',
-                              ),
-                            ),
-                          )
-                          .then((_) => _loadData());
-                    },
+                    onPressed: () =>
+                        _practice(mode: StudySessionRepository.modePreview),
                     icon: const Icon(Icons.visibility_rounded, size: 18),
                     label: Text(context.l10n.preview),
                   ),
@@ -366,191 +291,66 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
             ),
           ),
 
-          // Active session resume banner
-          if (_sessions.any((s) => s.isActive)) ...[
-            Builder(
-              builder: (context) {
-                final active = _sessions.firstWhere((s) => s.isActive);
-                return Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 4,
+          // Most recent practice position, in its own scope
+          if (_activePractice case final active?)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              child: Card(
+                color: theme.colorScheme.primaryContainer.withValues(
+                  alpha: 0.5,
+                ),
+                child: ListTile(
+                  leading: const Icon(Icons.history_toggle_off_rounded),
+                  title: Text(context.l10n.continuePractice),
+                  subtitle: Text(
+                    '${_scopeLabel(active.scope)}\n'
+                    '${context.l10n.questionOf(active.currentIndex + 1, active.totalQuestions)}',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                   ),
-                  child: Card(
-                    color: theme.colorScheme.primaryContainer.withValues(
-                      alpha: 0.5,
-                    ),
-                    child: ListTile(
-                      leading: const Icon(Icons.history_toggle_off_rounded),
-                      title: Text(
-                        context.l10n.continueSession(
-                          context.sessionModeLabel(active.mode),
-                        ),
-                      ),
-                      subtitle: Text(
-                        context.l10n.progressInline(
-                          active.currentIndex + 1,
-                          active.totalQuestions,
-                        ),
-                      ),
-                      trailing: FilledButton.tonal(
-                        key: AppKeys.bookDetailResumeButton,
-                        onPressed: () {
-                          Navigator.of(context, rootNavigator: true)
-                              .push(
-                                MaterialPageRoute(
-                                  builder: (_) => PracticeScreen(
-                                    bookId: book.id,
-                                    mode: active.mode,
-                                  ),
-                                ),
-                              )
-                              .then((_) => _loadData());
-                        },
-                        child: Text(context.l10n.resume),
-                      ),
-                    ),
+                  trailing: FilledButton.tonal(
+                    key: AppKeys.bookDetailResumeButton,
+                    onPressed: () => _practice(scope: active.scope),
+                    child: Text(context.l10n.resume),
                   ),
-                );
-              },
+                ),
+              ),
             ),
-          ],
 
           // Learning Stats Section
-          Padding(
-            padding: const EdgeInsets.only(
-              left: 20,
-              right: 20,
-              top: 16,
-              bottom: 8,
-            ),
-            child: Text(
-              context.l10n.learningOverview,
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ),
+          _SectionHeader(title: context.l10n.learningOverview),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: GridView.count(
-              crossAxisCount: 3,
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              crossAxisSpacing: 8,
-              mainAxisSpacing: 8,
-              childAspectRatio: 1.4,
-              children: [
-                MetricCard(
-                  label: context.l10n.answered,
-                  value: '$answeredCount',
-                ),
-                MetricCard(
-                  label: context.l10n.accuracy,
-                  value: '$accuracy%',
-                  valueColor: AppColors.seedColor,
-                ),
-                MetricCard(
-                  label: context.l10n.marked,
-                  value: '$markedCount',
-                  valueColor: AppColors.warningColor,
-                ),
-                MetricCard(
-                  label: context.l10n.correct,
-                  value: '$correctCount',
-                  valueColor: AppColors.successColor,
-                ),
-                MetricCard(
-                  label: context.l10n.wrong,
-                  value: '$wrongCount',
-                  valueColor: AppColors.errorColor,
-                ),
-                MetricCard(
-                  label: context.l10n.dueTodayLabel,
-                  value: '${_srsStats.dueToday}',
-                ),
-              ],
-            ),
-          ),
-
-          // Collections Section
-          Padding(
-            padding: const EdgeInsets.only(
-              left: 20,
-              right: 20,
-              top: 20,
-              bottom: 8,
-            ),
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  context.l10n.collectionsLabel,
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
+                Expanded(
+                  child: MetricCard(
+                    label: context.l10n.answered,
+                    value: '$answeredCount/$totalQuestions',
                   ),
                 ),
-                IconButton(
-                  icon: const Icon(Icons.add_rounded, size: 22),
-                  onPressed: _createCollection,
+                const SizedBox(width: 8),
+                Expanded(
+                  child: MetricCard(
+                    label: context.l10n.correct,
+                    value: '$correctCount',
+                    valueColor: AppColors.successColor,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: MetricCard(
+                    label: context.l10n.accuracy,
+                    value: '$accuracy%',
+                    valueColor: AppColors.seedColor,
+                  ),
                 ),
               ],
             ),
           ),
-          if (_collections.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: _collections.map((c) {
-                  return ActionChip(
-                    avatar: const Icon(
-                      Icons.bookmark_outline_rounded,
-                      size: 16,
-                    ),
-                    label: Text(c.name),
-                    onPressed: () {
-                      Navigator.of(context, rootNavigator: true)
-                          .push(
-                            MaterialPageRoute(
-                              builder: (_) => PracticeScreen(
-                                bookId: book.id,
-                                collectionId: c.id,
-                                mode: 'Practice',
-                              ),
-                            ),
-                          )
-                          .then((_) => _loadData());
-                    },
-                  );
-                }).toList(),
-              ),
-            )
-          else
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
-              child: Text(
-                context.l10n.noCustomCollections,
-                style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
-              ),
-            ),
 
           // Chapter / Node Tree Section
-          Padding(
-            padding: const EdgeInsets.only(
-              left: 20,
-              right: 20,
-              top: 20,
-              bottom: 8,
-            ),
-            child: Text(
-              context.l10n.chaptersSections,
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ),
+          _SectionHeader(title: context.l10n.chaptersSections),
           if (_nodes.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
@@ -594,17 +394,7 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
             subtitle: Text(context.l10n.questionCount(node.questionCount)),
             trailing: const Icon(Icons.chevron_right_rounded, size: 20),
             onTap: () {
-              Navigator.of(context, rootNavigator: true)
-                  .push(
-                    MaterialPageRoute(
-                      builder: (_) => PracticeScreen(
-                        bookId: widget.bookId,
-                        nodeId: node.id,
-                        mode: 'Practice',
-                      ),
-                    ),
-                  )
-                  .then((_) => _loadData());
+              _practice(scope: ChapterScope(node.id));
             },
           );
         }
@@ -689,17 +479,11 @@ class _ChapterNodeExpansionTileState extends State<_ChapterNodeExpansionTile> {
               child: InkWell(
                 key: AppKeys.bookDetailNodePracticeAll(node.id),
                 onTap: () {
-                  Navigator.of(context, rootNavigator: true)
-                      .push(
-                        MaterialPageRoute(
-                          builder: (_) => PracticeScreen(
-                            bookId: widget.bookId,
-                            nodeId: node.id,
-                            mode: 'Practice',
-                          ),
-                        ),
-                      )
-                      .then((_) => widget.onRefresh());
+                  PracticeScreen.open(
+                    context,
+                    bookId: widget.bookId,
+                    scope: ChapterScope(node.id),
+                  ).then((_) => widget.onRefresh());
                 },
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
@@ -756,6 +540,24 @@ class _ChapterNodeExpansionTileState extends State<_ChapterNodeExpansionTile> {
           ),
         widget.buildSubtree(node.children, depth + 1, node.id),
       ],
+    );
+  }
+}
+
+class _SectionHeader extends StatelessWidget {
+  final String title;
+
+  const _SectionHeader({required this.title});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 20, right: 20, top: 20, bottom: 8),
+      child: Text(
+        title,
+        style: Theme.of(context).textTheme.titleMedium
+            ?.copyWith(fontWeight: FontWeight.bold),
+      ),
     );
   }
 }

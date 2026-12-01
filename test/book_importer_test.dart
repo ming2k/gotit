@@ -111,6 +111,61 @@ void main() {
       );
     });
 
+    List<ImportIssue> issuesFor(Map<String, dynamic> question) {
+      try {
+        PackageValidator.parse(
+          _package(
+            nodes: [
+              {
+                'title': 'C',
+                'questions': [question],
+              },
+            ],
+          ),
+        );
+        return const [];
+      } on PackageFormatException catch (e) {
+        return e.issues;
+      }
+    }
+
+    const twoChoices = [
+      {'key': 'A', 'content': 'a'},
+      {'key': 'B', 'content': 'b'},
+    ];
+
+    test('accepts a multi-select answer list', () {
+      expect(
+        issuesFor({
+          'type': 'multiple_choice',
+          'content': 'Q',
+          'choices': twoChoices,
+          'answer': ['A', 'B'],
+        }),
+        isEmpty,
+      );
+    });
+
+    test('rejects an answer key listed twice', () {
+      final issues = issuesFor({
+        'type': 'multiple_choice',
+        'content': 'Q',
+        'choices': twoChoices,
+        'answer': ['A', 'a'],
+      });
+      expect(issues.single.message, contains('listed twice'));
+    });
+
+    test('rejects true_false with more than one answer', () {
+      final issues = issuesFor({
+        'type': 'true_false',
+        'content': 'Q',
+        'choices': twoChoices,
+        'answer': ['A', 'B'],
+      });
+      expect(issues.single.message, contains('exactly one answer'));
+    });
+
     test('rejects a cloze question that also carries an answer field', () {
       expect(
         () => PackageValidator.parse(

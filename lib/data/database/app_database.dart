@@ -34,32 +34,25 @@ class SchemaMigrator {
 class AppDatabase {
   static const String databaseName = 'quiz.db';
 
-  /// First production schema.
+  /// Current production schema.
   ///
-  /// The pre-production v22 schema was intentionally discarded. There is no
-  /// compatibility path from v22: this is a clean production baseline. Every
-  /// future schema change must add an entry to [migrations] and a migration
-  /// test; it must never reset user data.
-  static const int schemaVersion = 1;
+  /// v1 is the first production baseline (the pre-production v22 schema was
+  /// discarded, see ADR-0006). v2 introduces `starred_questions` and scoped
+  /// practice sessions (ADR-0017). Every schema change must add an entry to
+  /// [migrations] and a migration test; it must never reset user data.
+  static const int schemaVersion = 2;
 
   /// Append-only migration registry, keyed by the version being introduced.
-  ///
-  /// Example:
-  /// ```dart
-  /// const Map<int, SchemaMigration> migrations = {
-  ///   2: _migrateToV2,
-  /// };
-  /// ```
-  static const Map<int, SchemaMigration> migrations = {};
+  static const Map<int, SchemaMigration> migrations = {2: _migrateToV2};
 
-  static const SchemaMigrator _migrator = SchemaMigrator(migrations);
+  /// Shared with `BackupService`, which upgrades older backups in staging.
+  static const SchemaMigrator migrator = SchemaMigrator(migrations);
 
   /// Dropped child-first so foreign-key cascades never fire during a reset.
   static const List<String> tablesInDropOrder = [
     'ai_chat_history',
     'ai_chat_sessions',
-    'collection_items',
-    'collections',
+    'starred_questions',
     'study_sessions',
     'srs_reviews',
     'user_answers',
@@ -165,7 +158,7 @@ class AppDatabase {
           await createSchema(db);
         },
         onUpgrade: (db, oldVersion, newVersion) async {
-          await _migrator.migrate(db, oldVersion, newVersion);
+          await migrator.migrate(db, oldVersion, newVersion);
         },
         onDowngrade: (db, oldVersion, newVersion) async {
           throw UnsupportedError(
@@ -188,7 +181,7 @@ class AppDatabase {
     await db.rawQuery('PRAGMA journal_mode = WAL;');
   }
 
-  /// Creates the canonical baseline schema.
+  /// Creates the current canonical schema for a clean install.
   ///
   /// Every statement is idempotent so this is safe to call from tests and from
   /// [onCreate] after a clean install.
@@ -262,22 +255,8 @@ class AppDatabase {
     );
 
     // 4. user_answers
-    await db.execute('''
-      CREATE TABLE IF NOT EXISTS user_answers (
-        questionId INTEGER NOT NULL PRIMARY KEY,
-        bookId INTEGER NOT NULL,
-        response TEXT,
-        isCorrect INTEGER,
-        everWrong INTEGER NOT NULL DEFAULT 0,
-        isMarked INTEGER NOT NULL DEFAULT 0,
-        answeredAt INTEGER NOT NULL,
-        FOREIGN KEY(questionId) REFERENCES questions(id) ON UPDATE NO ACTION ON DELETE CASCADE,
-        FOREIGN KEY(bookId) REFERENCES books(id) ON UPDATE NO ACTION ON DELETE CASCADE
-      );
-    ''');
-    await db.execute(
-      'CREATE INDEX IF NOT EXISTS index_user_answers_bookId ON user_answers (bookId);',
-    );
+    await _createUserAnswers(db, 'user_answers');
+    await _indexUserAnswers(db);
 
     // 5. srs_reviews
     await db.execute('''
@@ -335,54 +314,58 @@ class AppDatabase {
       'CREATE INDEX IF NOT EXISTS index_ai_chat_history_sessionId ON ai_chat_history (sessionId);',
     );
 
-    // 8. collections (bookId NULL => global collection)
+    // 8. starred_questions
+    await _createStarredQuestions(db);
+
+    // 9. study_sessions
+    await _createStudySessions(db, 'study_sessions');
+    await _indexStudySessions(db);
+  }
+
+  static Future<void> _createUserAnswers(
+    DatabaseExecutor db,
+    String table,
+  ) async {
     await db.execute('''
-      CREATE TABLE IF NOT EXISTS collections (
-        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
-        bookId INTEGER,
-        kind TEXT NOT NULL,
-        behavior TEXT NOT NULL,
-        name TEXT NOT NULL,
-        description TEXT,
-        config TEXT,
-        sortOrder INTEGER NOT NULL,
-        createdAt INTEGER NOT NULL,
-        updatedAt INTEGER,
+      CREATE TABLE IF NOT EXISTS $table (
+        questionId INTEGER NOT NULL PRIMARY KEY,
+        bookId INTEGER NOT NULL,
+        response TEXT,
+        isCorrect INTEGER,
+        answeredAt INTEGER NOT NULL,
+        FOREIGN KEY(questionId) REFERENCES questions(id) ON UPDATE NO ACTION ON DELETE CASCADE,
+        FOREIGN KEY(bookId) REFERENCES books(id) ON UPDATE NO ACTION ON DELETE CASCADE
+      );
+    ''');
+  }
+
+  static Future<void> _indexUserAnswers(DatabaseExecutor db) async {
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS index_user_answers_bookId ON user_answers (bookId);',
+    );
+  }
+
+  static Future<void> _createStarredQuestions(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS starred_questions (
+        questionId INTEGER NOT NULL PRIMARY KEY,
+        bookId INTEGER NOT NULL,
+        starredAt INTEGER NOT NULL,
+        FOREIGN KEY(questionId) REFERENCES questions(id) ON UPDATE NO ACTION ON DELETE CASCADE,
         FOREIGN KEY(bookId) REFERENCES books(id) ON UPDATE NO ACTION ON DELETE CASCADE
       );
     ''');
     await db.execute(
-      'CREATE INDEX IF NOT EXISTS index_collections_bookId ON collections (bookId);',
+      'CREATE INDEX IF NOT EXISTS index_starred_questions_bookId ON starred_questions (bookId);',
     );
-    await db.execute(
-      'CREATE INDEX IF NOT EXISTS index_collections_kind ON collections (kind);',
-    );
+  }
 
-    // 9. collection_items
+  static Future<void> _createStudySessions(
+    DatabaseExecutor db,
+    String table,
+  ) async {
     await db.execute('''
-      CREATE TABLE IF NOT EXISTS collection_items (
-        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
-        collectionId INTEGER NOT NULL,
-        questionId INTEGER NOT NULL,
-        position INTEGER NOT NULL,
-        addedAt INTEGER NOT NULL,
-        FOREIGN KEY(collectionId) REFERENCES collections(id) ON UPDATE NO ACTION ON DELETE CASCADE,
-        FOREIGN KEY(questionId) REFERENCES questions(id) ON UPDATE NO ACTION ON DELETE CASCADE
-      );
-    ''');
-    await db.execute(
-      'CREATE INDEX IF NOT EXISTS index_collection_items_collectionId ON collection_items (collectionId);',
-    );
-    await db.execute(
-      'CREATE INDEX IF NOT EXISTS index_collection_items_questionId ON collection_items (questionId);',
-    );
-    await db.execute(
-      'CREATE UNIQUE INDEX IF NOT EXISTS index_collection_items_collectionId_questionId ON collection_items (collectionId, questionId);',
-    );
-
-    // 10. study_sessions
-    await db.execute('''
-      CREATE TABLE IF NOT EXISTS study_sessions (
+      CREATE TABLE IF NOT EXISTS $table (
         id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
         bookId INTEGER NOT NULL,
         mode TEXT NOT NULL,
@@ -394,20 +377,74 @@ class AppDatabase {
         isActive INTEGER NOT NULL,
         answersJson TEXT,
         elapsedSeconds INTEGER NOT NULL DEFAULT 0,
-        collectionId INTEGER,
         nodeId TEXT,
         FOREIGN KEY(bookId) REFERENCES books(id) ON UPDATE NO ACTION ON DELETE CASCADE
       );
     ''');
-    await db.execute(
-      'CREATE INDEX IF NOT EXISTS index_study_sessions_bookId_mode_isActive ON study_sessions (bookId, mode, isActive);',
-    );
+  }
+
+  static Future<void> _indexStudySessions(DatabaseExecutor db) async {
     await db.execute(
       'CREATE INDEX IF NOT EXISTS index_study_sessions_bookId_startTime ON study_sessions (bookId, startTime);',
     );
+    // One active session per book, mode, and scope (`NULL` node = whole book),
+    // so chapter practice never retires whole-book progress (ADR-0017 §2.2).
     await db.execute(
-      'CREATE UNIQUE INDEX IF NOT EXISTS index_study_sessions_active ON study_sessions (bookId, mode) WHERE isActive = 1;',
+      "CREATE UNIQUE INDEX IF NOT EXISTS index_study_sessions_active ON study_sessions (bookId, mode, IFNULL(nodeId, '')) WHERE isActive = 1;",
     );
+  }
+
+  /// v1 → v2: stars move out of `user_answers` and absorb collections, and
+  /// practice sessions become scoped by chapter (ADR-0017 §2.7).
+  static Future<void> _migrateToV2(DatabaseExecutor db) async {
+    await _createStarredQuestions(db);
+    await db.execute('''
+      INSERT OR IGNORE INTO starred_questions (questionId, bookId, starredAt)
+      SELECT questionId, bookId, MIN(starredAt) FROM (
+        SELECT questionId, bookId, answeredAt AS starredAt
+        FROM user_answers WHERE isMarked = 1
+        UNION ALL
+        SELECT ci.questionId, q.bookId, ci.addedAt AS starredAt
+        FROM collection_items ci INNER JOIN questions q ON q.id = ci.questionId
+      )
+      GROUP BY questionId
+    ''');
+
+    // Rows that only carried a bookmark are not answers.
+    await db.execute('''
+      DELETE FROM user_answers
+      WHERE isMarked = 1 AND isCorrect IS NULL
+        AND (response IS NULL OR response = '' OR response = '[]')
+    ''');
+    await _createUserAnswers(db, 'user_answers_v2');
+    await db.execute('''
+      INSERT INTO user_answers_v2 (questionId, bookId, response, isCorrect, answeredAt)
+      SELECT questionId, bookId, response, isCorrect, answeredAt FROM user_answers
+    ''');
+    await db.execute('DROP TABLE user_answers');
+    await db.execute('ALTER TABLE user_answers_v2 RENAME TO user_answers');
+    await _indexUserAnswers(db);
+
+    await db.execute('DROP TABLE collection_items');
+    await db.execute('DROP TABLE collections');
+
+    // A collection-scoped session has no v2 scope; it stays as history only.
+    await _createStudySessions(db, 'study_sessions_v2');
+    await db.execute('''
+      INSERT INTO study_sessions_v2 (
+        id, bookId, mode, startTime, lastActiveTime, currentIndex,
+        totalQuestions, isCompleted, isActive, answersJson, elapsedSeconds, nodeId
+      )
+      SELECT
+        id, bookId, mode, startTime, lastActiveTime, currentIndex,
+        totalQuestions, isCompleted,
+        CASE WHEN collectionId IS NULL THEN isActive ELSE 0 END,
+        answersJson, elapsedSeconds, nodeId
+      FROM study_sessions
+    ''');
+    await db.execute('DROP TABLE study_sessions');
+    await db.execute('ALTER TABLE study_sessions_v2 RENAME TO study_sessions');
+    await _indexStudySessions(db);
   }
 
   Future<Map<String, int>> getDatabaseStats() async {

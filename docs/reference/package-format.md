@@ -96,7 +96,22 @@ Shared fields:
 ```
 
 - Choice `key` values must be unique and non-empty.
-- `answer` may be a single string or an array (multi-select). Every value must match a choice key.
+- `answer` is a single key or an array of keys. Every value must match a choice key, and no key may appear twice.
+- `true_false` accepts exactly one answer.
+- A `multiple_choice` question with more than one answer key is **multi-select**. The learner toggles choices and confirms with **Check**. The response is correct only when the selected set equals the answer set exactly; there is no partial credit. This is decided by `Question.isCorrectResponse` and `Question.isMultiSelect` in `lib/data/models/question.dart`.
+
+```json
+{
+  "type": "multiple_choice",
+  "content": "Which numbers are prime?",
+  "choices": [
+    { "key": "A", "content": "2" },
+    { "key": "B", "content": "9" },
+    { "key": "C", "content": "11" }
+  ],
+  "answer": ["A", "C"]
+}
+```
 
 ### `fill_blank`
 

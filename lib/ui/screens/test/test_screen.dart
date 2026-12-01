@@ -1,24 +1,23 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/constants/app_keys.dart';
-import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../data/database/app_database.dart';
 import '../../../data/models/book.dart';
+import '../../../data/models/practice_scope.dart';
 import '../../../data/models/question.dart';
 import '../../../data/models/question_type.dart';
 import '../../../data/models/study_session.dart';
+import '../../../data/models/test_snapshot.dart';
 import '../../../data/models/user_answer.dart';
 import '../../../data/repositories/book_repository.dart';
 import '../../../data/repositories/question_repository.dart';
 import '../../../data/repositories/settings_repository.dart';
 import '../../../data/repositories/study_result_repository.dart';
 import '../../../data/repositories/study_session_repository.dart';
-import '../../../data/repositories/user_answer_repository.dart';
 import '../../../domain/import/cloze_template.dart';
 import '../../../domain/services/package_service.dart';
 import '../../../l10n/l10n.dart';
@@ -28,15 +27,42 @@ import '../../common/confirmation_dialog.dart';
 import '../../common/empty_state.dart';
 import '../../common/error_state.dart';
 import '../../common/markdown_view.dart';
-import '../../common/metric_card.dart';
+import '../practice/components/choice_question_view.dart';
 import '../practice/components/cloze_input_view.dart';
-import '../practice/components/quiz_choice_card.dart';
+import '../practice/practice_screen.dart';
+import 'test_result_view.dart';
 
 class TestScreen extends StatefulWidget {
   final int bookId;
+  final String? nodeId;
+  final int? questionCount;
   final PackageService? packageService;
 
-  const TestScreen({super.key, required this.bookId, this.packageService});
+  const TestScreen({
+    super.key,
+    required this.bookId,
+    this.nodeId,
+    this.questionCount,
+    this.packageService,
+  });
+
+  /// Pushes a new simulated test full-screen above the tab shell.
+  static Future<void> open(
+    BuildContext context, {
+    required int bookId,
+    String? nodeId,
+    int? questionCount,
+  }) {
+    return Navigator.of(context, rootNavigator: true).push(
+      MaterialPageRoute<void>(
+        builder: (_) => TestScreen(
+          bookId: bookId,
+          nodeId: nodeId,
+          questionCount: questionCount,
+        ),
+      ),
+    );
+  }
 
   @override
   State<TestScreen> createState() => _TestScreenState();
@@ -47,7 +73,6 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
   late final QuestionRepository _questionRepo;
   late final StudySessionRepository _sessionRepo;
   late final StudyResultRepository _resultRepo;
-  late final UserAnswerRepository _answerRepo;
   late final PackageService _packageService;
 
   Book? _book;
@@ -73,7 +98,6 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
     _questionRepo = QuestionRepository(database);
     _sessionRepo = StudySessionRepository(database);
     _resultRepo = StudyResultRepository(database);
-    _answerRepo = UserAnswerRepository(database);
     _packageService =
         widget.packageService ??
         PackageService(
@@ -123,24 +147,43 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
         book.contentHash,
       );
 
+      final rawPool = widget.nodeId != null
+          ? await _questionRepo.getQuestionsByNode(widget.nodeId!)
+          : await _questionRepo.getAnswerableQuestions(widget.bookId);
+
       final answerable =
-          (await _questionRepo.getAnswerableQuestions(widget.bookId))
-              .where((q) => q.questionType != QuestionType.flashcard)
+          rawPool
+              .where(
+                (q) =>
+                    q.isAnswerable && q.questionType != QuestionType.flashcard,
+              )
               .toList()
             ..shuffle();
 
-      final count = settings.testQuestionCount.clamp(1, answerable.length);
+      if (answerable.isEmpty) {
+        if (!mounted) return;
+        setState(() {
+          _book = book;
+          _questions = const [];
+          _isLoading = false;
+        });
+        return;
+      }
+
+      final requested = widget.questionCount ?? settings.testQuestionCount;
+      final count = requested.clamp(1, answerable.length);
       final selectedQuestions = answerable.take(count).toList();
 
       final now = DateTime.now().millisecondsSinceEpoch;
       final sessionId = await _sessionRepo.saveSession(
         StudySession(
           bookId: widget.bookId,
-          mode: 'Test',
+          mode: StudySessionRepository.modeTest,
           startTime: now,
           lastActiveTime: now,
           currentIndex: 0,
           totalQuestions: selectedQuestions.length,
+          nodeId: widget.nodeId,
         ),
       );
 
@@ -178,17 +221,16 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
       );
     });
 
+    // Only the session snapshot is kept current; tests never mutate practice
+    // progress (ADR-0018).
     try {
-      await _answerRepo.saveUserAnswer(widget.bookId, q.id, _answers[q.id]!);
-      if (_sessionId > 0) {
-        await _sessionRepo.updateSessionProgress(
-          _sessionId,
-          _currentIndex,
-          _questions.length,
-          answersJson: _answersSnapshot(),
-          elapsedSeconds: _elapsedSeconds,
-        );
-      }
+      await _sessionRepo.updateSessionProgress(
+        _sessionId,
+        _currentIndex,
+        _questions.length,
+        answersJson: TestSnapshot.encode(_questions, _answers),
+        elapsedSeconds: _elapsedSeconds,
+      );
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -199,20 +241,6 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
         );
       }
     }
-  }
-
-  String _answersSnapshot() {
-    return jsonEncode(
-      _answers.values
-          .map(
-            (answer) => {
-              'questionId': answer.questionId,
-              'responses': answer.responses,
-              'isCorrect': answer.isCorrect,
-            },
-          )
-          .toList(),
-    );
   }
 
   Future<void> _finishTest() async {
@@ -233,6 +261,7 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
       await _resultRepo.persistTestResults(
         sessionId: _sessionId,
         bookId: widget.bookId,
+        questions: _questions,
         answers: _answers,
         currentIndex: _currentIndex,
         totalQuestions: _questions.length,
@@ -256,6 +285,13 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
         );
       }
     }
+  }
+
+  List<int> _wrongQuestionIds() {
+    return [
+      for (final q in _questions)
+        if (_answers[q.id]?.isCorrect == false) q.id,
+    ];
   }
 
   @override
@@ -284,7 +320,31 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
     }
 
     if (_isSubmitted) {
-      return _buildResultsView();
+      return Scaffold(
+        appBar: AppBar(
+          title: Text(context.l10n.testResults),
+          automaticallyImplyLeading: false,
+        ),
+        body: TestResultView(
+          questions: _questions,
+          answers: _answers,
+          elapsedSeconds: _elapsedSeconds,
+          imageBasePath: _imageBasePath,
+          onPracticeMistakes: () {
+            final wrongIds = _wrongQuestionIds();
+            if (wrongIds.isEmpty) return;
+            Navigator.of(context).pushReplacement(
+              MaterialPageRoute<void>(
+                builder: (_) => PracticeScreen(
+                  bookId: widget.bookId,
+                  scope: QuestionIdsScope(wrongIds),
+                ),
+              ),
+            );
+          },
+          onDone: () => Navigator.of(context).pop(),
+        ),
+      );
     }
 
     final total = _questions.length;
@@ -361,25 +421,15 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
                       ),
                     )
                   else
-                    Column(
-                      children: currentQ.choices.map((choice) {
-                        final isSelected =
-                            currentAns?.responses.contains(choice.key) ?? false;
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: QuizChoiceCard(
-                            key: AppKeys.quizChoiceCard(choice.key),
-                            choice: choice,
-                            isSelected: isSelected,
-                            showAnswer: false,
-                            isCorrectChoice: false,
-                            imageBasePath: _imageBasePath,
-                            onTap: () => _answerQuestion([
-                              choice.key,
-                            ], currentQ.isCorrectChoiceKey(choice.key)),
-                          ),
-                        );
-                      }).toList(),
+                    ChoiceQuestionView(
+                      question: currentQ,
+                      responses: currentAns?.responses ?? const [],
+                      showAnswer: false,
+                      imageBasePath: _imageBasePath,
+                      onSubmit: (responses) => _answerQuestion(
+                        responses,
+                        currentQ.isCorrectResponse(responses),
+                      ),
                     ),
                 ],
               ),
@@ -421,192 +471,6 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
                 ],
               ),
             ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildResultsView() {
-    final theme = Theme.of(context);
-    final total = _questions.length;
-    final correctCount = _answers.values
-        .where((a) => a.isCorrect == true)
-        .length;
-    final wrongCount = _answers.values
-        .where((a) => a.isCorrect == false)
-        .length;
-    final unanswered = total - _answers.length;
-    final accuracy = total > 0 ? (correctCount / total * 100).round() : 0;
-
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(context.l10n.testResults),
-        automaticallyImplyLeading: false,
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Container(
-            padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
-            decoration: BoxDecoration(
-              color: theme.colorScheme.surfaceContainerLow,
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: Column(
-              children: [
-                Text(
-                  '$accuracy%',
-                  style: theme.textTheme.displayMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
-                    color: accuracy >= 60
-                        ? AppColors.successColor
-                        : AppColors.errorColor,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  accuracy >= 80
-                      ? context.l10n.excellentWork
-                      : (accuracy >= 60
-                            ? context.l10n.passed
-                            : context.l10n.needsMorePractice),
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  context.l10n.timeSpent(
-                    Formatters.formatSeconds(_elapsedSeconds),
-                  ),
-                  style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(
-                child: MetricCard(
-                  label: context.l10n.correct,
-                  value: '$correctCount',
-                  valueColor: AppColors.successColor,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: MetricCard(
-                  label: context.l10n.wrong,
-                  value: '$wrongCount',
-                  valueColor: AppColors.errorColor,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: MetricCard(
-                  label: context.l10n.unanswered,
-                  value: '$unanswered',
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 24),
-          Text(
-            context.l10n.questionReview,
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          const SizedBox(height: 8),
-          ..._questions.asMap().entries.map((entry) {
-            final idx = entry.key;
-            final q = entry.value;
-            final reviewStem = q.questionType == QuestionType.cloze
-                ? ClozeTemplate.parse(q.content).stemMarkdown
-                : q.content;
-            final ans = _answers[q.id];
-            final isCorrect = ans?.isCorrect == true;
-            final isUnanswered = ans == null;
-
-            return Card(
-              margin: const EdgeInsets.only(bottom: 10),
-              child: ExpansionTile(
-                leading: CircleAvatar(
-                  radius: 14,
-                  backgroundColor: isUnanswered
-                      ? theme.colorScheme.surfaceContainerHighest
-                      : (isCorrect
-                            ? AppColors.successColor
-                            : AppColors.errorColor),
-                  child: Text(
-                    '${idx + 1}',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: isUnanswered
-                          ? theme.colorScheme.onSurface
-                          : Colors.white,
-                    ),
-                  ),
-                ),
-                title: Text(
-                  reviewStem,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                subtitle: Text(
-                  isUnanswered
-                      ? context.l10n.notAnsweredAnswer(q.answerLabel)
-                      : context.l10n.yourAnswerCorrect(
-                          ans.responseLabel,
-                          q.answerLabel,
-                        ),
-                  style: TextStyle(
-                    color: isCorrect
-                        ? AppColors.successColor
-                        : AppColors.errorColor,
-                    fontSize: 12,
-                  ),
-                ),
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        MarkdownView(
-                          data: q.content,
-                          imageBasePath: _imageBasePath,
-                        ),
-                        if (q.explanation.isNotEmpty) ...[
-                          const SizedBox(height: 10),
-                          const Divider(),
-                          const SizedBox(height: 6),
-                          Text(
-                            context.l10n.explanationColon,
-                            style: theme.textTheme.labelMedium?.copyWith(
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          MarkdownView(
-                            data: q.explanation,
-                            imageBasePath: _imageBasePath,
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            );
-          }),
-          const SizedBox(height: 20),
-          FilledButton(
-            key: AppKeys.testFinishButton,
-            onPressed: () => Navigator.of(context).pop(),
-            child: Text(context.l10n.backToBook),
           ),
         ],
       ),

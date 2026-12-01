@@ -285,24 +285,6 @@ abstract class AppLocalizations {
   /// **'Total'**
   String get total;
 
-  /// No description provided for @completed.
-  ///
-  /// In en, this message translates to:
-  /// **'Completed'**
-  String get completed;
-
-  /// No description provided for @active.
-  ///
-  /// In en, this message translates to:
-  /// **'Active'**
-  String get active;
-
-  /// No description provided for @history.
-  ///
-  /// In en, this message translates to:
-  /// **'History'**
-  String get history;
-
   /// No description provided for @allQuestions.
   ///
   /// In en, this message translates to:
@@ -315,12 +297,6 @@ abstract class AppLocalizations {
   /// **'Select Chapter'**
   String get selectChapter;
 
-  /// No description provided for @collections.
-  ///
-  /// In en, this message translates to:
-  /// **'Collections'**
-  String get collections;
-
   /// No description provided for @sectionDisplayError.
   ///
   /// In en, this message translates to:
@@ -332,18 +308,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Library'**
   String get navLibrary;
-
-  /// No description provided for @navRecords.
-  ///
-  /// In en, this message translates to:
-  /// **'Records'**
-  String get navRecords;
-
-  /// No description provided for @navCollections.
-  ///
-  /// In en, this message translates to:
-  /// **'Collections'**
-  String get navCollections;
 
   /// No description provided for @navSettings.
   ///
@@ -387,29 +351,11 @@ abstract class AppLocalizations {
   /// **'{count} due'**
   String dueCount(int count);
 
-  /// No description provided for @continueLearning.
-  ///
-  /// In en, this message translates to:
-  /// **'CONTINUE LEARNING'**
-  String get continueLearning;
-
   /// No description provided for @questionOf.
   ///
   /// In en, this message translates to:
   /// **'Question {current} of {total}'**
   String questionOf(int current, int total);
-
-  /// No description provided for @percentComplete.
-  ///
-  /// In en, this message translates to:
-  /// **'{percent}% complete'**
-  String percentComplete(int percent);
-
-  /// No description provided for @resumeMode.
-  ///
-  /// In en, this message translates to:
-  /// **'Resume {mode}'**
-  String resumeMode(Object mode);
 
   /// No description provided for @answeredProgress.
   ///
@@ -423,23 +369,11 @@ abstract class AppLocalizations {
   /// **'{questions} questions • {chapters} chapters'**
   String questionsChapters(int questions, int chapters);
 
-  /// No description provided for @correctPercent.
-  ///
-  /// In en, this message translates to:
-  /// **' • {percent}% correct'**
-  String correctPercent(int percent);
-
   /// No description provided for @dueCountShort.
   ///
   /// In en, this message translates to:
   /// **'{count} due'**
   String dueCountShort(int count);
-
-  /// No description provided for @dueToday.
-  ///
-  /// In en, this message translates to:
-  /// **'{count} due today'**
-  String dueToday(int count);
 
   /// No description provided for @quickActions.
   ///
@@ -615,24 +549,6 @@ abstract class AppLocalizations {
   /// **'Accuracy'**
   String get accuracy;
 
-  /// No description provided for @marked.
-  ///
-  /// In en, this message translates to:
-  /// **'Marked'**
-  String get marked;
-
-  /// No description provided for @collectionsLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Collections'**
-  String get collectionsLabel;
-
-  /// No description provided for @noCustomCollections.
-  ///
-  /// In en, this message translates to:
-  /// **'No custom collections yet.'**
-  String get noCustomCollections;
-
   /// No description provided for @chaptersSections.
   ///
   /// In en, this message translates to:
@@ -666,7 +582,7 @@ abstract class AppLocalizations {
   /// No description provided for @clearRecordsMessage.
   ///
   /// In en, this message translates to:
-  /// **'Are you sure you want to clear all answer records and sessions for this book? This cannot be undone.'**
+  /// **'Clear all answers, practice positions, test history, and SRS schedules for this book? Starred questions are kept. This cannot be undone.'**
   String get clearRecordsMessage;
 
   /// No description provided for @clearRecords.
@@ -686,78 +602,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Are you sure you want to delete \"{name}\"? All data will be permanently deleted.'**
   String deleteBookAllData(String name);
-
-  /// No description provided for @continueSession.
-  ///
-  /// In en, this message translates to:
-  /// **'Continue {mode} Session'**
-  String continueSession(String mode);
-
-  /// No description provided for @progressInline.
-  ///
-  /// In en, this message translates to:
-  /// **'Progress: {current}/{total}'**
-  String progressInline(int current, int total);
-
-  /// No description provided for @newCollection.
-  ///
-  /// In en, this message translates to:
-  /// **'New Collection'**
-  String get newCollection;
-
-  /// No description provided for @collectionName.
-  ///
-  /// In en, this message translates to:
-  /// **'Collection name'**
-  String get collectionName;
-
-  /// No description provided for @noCollectionsYet.
-  ///
-  /// In en, this message translates to:
-  /// **'No collections yet'**
-  String get noCollectionsYet;
-
-  /// No description provided for @noCollectionsMessage.
-  ///
-  /// In en, this message translates to:
-  /// **'Create collections from question bank details or while practicing.'**
-  String get noCollectionsMessage;
-
-  /// No description provided for @itemCount.
-  ///
-  /// In en, this message translates to:
-  /// **'{count} items'**
-  String itemCount(int count);
-
-  /// No description provided for @collectionIsEmpty.
-  ///
-  /// In en, this message translates to:
-  /// **'Collection is empty'**
-  String get collectionIsEmpty;
-
-  /// No description provided for @collectionEmptyMessage.
-  ///
-  /// In en, this message translates to:
-  /// **'Add questions to this collection while practicing.'**
-  String get collectionEmptyMessage;
-
-  /// No description provided for @practiceCollection.
-  ///
-  /// In en, this message translates to:
-  /// **'Practice Collection'**
-  String get practiceCollection;
-
-  /// No description provided for @deleteCollection.
-  ///
-  /// In en, this message translates to:
-  /// **'Delete Collection'**
-  String get deleteCollection;
-
-  /// No description provided for @deleteCollectionMessage.
-  ///
-  /// In en, this message translates to:
-  /// **'Are you sure you want to delete \"{name}\"?'**
-  String deleteCollectionMessage(String name);
 
   /// No description provided for @answerLabel.
   ///
@@ -782,12 +626,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Try selecting a different chapter or mode.'**
   String get noQuestionsMessage;
-
-  /// No description provided for @bookmark.
-  ///
-  /// In en, this message translates to:
-  /// **'Bookmark'**
-  String get bookmark;
 
   /// No description provided for @chapters.
   ///
@@ -837,18 +675,6 @@ abstract class AppLocalizations {
   /// **'AI Tutor'**
   String get aiTutor;
 
-  /// No description provided for @newCollectionName.
-  ///
-  /// In en, this message translates to:
-  /// **'New collection name...'**
-  String get newCollectionName;
-
-  /// No description provided for @noCollectionsCreate.
-  ///
-  /// In en, this message translates to:
-  /// **'No collections yet. Tap + to create one.'**
-  String get noCollectionsCreate;
-
   /// No description provided for @questionOverview.
   ///
   /// In en, this message translates to:
@@ -866,12 +692,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Wrong ({count})'**
   String wrongCount(int count);
-
-  /// No description provided for @markedCount.
-  ///
-  /// In en, this message translates to:
-  /// **'Marked ({count})'**
-  String markedCount(int count);
 
   /// No description provided for @pendingCount.
   ///
@@ -902,6 +722,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Tap to flip back'**
   String get tapToFlipBack;
+
+  /// No description provided for @selectAllThatApply.
+  ///
+  /// In en, this message translates to:
+  /// **'Select all that apply'**
+  String get selectAllThatApply;
+
+  /// No description provided for @checkAnswer.
+  ///
+  /// In en, this message translates to:
+  /// **'Check'**
+  String get checkAnswer;
 
   /// No description provided for @typeAnswerHint.
   ///
@@ -1089,36 +921,6 @@ abstract class AppLocalizations {
   /// **'Test'**
   String get testTitle;
 
-  /// No description provided for @studyRecords.
-  ///
-  /// In en, this message translates to:
-  /// **'Study Records'**
-  String get studyRecords;
-
-  /// No description provided for @noStudyHistory.
-  ///
-  /// In en, this message translates to:
-  /// **'No study history yet'**
-  String get noStudyHistory;
-
-  /// No description provided for @noStudyHistoryMessage.
-  ///
-  /// In en, this message translates to:
-  /// **'Start practicing to record your study progress.'**
-  String get noStudyHistoryMessage;
-
-  /// No description provided for @questionBankHash.
-  ///
-  /// In en, this message translates to:
-  /// **'Question Bank #{id}'**
-  String questionBankHash(int id);
-
-  /// No description provided for @sessionProgress.
-  ///
-  /// In en, this message translates to:
-  /// **'{mode} • Progress: {current}/{total} • {relative}'**
-  String sessionProgress(String mode, int current, int total, String relative);
-
   /// No description provided for @settings.
   ///
   /// In en, this message translates to:
@@ -1299,36 +1101,6 @@ abstract class AppLocalizations {
   /// **'{count} items'**
   String items(int count);
 
-  /// No description provided for @aiTutorDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'API keys are sealed into platform hardware secure storage (Android KeyStore / iOS Keychain). Providers connect via modern OpenAI Responses API, Google Gemini SSE, or standard Chat Completions.'**
-  String get aiTutorDescription;
-
-  /// No description provided for @gatewayModel.
-  ///
-  /// In en, this message translates to:
-  /// **'Gateway & Model'**
-  String get gatewayModel;
-
-  /// No description provided for @providerGateway.
-  ///
-  /// In en, this message translates to:
-  /// **'Provider Gateway'**
-  String get providerGateway;
-
-  /// No description provided for @wireProtocol.
-  ///
-  /// In en, this message translates to:
-  /// **'Wire Protocol'**
-  String get wireProtocol;
-
-  /// No description provided for @modelSelection.
-  ///
-  /// In en, this message translates to:
-  /// **'Model Selection'**
-  String get modelSelection;
-
   /// No description provided for @customModel.
   ///
   /// In en, this message translates to:
@@ -1338,7 +1110,7 @@ abstract class AppLocalizations {
   /// No description provided for @customModelHint.
   ///
   /// In en, this message translates to:
-  /// **'Enter model ID (e.g. deepseek-v3, gpt-4.5-preview)'**
+  /// **'Enter model ID (e.g. deepseek-flash, gpt-6-luna)'**
   String get customModelHint;
 
   /// No description provided for @customBaseUrl.
@@ -1446,8 +1218,68 @@ abstract class AppLocalizations {
   /// No description provided for @effort.
   ///
   /// In en, this message translates to:
-  /// **'Effort:'**
+  /// **'Effort'**
   String get effort;
+
+  /// No description provided for @effortLow.
+  ///
+  /// In en, this message translates to:
+  /// **'Low'**
+  String get effortLow;
+
+  /// No description provided for @effortMedium.
+  ///
+  /// In en, this message translates to:
+  /// **'Medium'**
+  String get effortMedium;
+
+  /// No description provided for @effortHigh.
+  ///
+  /// In en, this message translates to:
+  /// **'High'**
+  String get effortHigh;
+
+  /// No description provided for @aiConnection.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection'**
+  String get aiConnection;
+
+  /// No description provided for @aiConnectionDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'API keys are kept in the platform secure store (Android KeyStore / iOS Keychain) and are never written to preferences or backups.'**
+  String get aiConnectionDescription;
+
+  /// No description provided for @aiProviderLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Provider'**
+  String get aiProviderLabel;
+
+  /// No description provided for @aiProtocolLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Protocol'**
+  String get aiProtocolLabel;
+
+  /// No description provided for @aiModelLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Model'**
+  String get aiModelLabel;
+
+  /// No description provided for @aiModelReasoning.
+  ///
+  /// In en, this message translates to:
+  /// **'Model & Reasoning'**
+  String get aiModelReasoning;
+
+  /// No description provided for @aiModelReasoningDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Reasoning trades response speed for deeper step-by-step analysis. Higher effort is slower and uses more tokens.'**
+  String get aiModelReasoningDescription;
 
   /// No description provided for @sampleDataQa.
   ///
@@ -1476,7 +1308,7 @@ abstract class AppLocalizations {
   /// No description provided for @backupDescription.
   ///
   /// In en, this message translates to:
-  /// **'Exports a complete .gotitbackup archive containing your library, progress, SRS schedule, collections, AI history, and package images. The app never uploads this archive; it is handed to your share sheet.'**
+  /// **'Exports a complete .gotitbackup archive containing your library, progress, SRS schedule, starred questions, AI history, and package images. The app never uploads this archive; it is handed to your share sheet.'**
   String get backupDescription;
 
   /// No description provided for @exportBackup.
@@ -1530,7 +1362,7 @@ abstract class AppLocalizations {
   /// No description provided for @resetAllDataMessage.
   ///
   /// In en, this message translates to:
-  /// **'This will permanently erase all question banks, study sessions, answer history, and collections. This action cannot be undone.'**
+  /// **'This will permanently erase all question banks, study sessions, answer history, and starred questions. This action cannot be undone.'**
   String get resetAllDataMessage;
 
   /// No description provided for @allDataReset.
@@ -1566,7 +1398,7 @@ abstract class AppLocalizations {
   /// No description provided for @restoreMessage.
   ///
   /// In en, this message translates to:
-  /// **'This replaces every question bank, answer record, SRS schedule, collection, and AI conversation with the contents of the backup. The current data is kept as a rollback file only until the restore finishes. This cannot be undone afterwards.'**
+  /// **'This replaces every question bank, answer record, SRS schedule, starred question, and AI conversation with the contents of the backup. The current data is kept as a rollback file only until the restore finishes. This cannot be undone afterwards.'**
   String get restoreMessage;
 
   /// No description provided for @restoreBackupConfirm.
@@ -1695,23 +1527,11 @@ abstract class AppLocalizations {
   /// **'Installing backup...'**
   String get installingBackup;
 
-  /// No description provided for @exporting.
-  ///
-  /// In en, this message translates to:
-  /// **'Exporting library backup...'**
-  String get exporting;
-
   /// No description provided for @backupShareText.
   ///
   /// In en, this message translates to:
   /// **'GotIt library backup ({banks} banks, {questions} questions)'**
   String backupShareText(int banks, int questions);
-
-  /// No description provided for @dueTodayLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Due Today'**
-  String get dueTodayLabel;
 
   /// No description provided for @importDemoBanks.
   ///
@@ -1803,23 +1623,221 @@ abstract class AppLocalizations {
   /// **'Secure storage is unavailable. Your API key was not saved.'**
   String get secureStorageUnavailable;
 
-  /// No description provided for @modePractice.
+  /// No description provided for @navReview.
   ///
   /// In en, this message translates to:
-  /// **'Practice'**
-  String get modePractice;
+  /// **'Review'**
+  String get navReview;
 
-  /// No description provided for @modeTest.
+  /// No description provided for @navTest.
   ///
   /// In en, this message translates to:
   /// **'Test'**
-  String get modeTest;
+  String get navTest;
 
-  /// No description provided for @modePreview.
+  /// No description provided for @star.
   ///
   /// In en, this message translates to:
-  /// **'Preview'**
-  String get modePreview;
+  /// **'Star'**
+  String get star;
+
+  /// No description provided for @unstar.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove star'**
+  String get unstar;
+
+  /// No description provided for @reviewMistakes.
+  ///
+  /// In en, this message translates to:
+  /// **'Mistakes'**
+  String get reviewMistakes;
+
+  /// No description provided for @reviewStarred.
+  ///
+  /// In en, this message translates to:
+  /// **'Starred'**
+  String get reviewStarred;
+
+  /// No description provided for @starredCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Starred ({count})'**
+  String starredCount(int count);
+
+  /// No description provided for @noMistakes.
+  ///
+  /// In en, this message translates to:
+  /// **'No mistakes'**
+  String get noMistakes;
+
+  /// No description provided for @noMistakesMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Questions you miss in practice appear here.'**
+  String get noMistakesMessage;
+
+  /// No description provided for @noStarred.
+  ///
+  /// In en, this message translates to:
+  /// **'No starred questions'**
+  String get noStarred;
+
+  /// No description provided for @noStarredMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Star questions during practice to keep them here.'**
+  String get noStarredMessage;
+
+  /// No description provided for @newTest.
+  ///
+  /// In en, this message translates to:
+  /// **'New Test'**
+  String get newTest;
+
+  /// No description provided for @questionBank.
+  ///
+  /// In en, this message translates to:
+  /// **'Question Bank'**
+  String get questionBank;
+
+  /// No description provided for @testScope.
+  ///
+  /// In en, this message translates to:
+  /// **'Scope'**
+  String get testScope;
+
+  /// No description provided for @wholeBook.
+  ///
+  /// In en, this message translates to:
+  /// **'Whole Book'**
+  String get wholeBook;
+
+  /// No description provided for @startTest.
+  ///
+  /// In en, this message translates to:
+  /// **'Start Test'**
+  String get startTest;
+
+  /// No description provided for @testHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'Test History'**
+  String get testHistory;
+
+  /// No description provided for @noTestsYet.
+  ///
+  /// In en, this message translates to:
+  /// **'No tests yet'**
+  String get noTestsYet;
+
+  /// No description provided for @noTestsYetMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Configure a test above to evaluate yourself.'**
+  String get noTestsYetMessage;
+
+  /// No description provided for @noBanksForTest.
+  ///
+  /// In en, this message translates to:
+  /// **'No question banks'**
+  String get noBanksForTest;
+
+  /// No description provided for @noBanksForTestMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Import a question bank in Library to start testing.'**
+  String get noBanksForTestMessage;
+
+  /// No description provided for @deleteTestRecord.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete Test Record?'**
+  String get deleteTestRecord;
+
+  /// No description provided for @deleteTestRecordMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'This test result will be permanently removed.'**
+  String get deleteTestRecordMessage;
+
+  /// No description provided for @done.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get done;
+
+  /// No description provided for @practiceTestMistakes.
+  ///
+  /// In en, this message translates to:
+  /// **'Practice Test Mistakes'**
+  String get practiceTestMistakes;
+
+  /// No description provided for @relativeJustNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Just now'**
+  String get relativeJustNow;
+
+  /// No description provided for @relativeMinutes.
+  ///
+  /// In en, this message translates to:
+  /// **'{count}m ago'**
+  String relativeMinutes(int count);
+
+  /// No description provided for @relativeHours.
+  ///
+  /// In en, this message translates to:
+  /// **'{count}h ago'**
+  String relativeHours(int count);
+
+  /// No description provided for @relativeDays.
+  ///
+  /// In en, this message translates to:
+  /// **'{count}d ago'**
+  String relativeDays(int count);
+
+  /// No description provided for @chapterCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 chapter} other{{count} chapters}}'**
+  String chapterCount(int count);
+
+  /// No description provided for @answeredAccuracy.
+  ///
+  /// In en, this message translates to:
+  /// **'{answered}/{total} answered · {accuracy}% correct'**
+  String answeredAccuracy(int answered, int total, int accuracy);
+
+  /// No description provided for @notStarted.
+  ///
+  /// In en, this message translates to:
+  /// **'Not started'**
+  String get notStarted;
+
+  /// No description provided for @continuePractice.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue Practice'**
+  String get continuePractice;
+
+  /// No description provided for @recentTests.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent Tests'**
+  String get recentTests;
+
+  /// No description provided for @testHistorySummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{correct}/{total} correct · {time}'**
+  String testHistorySummary(int correct, int total, String time);
+
+  /// No description provided for @practiceMistakes.
+  ///
+  /// In en, this message translates to:
+  /// **'Practice Mistakes'**
+  String get practiceMistakes;
 }
 
 class _AppLocalizationsDelegate

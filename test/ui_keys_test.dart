@@ -11,14 +11,12 @@ import 'package:gotit/data/models/node.dart';
 import 'package:gotit/data/models/question.dart';
 import 'package:gotit/data/models/question_choice.dart';
 import 'package:gotit/data/models/question_type.dart';
-import 'package:gotit/data/models/study_session.dart';
 import 'package:gotit/data/models/user_answer.dart';
 import 'package:gotit/data/repositories/book_repository.dart';
-import 'package:gotit/data/repositories/collection_repository.dart';
+import 'package:gotit/data/repositories/review_repository.dart';
 import 'package:gotit/data/repositories/node_repository.dart';
 import 'package:gotit/data/repositories/question_repository.dart';
 import 'package:gotit/data/repositories/settings_repository.dart';
-import 'package:gotit/data/repositories/srs_repository.dart';
 import 'package:gotit/data/repositories/study_session_repository.dart';
 import 'package:gotit/data/repositories/user_answer_repository.dart';
 import 'package:gotit/data/security/secret_store.dart';
@@ -54,8 +52,7 @@ void main() {
   late BookRepository bookRepo;
   late StudySessionRepository sessionRepo;
   late UserAnswerRepository userAnswerRepo;
-  late SrsRepository srsRepo;
-  late CollectionRepository collectionRepo;
+  late ReviewRepository reviewRepo;
   late QuestionRepository questionRepo;
   late NodeRepository nodeRepo;
   late PackageService packageService;
@@ -87,8 +84,7 @@ void main() {
     bookRepo = BookRepository(appDb);
     sessionRepo = StudySessionRepository(appDb);
     userAnswerRepo = UserAnswerRepository(appDb);
-    srsRepo = SrsRepository(appDb);
-    collectionRepo = CollectionRepository(appDb);
+    reviewRepo = ReviewRepository(appDb);
     questionRepo = QuestionRepository(appDb);
     nodeRepo = NodeRepository(appDb);
     packageService = PackageService(
@@ -146,15 +142,15 @@ void main() {
         MainNavigationScreen(
           bookRepository: bookRepo,
           sessionRepository: sessionRepo,
-          collectionRepository: collectionRepo,
+          reviewRepository: reviewRepo,
           packageService: packageService,
         ),
       );
 
       expect(find.byKey(AppKeys.mainNavigationBar), findsOneWidget);
       expect(find.byKey(AppKeys.navLibrary), findsOneWidget);
-      expect(find.byKey(AppKeys.navRecords), findsOneWidget);
-      expect(find.byKey(AppKeys.navCollections), findsOneWidget);
+      expect(find.byKey(AppKeys.navReview), findsOneWidget);
+      expect(find.byKey(AppKeys.navTest), findsOneWidget);
       expect(find.byKey(AppKeys.navSettings), findsOneWidget);
     });
   });
@@ -184,7 +180,6 @@ void main() {
           sessionRepository: sessionRepo,
           packageService: packageService,
           userAnswerRepository: userAnswerRepo,
-          srsRepository: srsRepo,
         ),
       );
 
@@ -209,55 +204,9 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byKey(AppKeys.sheetStartPractice), findsOneWidget);
-      expect(find.byKey(AppKeys.sheetSimulatedTest), findsOneWidget);
       expect(find.byKey(AppKeys.sheetPreviewFlashcards), findsOneWidget);
       expect(find.byKey(AppKeys.sheetViewDetails), findsOneWidget);
       expect(find.byKey(AppKeys.sheetDeleteBook), findsOneWidget);
-    });
-
-    testWidgets('mounts hero card and resume key when active session exists', (
-      tester,
-    ) async {
-      final now = DateTime.now().millisecondsSinceEpoch;
-      await tester.runAsync(() async {
-        await bookRepo.insertBook(
-          Book(
-            id: 1,
-            contentHash: 'math_101',
-            sourceName: 'math_101',
-            name: 'Linear Algebra',
-            totalQuestions: 30,
-            totalNodes: 4,
-            createdAt: now,
-            updatedAt: now,
-          ),
-        );
-        await sessionRepo.saveSession(
-          StudySession(
-            bookId: 1,
-            mode: 'Practice',
-            currentIndex: 5,
-            totalQuestions: 30,
-            startTime: now - 1000,
-            lastActiveTime: now,
-            isActive: true,
-          ),
-        );
-      });
-
-      await pumpScreen(
-        tester,
-        HomeScreen(
-          bookRepository: bookRepo,
-          sessionRepository: sessionRepo,
-          packageService: packageService,
-          userAnswerRepository: userAnswerRepo,
-          srsRepository: srsRepo,
-        ),
-      );
-
-      expect(find.byKey(AppKeys.homeHeroCard), findsOneWidget);
-      expect(find.byKey(AppKeys.homeHeroResumeButton), findsOneWidget);
     });
   });
 
@@ -302,7 +251,6 @@ void main() {
 
       expect(find.byKey(AppKeys.bookDetailMoreMenu), findsOneWidget);
       expect(find.byKey(AppKeys.bookDetailPracticeButton), findsOneWidget);
-      expect(find.byKey(AppKeys.bookDetailTestButton), findsOneWidget);
       expect(find.byKey(AppKeys.bookDetailPreviewButton), findsOneWidget);
       expect(find.byKey(AppKeys.bookDetailChaptersTree), findsOneWidget);
       expect(
@@ -392,11 +340,10 @@ void main() {
         const PracticeScreen(bookId: 1, mode: 'Practice'),
       );
 
-      expect(find.byKey(AppKeys.practiceBookmarkButton), findsOneWidget);
       expect(find.byKey(AppKeys.practiceChaptersButton), findsOneWidget);
       expect(find.byKey(AppKeys.practiceOverviewButton), findsOneWidget);
       expect(find.byKey(AppKeys.practiceMoreMenu), findsOneWidget);
-      expect(find.byKey(AppKeys.practiceCollectionsButton), findsOneWidget);
+      expect(find.byKey(AppKeys.practiceStarButton), findsOneWidget);
       expect(find.byKey(AppKeys.practicePrevButton), findsOneWidget);
       expect(find.byKey(AppKeys.practiceNextButton), findsOneWidget);
       expect(find.byKey(AppKeys.practiceAskAiButton), findsOneWidget);
@@ -413,6 +360,77 @@ void main() {
       // Explanation is displayed without redundant Ask AI button
       expect(find.text('Explanation'), findsOneWidget);
       expect(find.text('Ask AI'), findsNothing);
+    });
+  });
+
+  group('Practice Screen Multi-select', () {
+    Future<void> seedMultiSelect() async {
+      final now = DateTime.now().millisecondsSinceEpoch;
+      await bookRepo.insertBook(
+        Book(
+          id: 1,
+          contentHash: 'quiz_multi',
+          sourceName: 'quiz_multi',
+          name: 'Primes',
+          totalQuestions: 1,
+          totalNodes: 1,
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+      await questionRepo.insertQuestions([
+        const Question(
+          id: 201,
+          bookId: 1,
+          nodeId: 'n1',
+          content: 'Which numbers are prime?',
+          questionType: QuestionType.multipleChoice,
+          answer: ['A', 'C'],
+          choices: [
+            QuestionChoice(key: 'A', content: '2'),
+            QuestionChoice(key: 'B', content: '4'),
+            QuestionChoice(key: 'C', content: '7'),
+          ],
+        ),
+      ]);
+    }
+
+    Future<void> answerWith(WidgetTester tester, List<String> keys) async {
+      await tester.runAsync(seedMultiSelect);
+      await pumpScreen(
+        tester,
+        const PracticeScreen(bookId: 1, mode: 'Practice'),
+      );
+      for (final key in keys) {
+        await tester.tap(find.byKey(AppKeys.quizChoiceCard(key)));
+        await tester.pump();
+      }
+      await tester.tap(find.byKey(AppKeys.choiceSubmitButton));
+      await tester.runAsync(
+        () => Future.delayed(const Duration(milliseconds: 300)),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('grades a partial selection wrong', (tester) async {
+      await answerWith(tester, ['A']);
+
+      final saved = await tester.runAsync(
+        () => userAnswerRepo.getUserAnswer(201),
+      );
+      expect(saved!.responses, ['A']);
+      expect(saved.isCorrect, isFalse);
+      expect(find.byKey(AppKeys.choiceSubmitButton), findsNothing);
+    });
+
+    testWidgets('grades the exact selection correct', (tester) async {
+      await answerWith(tester, ['C', 'A']);
+
+      final saved = await tester.runAsync(
+        () => userAnswerRepo.getUserAnswer(201),
+      );
+      expect(saved!.responses, ['A', 'C']);
+      expect(saved.isCorrect, isTrue);
     });
   });
 
@@ -437,7 +455,7 @@ void main() {
       expect(find.byKey(AppKeys.langZh), findsOneWidget);
     });
 
-    testWidgets('mounts keys on Practice & Feedback toggles and picker', (
+    testWidgets('mounts keys on Practice & Feedback toggles', (
       tester,
     ) async {
       await pumpScreen(tester, const PracticeSettingsScreen());
@@ -449,11 +467,6 @@ void main() {
       expect(find.byKey(AppKeys.switchContinuousFeedback), findsOneWidget);
       expect(find.byKey(AppKeys.switchHapticFeedback), findsOneWidget);
       expect(find.byKey(AppKeys.switchConfettiEffect), findsOneWidget);
-
-      expect(find.byKey(AppKeys.questionCountButton(10)), findsOneWidget);
-      expect(find.byKey(AppKeys.questionCountButton(20)), findsOneWidget);
-      expect(find.byKey(AppKeys.questionCountButton(50)), findsOneWidget);
-      expect(find.byKey(AppKeys.questionCountButton(100)), findsOneWidget);
     });
 
     testWidgets('mounts keys on AI Tutor settings fields', (tester) async {

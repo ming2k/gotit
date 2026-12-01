@@ -35,8 +35,10 @@ GotIt separates **Provider** (service authority and credentials), **Protocol** (
    - `OpenAI (Chat Completions)` connects via standard completions (e.g. Google AI Studio's `/v1beta/openai/chat/completions` or custom proxy `/v1/chat/completions`).
    - `OpenAI (Responses API)` sends modern Responses requests to `{Base URL}/v1/responses`.
 5. Select or enter the **Model**:
-   - For Google AI Studio: Choose from `gemini-2.5-flash`, `gemini-2.5-pro`, `gemini-3.8-flash`, `gemini-3.7-flash`, `gemini-2.0-flash`, `gemini-1.5-flash`, `gemini-1.5-pro`.
-   - Or choose `Custom Model...` to enter any arbitrary model identifier (e.g. `deepseek-v3`, `claude-3-7-sonnet`). Model IDs with or without the `models/` prefix are automatically normalized.
+   - For Google AI Studio: Choose from `gemini-4-hydrogen`, `gemini-4-neon`, `gemini-4-carbon`, `gemini-4-argon`, `gemini-3.8-flash`, `gemini-3.6-flash`, `gemini-3.5-flash-lite`.
+   - For DeepSeek: Choose from `deepseek-flash` or `deepseek-v4-pro`.
+   - For OpenAI: Choose from `gpt-6.2-sol`, `gpt-6.2-astra`, `gpt-6.1-terra`, `gpt-6-luna`.
+   - Or choose `Custom Model...` to enter any arbitrary model identifier (e.g. `deepseek-flash`, `gpt-6-luna`). Model IDs with or without the `models/` prefix are automatically normalized.
 6. If the provider uses a custom host, verify or enter the **Custom Base URL** (e.g. `https://relay.example.com`). Do not append protocol paths; the service appends standard paths automatically.
 7. Enter your **API Key**. The key is stored only in platform hardware secure storage (`Android KeyStore` / `iOS Keychain`) and is never written to preferences, logs, backups, or crash reports. Pre-production builds that stored keys in preferences must re-enter them once; legacy plaintext keys are deleted at startup. For Google AI Studio, paste your `AIzaSy...` key generated from [Google AI Studio](https://aistudio.google.com/).
 8. Tap **Test AI Gateway Connection** to verify latency and authentication.

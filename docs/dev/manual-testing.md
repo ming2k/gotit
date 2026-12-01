@@ -11,7 +11,7 @@ It ensures that developers, QA engineers, and release gatekeepers can verify end
 Manual verification complements automated testing (`flutter test`, `flutter analyze`) by focusing on visual aesthetics, animation physics, acoustic timing, and gesture ergonomics that automated unit tests cannot evaluate:
 
 1. **`[INV-VAL-01]` Real User Journey Parity**:
-   All manual verifications must be performed directly through the public UI on a real mobile device, tablet, simulator, or desktop window from a clean cold start. Using private mock overrides or test-only shortcuts during manual sign-off is strictly prohibited.
+   All manual verifications must be performed directly through the public UI on a real mobile device, tablet, or simulator from a clean cold start. Using private mock overrides or test-only shortcuts during manual sign-off is strictly prohibited.
 2. **`[INV-DB-01]` Relational Database Integrity**:
    The local SQLite database (`quiz.db`) enforces strict foreign keys (`PRAGMA foreign_keys = ON;`). Deleting a book must cascade-delete all child nodes, questions, user answers, study sessions, and review records without leaving orphaned rows.
 3. **`[INV-SRS-01]` SM-2 Mathematical Fidelity**:
@@ -35,7 +35,6 @@ Manual verification complements automated testing (`flutter test`, `flutter anal
 - **Target Device or Simulator**:
   - Android Emulator (API 34+) or physical Android phone.
   - iOS Simulator (iOS 17+) or physical iPhone.
-  - Linux x86_64 desktop session (Wayland or X11); see [Supported Platforms](../reference/supported-platforms.md).
 - **AI Provider API Key**: (Optional, for AI Tutor verification) A valid Google Gemini API key or OpenAI-compatible key.
 
 ### Clean Cold-Start Procedure
@@ -71,7 +70,7 @@ flutter run --flavor dev -t lib/main_dev.dart
 - **Action**: Launch the `prod` build from a clean installation (`flutter run --flavor prod -t lib/main_prod.dart`), and also verify the `dev` build (`flutter run --flavor dev -t lib/main_dev.dart`).
 - **Expected Outcome**:
   - Both apps install under separate application IDs (`com.hihusky.gotit` labeled **GotIt** vs `com.hihusky.gotit.dev` labeled **GotIt Dev**) and coexist on the device with isolated data.
-  - The bottom navigation bar renders 4 primary destinations: **Library**, **Records**, **Collections**, and **Settings** in a compact 50 dp bar with no indicator pill — the selected destination is conveyed solely by its solid icon variant.
+  - The bottom navigation bar renders 3 primary destinations: **Library**, **Review**, and **Settings** in a compact 50 dp bar with no indicator pill — the selected destination is conveyed solely by its icon and label color.
   - In **`prod`**, the Library opens clean and empty with only an **"Import from File (.ezp)"** button (no demo banks auto-seeded, no **Sample Data & QA** section in Settings).
   - In **`dev`**, a clean installation automatically seeds the 7 demo question banks on startup and exposes the QA seeding controls in **Settings → Data & Storage**.
   - System status bar and navigation bar adapt transparently in edge-to-edge mode.
@@ -186,6 +185,22 @@ flutter run --flavor dev -t lib/main_dev.dart
   - The first sub-question ("According to the passage, what can escape from a black hole?") displays choices below the passage.
   - Swiping to next question retains the passage context while updating the active sub-question.
 
+#### Scenario 3.6: Multi-select Choice
+- **Action**:
+  1. Open *综合测试题库* and tap **Practice**.
+  2. Open **Chapters** and select *Section 2.1: 选择题 (Single & Multi-select)*.
+  3. Navigate to `"以下哪些数是**质数**？（多选）"`.
+  4. Tap **A** ("2") only, then tap **Check**.
+  5. Tap **More** → **Reset this question**. Tap **A** and **C**, then tap **B** twice, then tap **Check**.
+  6. Repeat steps 3–5 in **Simulated Test** mode, then submit the test.
+- **Expected Outcome**:
+  - A "Select all that apply" hint appears above the choices, and choice badges are rounded squares rather than circles.
+  - Tapping a choice toggles its selection without grading. **Check** is disabled until at least one choice is selected.
+  - Step 4 is graded **wrong**: **A** shows a green check, the missed **C** shows a green check, and the wrong-answer sound plays. Choices can no longer be tapped.
+  - Step 5 is graded **correct**: **B** is not part of the submitted answer.
+  - In test mode, **Check** re-enables whenever the selection differs from the saved answer, and the results review shows the answer as `A, C`.
+  - With TalkBack or VoiceOver, each choice is announced as a checkbox with its checked state.
+
 ---
 
 ### Suite 4: Gamified Feedback, Ascending Audio & Confetti
@@ -295,41 +310,64 @@ flutter run --flavor dev -t lib/main_dev.dart
 
 ---
 
-### Suite 8: Collections & Bookmark Management
+### Suite 8: Review Sets & Starring
 
-#### Scenario 8.1: Bookmark Toggle & Status Indicator
+#### Scenario 8.1: Star Toggle Survives Resets
 - **Action**:
-  1. In Practice mode, tap the top bar **Bookmark** icon on Question 3.
+  1. In Practice mode, tap the **Star** button at the leading edge of the bottom bar on Question 3.
   2. Tap the **Overview** icon to open the Question Grid.
+  3. Open the **⋮** menu and choose **Reset this question**, then **Reset all questions**.
+  4. Open the **Review** tab.
 - **Expected Outcome**:
-  - Bookmark icon fills solid amber.
-  - Question 3 in the grid overview highlights with an amber Marked badge.
-  - The total count of Marked items updates in Book Detail.
+  - The star fills solid amber, and Question 3 shows the amber Starred status in the grid.
+  - Both resets clear answers but keep the star.
+  - The book's card on **Review** shows **Starred 1**; tapping it opens practice on Question 3 only.
+  - The Library card's answered count does not include the starred question.
 
-#### Scenario 8.2: Custom Collections Creation & Question Assignment
+#### Scenario 8.2: Mistakes Loop
 - **Action**:
-  1. In Practice mode bottom bar, tap the **Collections** icon (`Icons.bookmark_add_outlined`).
-  2. Tap **+** and create collection `"Hard Math Problems"`.
-  3. Check the collection checkbox for Question 3.
-  4. Navigate to the **Collections** tab in the main navigation.
+  1. In Practice mode, answer Question 2 incorrectly and go back to the Library.
+  2. Open the **Review** tab and tap **Mistakes** on that book.
+  3. Answer the question correctly, then go back.
 - **Expected Outcome**:
-  - `"Hard Math Problems"` appears with item count `1`.
-  - Tapping it opens **Collection Detail** listing Question 3.
-  - Tapping **Practice Collection** starts a session focused exclusively on collected items.
+  - **Mistakes** shows `1`, and practice opens at `1 / 1` on Question 2 with no **Chapters** button.
+  - After the correct answer, **Mistakes** shows `0` and is disabled. If the book has no other due or starred items, it disappears from **Review**, which then shows **Nothing to review**.
+  - No new resume position is created; the Library card still continues the earlier practice position.
+
+#### Scenario 8.3: Due Cards
+- **Action**:
+  1. Answer a question incorrectly in Practice, wait one minute, then pull to refresh **Review**.
+  2. Tap **Due**.
+- **Expected Outcome**:
+  - **Due** counts the question once its SRS due time passes, the same count shown by the Library due badge.
+  - Practice opens on exactly the due questions, in book order.
 
 ---
 
-### Suite 9: Study Records & Session Resumption
+### Suite 9: Session Resumption & Test History
 
-#### Scenario 9.1: Session Progress Resumption
+#### Scenario 9.1: Scoped Resume Positions
 - **Action**:
-  1. In Practice mode, answer questions 1 through 5 of 20.
-  2. Tap Back to return to Library.
+  1. Tap a book card in the Library, answer questions 1 through 5 of 20, and go back.
+  2. Open the book's details, tap a chapter, choose **Practice All Chapter Questions**, answer the first chapter question, and go back.
+  3. Tap **Practice** in Book Detail.
+  4. Inside practice, open **Chapters** and pick the same chapter again.
 - **Expected Outcome**:
-  - The Library view displays a prominent **CONTINUE LEARNING** Hero banner at the top, showing the active book, mode, progress (`Question 6 of 20`), and a **Resume** call-to-action button.
-  - Tapping **Resume** on the Hero banner jumps directly to Question 6 with previous answers intact.
-  - The corresponding book card on the bookshelf displays updated progress indicators (`5/20 answered`).
-  - The **Records** tab logs an active session with start time and relative timestamp ("Just now").
+  - After step 1 the Library card shows `5/20 answered · N% correct` and **Just now**. Tapping it again opens Question 6.
+  - After step 2 the **Continue Practice** card in Book Detail names the chapter and its question position.
+  - Step 3 opens the whole-book position (Question 6), not the chapter's.
+  - Step 4 switches to the chapter's own position. Neither scope overwrites the other.
+
+#### Scenario 9.2: Deferred Grading and Test History
+- **Action**:
+  1. Start a **Test**, answer one question, and leave with Back.
+  2. Start another **Test**, answer one question wrong, and **Submit**.
+  3. Tap **Practice Mistakes**, then go back to Book Detail.
+  4. Tap the test under **Recent Tests**.
+- **Expected Outcome**:
+  - The abandoned test in step 1 changes neither the Library progress nor **Mistakes**.
+  - The submitted test shows its score and offers **Practice Mistakes**, which opens the book's Mistakes set.
+  - **Recent Tests** lists the submitted test with its score, date, correct count, and duration, and reopens the full results, including unanswered questions.
 
 ---
 
@@ -349,9 +387,9 @@ flutter run --flavor dev -t lib/main_dev.dart
 - **Action**:
   1. In **Settings** → **Data & Storage**, tap **Reset All Data**.
   2. Confirm in the destructive dialog.
-  3. Return to **Library**, **Records**, and **Collections**.
+  3. Return to **Library** and **Review**.
 - **Expected Outcome**:
-  - All books, sessions, answers, and collections are purged cleanly.
+  - All books, sessions, answers, test history, and stars are purged cleanly.
   - All tabs display their respective empty states without crashes or residual artifacts.
 
 ---
@@ -377,20 +415,29 @@ flutter run --flavor dev -t lib/main_dev.dart
 3. Export a backup from **Settings → Data & Storage → Export Library Backup**.
 4. Delete one book and reset another book's progress.
 5. Restore the `.gotitbackup` file from **Restore from Backup**.
-6. Verify the library, progress percentages, SRS due counts, collections, AI chat history, and package images match the pre-delete state.
+6. Verify the library, progress percentages, SRS due counts, review-set counts, starred questions, test history, AI chat history, and package images match the pre-delete state.
 
 ### Scenario 5.2: Rejected Restore
 
 1. Attempt to restore a truncated or renamed non-ZIP file with the `.gotitbackup` extension.
 2. Verify a clear error appears and the existing library remains unchanged.
 
-### Scenario 5.3: Schema Upgrade Preservation
+### Scenario 5.3: Schema Upgrade Preservation (v1 → v2)
 
-1. Install a build using the previous schema version and create answers, SRS reviews, and a collection.
+1. Install a 1.0.x build (schema v1). Answer several questions, bookmark one question, add a different question to a collection, and practice part of a collection.
 2. Install the new build without uninstalling.
-3. Verify the app opens normally, the migration runs, and every row is still present.
+3. Verify the app opens normally and every answer, SRS due count, and AI chat is still present.
+4. Verify both the bookmarked and the collected question appear under **Review → Starred**, and the Library card's answered count matches the questions actually answered.
+5. Verify the whole-book practice position resumes where it was; the collection's practice position is no longer offered.
 
-### Scenario 5.4: Interrupted Import Reconciliation
+### Scenario 5.4: Restore an Older Backup
+
+1. With a 1.0.x build (schema v1), export a backup that includes a bookmarked question.
+2. On the new build, restore it from **Settings → Data & Storage → Restore from Backup**.
+3. Verify the restore succeeds, and the bookmarked question appears under **Review → Starred**.
+4. Verify a backup produced by a newer build is rejected with a message asking to update the app, and the library is unchanged.
+
+### Scenario 5.5: Interrupted Import Reconciliation
 
 1. Start importing a large package and terminate the process before completion.
 2. Relaunch the app.
@@ -398,64 +445,7 @@ flutter run --flavor dev -t lib/main_dev.dart
 
 ---
 
-## 6. Linux Desktop & Wayland Verification
-
-Run these scenarios on a real desktop session (both Wayland and X11) before
-signing off a release that claims desktop support.
-
-### 6.1 Cold Start and Data Location
-
-1. Move any existing `~/.local/share/com.hihusky.gotit.dev/` aside.
-2. Run `flutter run -d linux --flavor dev -t lib/main_dev.dart`.
-3. Verify the window opens at 1280×800, cannot shrink below 900×600, and reaches
-   the Library without a startup failure screen.
-4. Verify `~/.local/share/com.hihusky.gotit.dev/db/quiz.db`, `packages/`, and
-   `diagnostics/` are created, and no `quiz.db` appears in the working directory
-   or `~/Documents`.
-5. Launch the `prod` flavor and confirm it uses
-   `~/.local/share/com.hihusky.gotit/` and never sees dev demo banks.
-
-### 6.2 Wayland and Input
-
-1. Confirm `XDG_SESSION_TYPE=wayland` and repeat the cold start.
-2. Verify the header bar renders and the window moves/resizes.
-3. In practice, verify Left/Right change questions, Space reveals a flashcard,
-   and Escape leaves the session.
-4. In a cloze or fill-in-the-blank question, verify arrow keys and Space edit the
-   text instead of changing questions.
-5. With fcitx5 and with ibus, verify Chinese candidate windows appear near the
-   caret and committed text lands in the input field.
-6. At 125% and 150% fractional scaling, verify text is not clipped and choice
-   cards remain fully tappable.
-
-### 6.3 Keyring Failure Is Explicit
-
-1. Stop the Secret Service (`systemctl --user stop gnome-keyring-daemon` or the
-   desktop equivalent), then launch the app.
-2. Verify the startup failure screen explains the credential problem, Retry works
-   after the keyring returns, and **Continue without AI** opens the app without
-   ever storing a key in plaintext.
-
-### 6.4 File Dialogs and Export
-
-1. Import an `.ezp` package: verify a native GTK chooser appears without
-   `zenity` installed.
-2. Export a backup: verify a Save As dialog appears and the chosen path receives
-   the `.gotitbackup` file; no share sheet is attempted.
-3. Export diagnostics and verify the `.jsonl` file is written to the chosen path.
-4. Restore the exported backup and verify the library round-trips.
-
-### 6.5 Keyboard-Only Pass
-
-1. Complete one practice session without touching the pointer.
-2. Tab through the settings hub, open Practice & Feedback, and confirm the
-   haptic toggle is absent on desktop.
-3. Confirm focus is always visible and no `onLongPress`-only action is reachable
-   exclusively by long-press.
-
----
-
-## 7. Release Sign-Off Checklist
+## 6. Release Sign-Off Checklist
 
 Before certifying a release candidate for production deployment, verify all gates:
 
@@ -468,12 +458,10 @@ Before certifying a release candidate for production deployment, verify all gate
 - [ ] **Dark & Light Mode**: Verified visual contrast and typography across both modes.
 - [ ] **Hardware Security**: Verified an API key persists through app restart, is absent from every SharedPreferences value, and survives provider switching without a plaintext copy.
 - [ ] **Package Import**: Verified `.ezp` question banks import cleanly with image assets, duplicate imports are idempotent, and a corrupt archive leaves no book row.
-- [ ] **Backup Round-Trip**: Export a `.gotitbackup`, mutate the library, restore the backup, and verify banks, answers, SRS state, collections, AI history, and package images are exactly restored.
-- [ ] **Upgrade Preservation**: Install a previous schema build, create answer/SRS data, upgrade, and verify the migration preserves every row.
-- [ ] **Localization**: Switch between System, English, and 中文; verify navigation, settings, practice, test, records, and dialogs update immediately.
+- [ ] **Review Loop**: Scenarios 8.1–8.3 and 9.1–9.2 pass: stars survive resets, mistakes leave the set when answered correctly, scoped resume positions stay independent, and tests grade only on submit.
+- [ ] **Backup Round-Trip**: Export a `.gotitbackup`, mutate the library, restore the backup, and verify banks, answers, SRS state, starred questions, test history, AI history, and package images are exactly restored.
+- [ ] **Upgrade Preservation**: Scenarios 5.3 and 5.4 pass: a v1 database and a v1 backup both upgrade to v2 with bookmarks and collected questions starred.
+- [ ] **Localization**: Switch between System, English, and 中文; verify navigation, settings, practice, review, test, and dialogs update immediately.
 - [ ] **Crash Recovery**: Force a startup secure-store/database failure and verify the retry screen appears without a white screen; verify a recorded diagnostic exists in the app support directory.
 - [ ] **Flavor Purity & Coexistence**: Confirm `dev` (`com.hihusky.gotit.dev`) and `prod` (`com.hihusky.gotit`) coexist with isolated data; confirm `prod` contains no demo banks, no QA seeding UI, and hides internal startup error details.
 - [ ] **Release Signing**: Confirm the `prod` release AAB (`app-prod-release.aab`) is signed by the private release certificate and not `CN=Android Debug`.
-- [ ] **Desktop Runtime**: On Linux, verify the composition root opens `db/quiz.db` under `~/.local/share/<application-id>/` and writes data only there.
-- [ ] **Desktop Input**: Verify Left/Right/Space/Escape, native file dialogs, Save As export, the hidden haptic toggle, and Wayland plus X11 cold starts.
-- [ ] **Desktop Flavor Isolation**: Verify `dev` and `prod` support directories are distinct and a `prod` launch contains no demo banks or QA controls.

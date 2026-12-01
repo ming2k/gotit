@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'question_choice.dart';
 import 'question_type.dart';
 
-enum QuestionStatus { unanswered, correct, wrong, marked }
+enum QuestionStatus { unanswered, correct, wrong, starred }
 
 class Question {
   final int id;
@@ -52,6 +52,10 @@ class Question {
 
   bool get needsAnswerReveal => isAnswerable && choices.isEmpty;
 
+  /// A choice question with several correct keys: the learner selects every
+  /// correct choice, then confirms.
+  bool get isMultiSelect => isChoiceBased && answer.length > 1;
+
   /// Human-readable answer, e.g. `A` or `live, data`.
   String get answerLabel => answer.join(', ');
 
@@ -70,22 +74,37 @@ class Question {
   }
 
   /// True when [key] is one of the correct answers (case-insensitive).
+  ///
+  /// Use it to highlight individual choices only; grade a submission with
+  /// [isCorrectResponse].
   bool isCorrectChoiceKey(String key) {
-    final normalized = key.trim().toUpperCase();
-    return answer.any((a) => a.trim().toUpperCase() == normalized);
+    final normalized = _normalize(key);
+    return answer.any((a) => _normalize(a) == normalized);
   }
 
-  /// True when [responses] matches [answer] element-for-element
-  /// (case-insensitive). Handles single-answer and cloze questions alike.
+  /// The single grading entry point for every answerable type.
+  ///
+  /// Choice questions compare the selected keys as a set, so a multi-select
+  /// response is correct only when it contains every correct key and nothing
+  /// else. All other types compare [responses] to [answer] element by element,
+  /// in order. Comparison is case-insensitive and ignores surrounding
+  /// whitespace.
   bool isCorrectResponse(List<String> responses) {
     if (answer.isEmpty || responses.length != answer.length) return false;
+    if (isChoiceBased) {
+      final expected = answer.map(_normalize).toSet();
+      final actual = responses.map(_normalize).toSet();
+      return actual.length == responses.length &&
+          actual.length == expected.length &&
+          actual.containsAll(expected);
+    }
     for (var i = 0; i < answer.length; i++) {
-      if (responses[i].trim().toLowerCase() != answer[i].trim().toLowerCase()) {
-        return false;
-      }
+      if (_normalize(responses[i]) != _normalize(answer[i])) return false;
     }
     return true;
   }
+
+  static String _normalize(String value) => value.trim().toLowerCase();
 
   String getChoiceContent(String key) {
     for (final c in choices) {

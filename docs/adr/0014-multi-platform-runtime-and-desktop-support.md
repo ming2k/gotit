@@ -1,6 +1,6 @@
 # ADR-0014: Multi-Platform Runtime, Desktop Data Policy, and Platform Capabilities
 
-- **Status**: Accepted
+- **Status**: Superseded by [ADR-0015](0015-remove-linux-desktop-target.md)
 - **Date**: 2026-11-20
 - **Deciders**: Engineering Team
 

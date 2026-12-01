@@ -129,11 +129,20 @@ void main() {
     expect(find.text('Appearance'), findsOneWidget);
     expect(find.text('Practice & Feedback'), findsOneWidget);
     expect(find.text('AI TUTOR'), findsOneWidget);
-    expect(find.text('Estuary'), findsOneWidget);
     expect(find.text('Data & Storage'), findsOneWidget);
 
-    // AI entry summarizes whether a key is configured on the right.
-    expect(find.text('No Key'), findsOneWidget);
+    // AI entry names the feature on the left and the active provider on the
+    // right; key status lives on the detail page, not in the cramped hub row.
+    final aiTile = find.byKey(AppKeys.settingsTileAiTutor);
+    expect(
+      find.descendant(of: aiTile, matching: find.text('AI Tutor')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: aiTile, matching: find.text('Estuary')),
+      findsOneWidget,
+    );
+    expect(find.text('No Key'), findsNothing);
 
     // All chevrons in the hub rows are consistently pinned to the far-right edge
     final chevrons = find.byIcon(Icons.chevron_right_rounded);
@@ -179,23 +188,14 @@ void main() {
     expect(settingsRepo.locale, 'en');
   });
 
-  testWidgets('Practice page question count selector updates repository', (
+  testWidgets('Practice page focuses on study feedback without exam volume', (
     tester,
   ) async {
     await pumpSettings(tester, size: const Size(800, 2000));
     await openSettingsPage(tester, 'Practice & Feedback');
 
     expect(find.text('STUDY & QUIZ EXPERIENCE'), findsOneWidget);
-    expect(find.text('EXAM & TEST MODE'), findsOneWidget);
-    expect(settingsRepo.testQuestionCount, 20);
-
-    await tester.tap(find.text('50'));
-    await tester.pumpAndSettle();
-    expect(settingsRepo.testQuestionCount, 50);
-
-    await tester.tap(find.text('10'));
-    await tester.pumpAndSettle();
-    expect(settingsRepo.testQuestionCount, 10);
+    expect(find.text('EXAM & TEST MODE'), findsNothing);
   });
 
   testWidgets('Practice page switches toggle study settings', (tester) async {
@@ -238,8 +238,9 @@ void main() {
 
     await openSettingsPage(tester, 'AI Tutor');
 
-    expect(find.text('Provider Gateway'), findsOneWidget);
-    expect(find.text('Model Selection'), findsOneWidget);
+    expect(find.text('CONNECTION'), findsOneWidget);
+    expect(find.text('MODEL & REASONING'), findsOneWidget);
+    expect(find.text('No Key'), findsOneWidget);
     expect(find.text('TUTOR PROMPT CONTEXT INCLUSIONS'), findsOneWidget);
     expect(find.text('Reasoning / Thinking Mode'), findsOneWidget);
     expect(settingsRepo.aiThinkingMode, 'disabled');
@@ -247,6 +248,42 @@ void main() {
     await tester.tap(find.text('Reasoning / Thinking Mode'));
     await tester.pumpAndSettle();
     expect(settingsRepo.aiThinkingMode, 'enabled');
+  });
+
+  testWidgets('AI Tutor provider picker switches provider via sheet', (
+    tester,
+  ) async {
+    await pumpSettings(tester, size: const Size(800, 3200));
+    await openSettingsPage(tester, 'AI Tutor');
+
+    await tester.tap(find.byKey(AppKeys.aiProviderDropdown));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(AppKeys.aiPickerOption('deepseek')));
+    await tester.pumpAndSettle();
+
+    expect(settingsRepo.aiProvider, 'deepseek');
+    expect(
+      find.descendant(
+        of: find.byKey(AppKeys.aiProviderDropdown),
+        matching: find.text('DeepSeek'),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('AI Tutor model picker reveals custom model field', (
+    tester,
+  ) async {
+    await pumpSettings(tester, size: const Size(800, 3200));
+    await openSettingsPage(tester, 'AI Tutor');
+    expect(find.byKey(AppKeys.aiCustomModelField), findsNothing);
+
+    await tester.tap(find.byKey(AppKeys.aiModelDropdown));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(AppKeys.aiPickerOption('__custom__')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(AppKeys.aiCustomModelField), findsOneWidget);
   });
 
   testWidgets('AI Tutor connection test surfaces error when key is empty', (

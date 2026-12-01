@@ -257,7 +257,16 @@ class PackageValidator {
             ),
           );
         } else {
+          if (type == QuestionType.trueFalse && answers.length != 1) {
+            issues.add(
+              ImportIssue(
+                '$path.answer',
+                'Type "true_false" accepts exactly one answer.',
+              ),
+            );
+          }
           final keys = choices.map((c) => c.key.toLowerCase()).toSet();
+          final seen = <String>{};
           for (final a in answers) {
             if (!keys.contains(a.toLowerCase())) {
               issues.add(
@@ -265,6 +274,11 @@ class PackageValidator {
                   '$path.answer',
                   'Answer "$a" does not match any choice key.',
                 ),
+              );
+            }
+            if (!seen.add(a.toLowerCase())) {
+              issues.add(
+                ImportIssue('$path.answer', 'Answer "$a" is listed twice.'),
               );
             }
           }
