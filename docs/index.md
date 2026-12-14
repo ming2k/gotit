@@ -50,6 +50,7 @@ Engineering standards, build procedures, manual testing playbooks, and release v
 
 - [Local Development Guide](dev/local-dev.md) — Running `dev` / `prod` flavors, hot reload, IDE debugging, DevTools, testing, migrations, localization, and `dev` demo seeding.
 - [Build & Release Engineering Guide](dev/build-and-release.md) — `dev` / `prod` flavor matrix, Android signing, iOS builds, fail-closed guards, and CI workflows.
+- [Widget Inspector & Diagnostics Guide](dev/widget-inspector.md) — `debugFillProperties` conventions, the privacy rule for diagnostics, and the tests that enforce them.
 - [Documentation Style Guide](dev/documentation/style-guide.md) — Documentation standards, Diátaxis taxonomy, and relative hyperlink hygiene.
 - [Manual Testing & Full-Stack Verification Guide](dev/manual-testing.md) — Comprehensive manual testing suites, testing invariants, exploratory playbooks, and release sign-off checklist.
 

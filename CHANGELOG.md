@@ -6,6 +6,47 @@ semantic versioning.
 
 ## [Unreleased]
 
+### Added
+
+- `packages/ezp`, a pure-Dart package for the `.ezp` format (ADR-0019) with the
+  `ezp` CLI (`validate`, `inspect`, `pack`, `schema`) and a generated JSON
+  Schema (draft 2020-12) for editor completion. Demo banks are now packed and
+  checked with it, and the archives are reproducible.
+- Unified reasoning setting and AI turn lifecycle (ADR-0020): one reasoning
+  control works for every provider, and the tutor shows Connecting,
+  Reasoning, and Writing states.
+- Test tab: a question map for jumping between questions, swipe-to-delete in
+  test history, and a delete action on the result screen.
+- Widget diagnostics for the Flutter Inspector on every configurable widget,
+  without learner content ([Widget Inspector guide](docs/dev/widget-inspector.md)).
+- Release gate `tool/check_release_readiness.sh` and Sentry symbol upload
+  `tool/upload_symbols.sh`. Release bundles are obfuscated with split debug
+  info.
+- End-to-end integration smoke test and a nightly Android emulator workflow.
+
+### Changed
+
+- AI Tutor drawer redesign: a compact header that grows with text size,
+  bubbles for both sides, tighter text, and a new waiting state. The copy
+  button was removed because replies are selectable.
+- Import errors now name the exact question for missing `type`, cloze
+  `answer`, flashcard `front`/`back`, and passage `questions` fields.
+- Tests are organised into `test/unit`, `test/widget`, `test/flows`, and
+  shared `test/support`.
+
+### Fixed
+
+- Layout overflow at large text sizes (200%) or on 320 px phones in the
+  question overview (also at normal size), flashcards, empty states,
+  settings rows, chapter picker, confirmation dialogs, the library header, and
+  the test screen.
+- AI Tutor header buttons and the message field now meet the 48×48 touch
+  target minimum.
+- Confetti respects the system "reduce motion" setting and no longer blocks
+  taps.
+- Importing a non-ZIP file reports an invalid archive instead of a missing
+  `data.json`.
+
 ## [1.1.0] - 2026-12-01
 
 ### Added

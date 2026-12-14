@@ -51,8 +51,23 @@ and known limitations.
 ### Test
 
 ```bash
-flutter test
-flutter analyze
+flutter test                              # unit, widget, and flow tests
+flutter analyze --fatal-infos
+(cd packages/ezp && dart test)            # .ezp format package
+flutter test integration_test --flavor dev -d <device-id>   # on a device
+```
+
+Tests live in `test/unit`, `test/widget`, and `test/flows`, with shared helpers
+in `test/support`.
+
+### Question Packages
+
+Banks are `.ezp` archives ([format reference](docs/reference/package-format.md)).
+The in-repo `ezp` CLI validates and packs them with the same rules the app uses:
+
+```bash
+dart run ezp validate my-bank/
+dart run ezp pack my-bank/ -o my-bank.ezp
 ```
 
 ### Release Builds
@@ -65,8 +80,11 @@ building a production Android release:
 flutter build appbundle --release --flavor prod -t lib/main_prod.dart
 ```
 
-CI runs analysis, tests, a coverage gate, and a debug build. Tagged releases build
-a signed AAB and an unsigned iOS compile check. See
+CI runs analysis, tests (app and `ezp`), a coverage gate, generated-source checks,
+and debug builds. Tagged releases pass `tool/check_release_readiness.sh`, then
+build an obfuscated, signed AAB, upload debug symbols to Sentry, and run an
+unsigned iOS compile check. See the
+[Build & Release Guide](docs/dev/build-and-release.md) and
 `docs/dev/manual-testing.md` for the release checklist.
 
 ### Documentation
@@ -77,4 +95,5 @@ a signed AAB and an unsigned iOS compile check. See
 - [Build & Release Guide](docs/dev/build-and-release.md)
 - [Local Development Guide](docs/dev/local-dev.md)
 - [Manual Testing Guide](docs/dev/manual-testing.md)
+- [Widget Inspector Guide](docs/dev/widget-inspector.md)
 - [Architecture Decision Records](docs/index.md#7-architecture-decision-records-adrs)
