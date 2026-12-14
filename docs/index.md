@@ -84,3 +84,4 @@ Historical record of critical architectural decisions and trade-offs:
 - [ADR-0016: Question Type Scope and Multi-select Grading](adr/0016-question-type-scope.md)
 - [ADR-0017: Practice-Centered Review Loop](adr/0017-practice-centered-review-loop.md)
 - [ADR-0018: Decoupled Tests and Minimalist Review](adr/0018-decoupled-tests-and-minimalist-review.md)
+- [ADR-0020: Unified Reasoning Setting and AI Turn Lifecycle](adr/0020-unified-reasoning-and-ai-turn-lifecycle.md)

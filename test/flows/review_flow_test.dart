@@ -152,6 +152,22 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  /// Runs [action] then pumps frames with real async, so animations that
+  /// trigger SQLite work on completion (route pops, dismissals) can finish.
+  Future<void> settleIo(
+    WidgetTester tester,
+    Future<void> Function() action,
+  ) async {
+    await tester.runAsync(() async {
+      await action();
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+        await Future.delayed(const Duration(milliseconds: 40));
+      }
+    });
+    await tester.pumpAndSettle();
+  }
+
   Future<int> count(String table) async =>
       (await db.rawQuery('SELECT COUNT(*) AS n FROM $table')).single['n']!
           as int;
@@ -177,33 +193,34 @@ void main() {
     expect(find.text('No starred questions'), findsOneWidget);
   });
 
-  testWidgets('Review opens practice on exactly the wrong or starred questions', (
-    tester,
-  ) async {
-    await tester.runAsync(() async {
-      await seedBook();
-      await answerRepo.saveUserAnswer(
-        1,
-        2,
-        const UserAnswer(responses: ['B'], isCorrect: false, answeredAt: 0),
-      );
-      await reviewRepo.setStarred(1, 1, true);
-    });
-    await pump(tester, reviewScreen());
+  testWidgets(
+    'Review opens practice on exactly the wrong or starred questions',
+    (tester) async {
+      await tester.runAsync(() async {
+        await seedBook();
+        await answerRepo.saveUserAnswer(
+          1,
+          2,
+          const UserAnswer(responses: ['B'], isCorrect: false, answeredAt: 0),
+        );
+        await reviewRepo.setStarred(1, 1, true);
+      });
+      await pump(tester, reviewScreen());
 
-    expect(find.text('Mistakes (1)'), findsOneWidget);
-    expect(find.text('Starred (1)'), findsOneWidget);
-    expect(find.byKey(AppKeys.reviewBookTile(1)), findsOneWidget);
+      expect(find.text('Mistakes (1)'), findsOneWidget);
+      expect(find.text('Starred (1)'), findsOneWidget);
+      expect(find.byKey(AppKeys.reviewBookTile(1)), findsOneWidget);
 
-    await tapAndWait(tester, find.byKey(AppKeys.reviewBookTile(1)));
+      await tapAndWait(tester, find.byKey(AppKeys.reviewBookTile(1)));
 
-    expect(find.byType(PracticeScreen), findsOneWidget);
-    expect(find.text('1 / 1'), findsOneWidget);
-    expect(find.textContaining('Chem Q2'), findsOneWidget);
-    // A review run is a snapshot: no chapter switching, no resumable session.
-    expect(find.byKey(AppKeys.practiceChaptersButton), findsNothing);
-    expect(await tester.runAsync(() => count('study_sessions')), 0);
-  });
+      expect(find.byType(PracticeScreen), findsOneWidget);
+      expect(find.text('1 / 1'), findsOneWidget);
+      expect(find.textContaining('Chem Q2'), findsOneWidget);
+      // A review run is a snapshot: no chapter switching, no resumable session.
+      expect(find.byKey(AppKeys.practiceChaptersButton), findsNothing);
+      expect(await tester.runAsync(() => count('study_sessions')), 0);
+    },
+  );
 
   testWidgets('Starred segment opens practice on starred questions only', (
     tester,
@@ -334,13 +351,11 @@ void main() {
       final historyTile = find.byWidgetPredicate(
         (w) =>
             w.key is ValueKey<String> &&
-            (w.key! as ValueKey<String>).value.startsWith('test_history_') &&
-            !(w.key! as ValueKey<String>).value.startsWith(
-              'test_history_delete_',
-            ),
+            (w.key! as ValueKey<String>).value.startsWith('test_history_'),
       );
       expect(historyTile, findsOneWidget);
       expect(find.textContaining('0/2 correct · 00:0'), findsOneWidget);
+      expect(find.text('No tests yet'), findsNothing);
 
       // Reopen test result from TestHub history.
       await tapAndWait(tester, historyTile);
@@ -348,23 +363,49 @@ void main() {
       expect(find.text('0%'), findsOneWidget);
       expect(find.textContaining('Chem Q'), findsNWidgets(2));
 
-      // Pop back and delete the history record.
-      await tester.runAsync(() async {
-        await tester.pageBack();
-        await tester.pump();
-        await Future.delayed(const Duration(milliseconds: 300));
-      });
-      await tester.pumpAndSettle();
+      // Delete the record from its result screen; the hub refreshes on return.
+      await tapAndWait(tester, find.byKey(AppKeys.testResultDeleteButton));
+      await tapAndWait(tester, find.byKey(AppKeys.dialogConfirmButton));
+      expect(find.byType(TestResultScreen), findsNothing);
+      expect(find.text('No tests yet'), findsOneWidget);
+    },
+  );
 
-      final deleteButton = find.byWidgetPredicate(
+  testWidgets(
+    'Test question map jumps between questions; swipe deletes history',
+    (tester) async {
+      await tester.runAsync(seedBook);
+      await pump(tester, testHubScreen());
+
+      await tapAndWait(tester, find.byKey(AppKeys.testHubStartButton));
+      expect(find.text('1 / 2'), findsOneWidget);
+
+      await tapAndWait(tester, find.byKey(AppKeys.testQuestionMapButton));
+      expect(find.text('Question Map'), findsOneWidget);
+      await tapAndWait(tester, find.byKey(AppKeys.testQuestionMapItem(1)));
+      expect(find.text('2 / 2'), findsOneWidget);
+
+      await tapAndWait(tester, find.byKey(AppKeys.testSubmitTopButton));
+      await tapAndWait(tester, find.byKey(AppKeys.dialogConfirmButton));
+      await settleIo(tester, () async {
+        await tester.tap(find.byKey(AppKeys.testFinishButton));
+      });
+
+      final historyTile = find.byWidgetPredicate(
         (w) =>
             w.key is ValueKey<String> &&
-            (w.key! as ValueKey<String>).value.startsWith(
-              'test_history_delete_',
-            ),
+            (w.key! as ValueKey<String>).value.startsWith('test_history_'),
       );
-      await tapAndWait(tester, deleteButton);
-      await tapAndWait(tester, find.byKey(AppKeys.dialogConfirmButton));
+      expect(historyTile, findsOneWidget);
+
+      await tester.drag(historyTile, const Offset(-600, 0));
+      await tester.pumpAndSettle();
+      // Confirming lets the dismiss animation finish, which then deletes and
+      // reloads; drive frames with real async so that SQLite work completes.
+      await settleIo(tester, () async {
+        await tester.tap(find.byKey(AppKeys.dialogConfirmButton));
+      });
+      expect(historyTile, findsNothing);
       expect(find.text('No tests yet'), findsOneWidget);
     },
   );

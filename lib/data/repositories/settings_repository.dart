@@ -30,12 +30,13 @@ class SettingsRepository extends ChangeNotifier {
   static const String keyAiContextAnswer = 'ai_context_include_answer';
   static const String keyAiContextExplanation =
       'ai_context_include_explanation';
-  static const String keyAiThinkingMode = 'ai_thinking_mode';
-  static const String keyAiReasoningEffort = 'ai_reasoning_effort';
+  static const String keyAiReasoning = 'ai_reasoning';
   static const String keyAiConnectionProfiles = 'ai_connection_profiles_v2';
 
   static const String _legacyKeyAiApiKey = 'ai_api_key';
   static const String _legacyKeyAiConnectionProfiles = 'ai_connection_profiles';
+  static const String _legacyKeyAiThinkingMode = 'ai_thinking_mode';
+  static const String _legacyKeyAiReasoningEffort = 'ai_reasoning_effort';
 
   static const String defaultSystemPrompt =
       'You are a helpful study assistant. Please explain questions and answers in a concise and clear manner.';
@@ -65,6 +66,7 @@ class SettingsRepository extends ChangeNotifier {
     if (resolvedPrefs.containsKey(_legacyKeyAiConnectionProfiles)) {
       await resolvedPrefs.remove(_legacyKeyAiConnectionProfiles);
     }
+    await _migrateReasoning(resolvedPrefs);
 
     final repo = SettingsRepository(
       resolvedPrefs,
@@ -73,6 +75,27 @@ class SettingsRepository extends ChangeNotifier {
     repo._aiApiKey =
         await repo._secretStore.read(secretKeyFor(repo.aiProvider)) ?? '';
     return repo;
+  }
+
+  /// Folds the retired thinking-mode switch and effort keys into
+  /// [keyAiReasoning]. Saved provider profiles migrate lazily in
+  /// [AiConnectionProfile.fromMap] and are rewritten on the next save.
+  static Future<void> _migrateReasoning(SharedPreferences prefs) async {
+    final hasLegacy =
+        prefs.containsKey(_legacyKeyAiThinkingMode) ||
+        prefs.containsKey(_legacyKeyAiReasoningEffort);
+    if (!hasLegacy) return;
+    if (!prefs.containsKey(keyAiReasoning)) {
+      await prefs.setString(
+        keyAiReasoning,
+        AiConnectionProfile.legacyReasoning(
+          prefs.getString(_legacyKeyAiThinkingMode),
+          prefs.getString(_legacyKeyAiReasoningEffort),
+        ),
+      );
+    }
+    await prefs.remove(_legacyKeyAiThinkingMode);
+    await prefs.remove(_legacyKeyAiReasoningEffort);
   }
 
   static String secretKeyFor(String providerId) => 'ai.api_key.$providerId';
@@ -114,9 +137,8 @@ class SettingsRepository extends ChangeNotifier {
   bool get aiContextIncludeAnswer => _prefs.getBool(keyAiContextAnswer) ?? true;
   bool get aiContextIncludeExplanation =>
       _prefs.getBool(keyAiContextExplanation) ?? true;
-  String get aiThinkingMode =>
-      _prefs.getString(keyAiThinkingMode) ?? 'disabled';
-  String get aiReasoningEffort => _prefs.getString(keyAiReasoningEffort) ?? '';
+  AiReasoning get aiReasoning =>
+      AiReasoning.fromId(_prefs.getString(keyAiReasoning));
 
   Map<String, AiConnectionProfile> get aiConnectionProfiles {
     final jsonStr = _prefs.getString(keyAiConnectionProfiles) ?? '';
@@ -132,8 +154,7 @@ class SettingsRepository extends ChangeNotifier {
           selectedModel: aiModel,
           projectId: aiProjectId,
           location: aiLocation,
-          thinkingMode: aiThinkingMode,
-          reasoningEffort: aiReasoningEffort,
+          reasoning: aiReasoning.id,
         );
   }
 
@@ -218,14 +239,7 @@ class SettingsRepository extends ChangeNotifier {
     await _prefs.setString(keyAiModel, model);
     await _prefs.setString(keyAiProjectId, savedProfile?.projectId ?? '');
     await _prefs.setString(keyAiLocation, savedProfile?.location ?? '');
-    await _prefs.setString(
-      keyAiThinkingMode,
-      savedProfile?.thinkingMode ?? 'disabled',
-    );
-    await _prefs.setString(
-      keyAiReasoningEffort,
-      savedProfile?.reasoningEffort ?? '',
-    );
+    await _prefs.setString(keyAiReasoning, savedProfile?.reasoning ?? 'auto');
 
     _aiApiKey = targetKey;
     notifyListeners();
@@ -302,15 +316,9 @@ class SettingsRepository extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> setAiThinkingMode(String value) async {
-    await _prefs.setString(keyAiThinkingMode, value);
-    await _saveCurrentProfile(thinkingMode: value);
-    notifyListeners();
-  }
-
-  Future<void> setAiReasoningEffort(String value) async {
-    await _prefs.setString(keyAiReasoningEffort, value);
-    await _saveCurrentProfile(reasoningEffort: value);
+  Future<void> setAiReasoning(AiReasoning value) async {
+    await _prefs.setString(keyAiReasoning, value.id);
+    await _saveCurrentProfile(reasoning: value.id);
     notifyListeners();
   }
 
@@ -320,8 +328,7 @@ class SettingsRepository extends ChangeNotifier {
     String? selectedModel,
     String? projectId,
     String? location,
-    String? thinkingMode,
-    String? reasoningEffort,
+    String? reasoning,
   }) async {
     final current = getActiveAiProfile();
     final updated = current.copyWith(
@@ -330,8 +337,7 @@ class SettingsRepository extends ChangeNotifier {
       selectedModel: selectedModel,
       projectId: projectId,
       location: location,
-      thinkingMode: thinkingMode,
-      reasoningEffort: reasoningEffort,
+      reasoning: reasoning,
     );
     final profiles = Map<String, AiConnectionProfile>.from(
       aiConnectionProfiles,

@@ -31,7 +31,7 @@ GotIt separates **Provider** (service authority and credentials), **Protocol** (
    - Choose `OpenAI` to connect directly via modern Responses API with an official OpenAI API key.
    - Choose `Custom Gateway` if connecting to private relays, Ollama, or third-party proxies.
 4. If using a multi-protocol provider (`Google AI Studio`, `Estuary`, or `Custom Gateway`), select the **Wire Protocol**:
-   - `Google AI Studio (Native SSE)` sends native requests to `{Base URL}/v1beta/models/...:streamGenerateContent` with native top-level `system_instruction`, strict alternating role contents, and thinking budget controls.
+   - `Google AI Studio (Native SSE)` sends native requests to `{Base URL}/v1beta/models/...:streamGenerateContent` with native top-level `system_instruction`, strict alternating role contents, and the unified **Reasoning** level mapped to a thinking budget (see [ADR-0020](../adr/0020-unified-reasoning-and-ai-turn-lifecycle.md)).
    - `OpenAI (Chat Completions)` connects via standard completions (e.g. Google AI Studio's `/v1beta/openai/chat/completions` or custom proxy `/v1/chat/completions`).
    - `OpenAI (Responses API)` sends modern Responses requests to `{Base URL}/v1/responses`.
 5. Select or enter the **Model**:

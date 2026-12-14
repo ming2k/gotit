@@ -16,8 +16,6 @@
   "reload": "Reload",
   "retry": "Retry",
   "backToBook": "Back to Book",
-  "ready": "Ready",
-  "noKey": "No Key",
   "manage": "Manage",
   "system": "System",
   "light": "Light",
@@ -307,14 +305,6 @@
       }
     }
   },
-  "failedToStartAiStream": "Failed to start AI stream: {error}",
-  "@failedToStartAiStream": {
-    "placeholders": {
-      "error": {
-        "type": "String"
-      }
-    }
-  },
   "aiError": "Error: {error}",
   "@aiError": {
     "placeholders": {
@@ -390,8 +380,6 @@
   "testTitle": "Test",
   "settings": "Settings",
   "preferences": "Preferences",
-  "preferencesAi": "Preferences & AI",
-  "customizePractice": "Customize your practice workflow and intelligence settings",
   "appearance": "Appearance",
   "practiceFeedback": "Practice & Feedback",
   "dataStorage": "Data & Storage",
@@ -478,8 +466,6 @@
     }
   },
   "systemPromptRestored": "System prompt restored to default.",
-  "reasoningThinkingMode": "Reasoning / Thinking Mode",
-  "effort": "Effort",
   "effortLow": "Low",
   "effortMedium": "Medium",
   "effortHigh": "High",
@@ -489,7 +475,7 @@
   "aiProtocolLabel": "Protocol",
   "aiModelLabel": "Model",
   "aiModelReasoning": "Model & Reasoning",
-  "aiModelReasoningDescription": "Reasoning trades response speed for deeper step-by-step analysis. Higher effort is slower and uses more tokens.",
+  "aiModelReasoningDescription": "Auto lets the model decide how much to reason. Reasoning models always reason; a level only bounds it. Higher levels are slower and use more tokens.",
   "sampleDataQa": "Sample Data & QA",
   "sampleDataDescription": "Seeds 7 verified question banks covering Multiple Choice, True/False, Fill in Blank, Cloze, Flashcards, and Reading Passage.",
   "builtInDemoBanks": "Built-in Demo Banks",
@@ -584,8 +570,7 @@
   "loadFailed": "Could not load this content.",
   "tryAgain": "Try Again",
   "aiKeyMissing": "AI API key is not configured. Add it in Settings → AI Tutor.",
-  "aiTimeout": "The AI provider did not respond in time. Try again.",
-  "aiRequestFailed": "The AI request failed. Check your provider configuration and network.",
+  "aiTimeout": "The AI provider did not respond in time. Reasoning models can take a while to start; try again or choose a lower reasoning level.",
   "exportDiagnostics": "Export Diagnostics",
   "diagnosticsUnavailable": "No local diagnostics are available yet.",
   "diagnosticsExport": "GotIt diagnostics",
@@ -614,6 +599,7 @@
   "testScope": "Scope",
   "wholeBook": "Whole Book",
   "startTest": "Start Test",
+  "questionMap": "Question Map",
   "testHistory": "Test History",
   "noTestsYet": "No tests yet",
   "noTestsYetMessage": "Configure a test above to evaluate yourself.",
@@ -687,5 +673,35 @@
       }
     }
   },
-  "practiceMistakes": "Practice Mistakes"
+  "practiceMistakes": "Practice Mistakes",
+  "aiTutorEmptyTitle": "How can I help with this question?",
+  "aiTutorEmptySubtitle": "Pick a starting point below, or ask anything in your own words.",
+  "aiPromptExplain": "Explain this question",
+  "aiPromptWhyAnswer": "Why is this the correct answer?",
+  "aiPromptWrongOptions": "Why are the other options wrong?",
+  "aiPromptStepByStep": "Walk me through it step by step",
+  "aiPromptKeyConcept": "What concept is this testing?",
+  "aiModelNotConfigured": "Model not configured",
+  "aiJumpToLatest": "Jump to latest",
+  "close": "Close",
+  "send": "Send",
+  "stopGenerating": "Stop generating",
+  "reasoning": "Reasoning",
+  "reasoningAuto": "Auto",
+  "aiConnecting": "Connecting…",
+  "aiReasoningInProgress": "Reasoning…",
+  "aiWriting": "Writing…",
+  "aiRetry": "Retry",
+  "aiEmptyResponse": "The model finished without an answer. Try again, or pick a different model or reasoning level.",
+  "aiRequestFailedDetail": "The AI request failed: {detail}",
+  "@aiRequestFailedDetail": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "aiSetUpTitle": "Set up the AI Tutor",
+  "aiSetUpMessage": "Add an API key for your AI provider to ask questions about this question.",
+  "aiOpenSettings": "Open AI Tutor Settings"
 }

@@ -7,21 +7,22 @@ import '../../../core/utils/formatters.dart';
 import '../../../data/database/app_database.dart';
 import '../../../data/models/practice_scope.dart';
 import '../../../data/models/question.dart';
-import '../../../data/models/question_type.dart';
 import '../../../data/models/test_snapshot.dart';
 import '../../../data/models/user_answer.dart';
 import '../../../data/repositories/book_repository.dart';
 import '../../../data/repositories/question_repository.dart';
 import '../../../data/repositories/study_session_repository.dart';
-import '../../../domain/import/cloze_template.dart';
 import '../../../domain/services/package_service.dart';
 import '../../../l10n/l10n.dart';
 import '../../../platform/app_paths.dart';
 import '../../../platform/file_dialog.dart';
 import '../../common/error_state.dart';
 import '../../common/markdown_view.dart';
-import '../../common/metric_card.dart';
+import '../../common/confirmation_dialog.dart';
+import '../../common/mnemora_card.dart';
 import '../practice/practice_screen.dart';
+import '../../../data/models/question_type.dart';
+import '../../../domain/import/cloze_template.dart';
 
 /// Score, counts, and per-question review of one simulated test.
 ///
@@ -56,11 +57,15 @@ class TestResultView extends StatelessWidget {
     final unanswered = total - correctCount - wrongCount;
     final accuracy = total > 0 ? (correctCount / total * 100).round() : 0;
 
+    final scoreColor = accuracy >= 60
+        ? AppColors.successColor
+        : AppColors.errorColor;
+
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
         Container(
-          padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
+          padding: const EdgeInsets.fromLTRB(16, 24, 16, 16),
           decoration: BoxDecoration(
             color: theme.colorScheme.surfaceContainerLow,
             borderRadius: BorderRadius.circular(20),
@@ -71,9 +76,7 @@ class TestResultView extends StatelessWidget {
                 '$accuracy%',
                 style: theme.textTheme.displayMedium?.copyWith(
                   fontWeight: FontWeight.bold,
-                  color: accuracy >= 60
-                      ? AppColors.successColor
-                      : AppColors.errorColor,
+                  color: scoreColor,
                 ),
               ),
               const SizedBox(height: 4),
@@ -87,51 +90,55 @@ class TestResultView extends StatelessWidget {
                   fontWeight: FontWeight.bold,
                 ),
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 4),
               Text(
                 context.l10n.timeSpent(
                   Formatters.formatSeconds(elapsedSeconds),
                 ),
-                style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 20),
+              Row(
+                children: [
+                  Expanded(
+                    child: _Stat(
+                      label: context.l10n.correct,
+                      value: correctCount,
+                      color: AppColors.successColor,
+                    ),
+                  ),
+                  Expanded(
+                    child: _Stat(
+                      label: context.l10n.wrong,
+                      value: wrongCount,
+                      color: AppColors.errorColor,
+                    ),
+                  ),
+                  Expanded(
+                    child: _Stat(
+                      label: context.l10n.unanswered,
+                      value: unanswered,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
         ),
-        const SizedBox(height: 16),
-        Row(
-          children: [
-            Expanded(
-              child: MetricCard(
-                label: context.l10n.correct,
-                value: '$correctCount',
-                valueColor: AppColors.successColor,
-              ),
+        const SizedBox(height: 28),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Text(
+            context.l10n.questionReview,
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.bold,
             ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: MetricCard(
-                label: context.l10n.wrong,
-                value: '$wrongCount',
-                valueColor: AppColors.errorColor,
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: MetricCard(
-                label: context.l10n.unanswered,
-                value: '$unanswered',
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 24),
-        Text(
-          context.l10n.questionReview,
-          style: theme.textTheme.titleMedium?.copyWith(
-            fontWeight: FontWeight.bold,
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 10),
         for (final (index, question) in questions.indexed)
           _ReviewTile(
             index: index,
@@ -139,26 +146,68 @@ class TestResultView extends StatelessWidget {
             answer: answers[question.id],
             imageBasePath: imageBasePath,
           ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 12),
         if (wrongCount > 0) ...[
-          FilledButton.icon(
+          FilledButton(
             key: AppKeys.testPracticeMistakesButton,
+            style: _actionStyle(FilledButton.styleFrom),
             onPressed: onPracticeMistakes,
-            icon: const Icon(Icons.replay_rounded),
-            label: Text(context.l10n.practiceTestMistakes),
+            child: Text(context.l10n.practiceTestMistakes),
           ),
           const SizedBox(height: 8),
           OutlinedButton(
             key: AppKeys.testFinishButton,
+            style: _actionStyle(OutlinedButton.styleFrom),
             onPressed: onDone,
             child: Text(context.l10n.done),
           ),
         ] else
           FilledButton(
             key: AppKeys.testFinishButton,
+            style: _actionStyle(FilledButton.styleFrom),
             onPressed: onDone,
             child: Text(context.l10n.done),
           ),
+      ],
+    );
+  }
+
+  static ButtonStyle _actionStyle(
+    ButtonStyle Function({Size? minimumSize, OutlinedBorder? shape}) styleFrom,
+  ) => styleFrom(
+    minimumSize: const Size.fromHeight(48),
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+  );
+}
+
+class _Stat extends StatelessWidget {
+  final String label;
+  final int value;
+  final Color color;
+
+  const _Stat({required this.label, required this.value, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      children: [
+        Text(
+          '$value',
+          style: theme.textTheme.titleLarge?.copyWith(
+            fontWeight: FontWeight.bold,
+            color: color,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.labelMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
       ],
     );
   }
@@ -187,23 +236,46 @@ class _ReviewTile extends StatelessWidget {
     final isUnanswered = answer == null || answer.isCorrect == null;
     final isCorrect = answer?.isCorrect == true;
 
-    return Card(
-      margin: const EdgeInsets.only(bottom: 10),
+    final statusColor = isUnanswered
+        ? theme.colorScheme.onSurfaceVariant
+        : (isCorrect ? AppColors.successColor : AppColors.errorColor);
+    final noBorder = const RoundedRectangleBorder(side: BorderSide.none);
+
+    return MnemoraCard(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: EdgeInsets.zero,
       child: ExpansionTile(
-        leading: CircleAvatar(
-          radius: 14,
-          backgroundColor: isUnanswered
-              ? theme.colorScheme.surfaceContainerHighest
-              : (isCorrect ? AppColors.successColor : AppColors.errorColor),
+        shape: noBorder,
+        collapsedShape: noBorder,
+        tilePadding: const EdgeInsets.fromLTRB(12, 2, 12, 2),
+        childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+        leading: Container(
+          width: 28,
+          height: 28,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: isUnanswered
+                ? theme.colorScheme.surfaceContainerHighest
+                : statusColor.withValues(alpha: 0.14),
+            borderRadius: BorderRadius.circular(8),
+          ),
           child: Text(
             '${index + 1}',
-            style: TextStyle(
-              fontSize: 12,
-              color: isUnanswered ? theme.colorScheme.onSurface : Colors.white,
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: statusColor,
+              fontWeight: FontWeight.w700,
             ),
           ),
         ),
-        title: Text(stem, maxLines: 1, overflow: TextOverflow.ellipsis),
+        title: Text(
+          stem,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            fontWeight: FontWeight.w500,
+          ),
+        ),
         subtitle: Text(
           isUnanswered
               ? context.l10n.notAnsweredAnswer(question.answerLabel)
@@ -211,27 +283,23 @@ class _ReviewTile extends StatelessWidget {
                   answer.responseLabel,
                   question.answerLabel,
                 ),
-          style: TextStyle(
-            color: isUnanswered
-                ? theme.colorScheme.onSurfaceVariant
-                : (isCorrect ? AppColors.successColor : AppColors.errorColor),
-            fontSize: 12,
-          ),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.bodySmall?.copyWith(color: statusColor),
         ),
         children: [
-          Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                MarkdownView(
-                  data: question.content,
-                  imageBasePath: imageBasePath,
-                ),
-                if (question.explanation.isNotEmpty) ...[
-                  const SizedBox(height: 10),
-                  const Divider(),
-                  const SizedBox(height: 6),
+          MarkdownView(data: question.content, imageBasePath: imageBasePath),
+          if (question.explanation.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surfaceContainerLow,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
                   Text(
                     context.l10n.explanationColon,
                     style: theme.textTheme.labelMedium?.copyWith(
@@ -244,16 +312,16 @@ class _ReviewTile extends StatelessWidget {
                     imageBasePath: imageBasePath,
                   ),
                 ],
-              ],
+              ),
             ),
-          ),
+          ],
         ],
       ),
     );
   }
 }
 
-/// A past test reopened from Book Detail's test history.
+/// A past test reopened from the Test hub's history.
 class TestResultScreen extends StatefulWidget {
   final int sessionId;
 
@@ -345,10 +413,35 @@ class _TestResultScreenState extends State<TestResultScreen> {
     }
   }
 
+  Future<void> _delete() async {
+    final confirmed = await ConfirmationDialog.show(
+      context: context,
+      title: context.l10n.deleteTestRecord,
+      message: context.l10n.deleteTestRecordMessage,
+      confirmText: context.l10n.delete,
+      isDestructive: true,
+    );
+    if (!confirmed) return;
+    await StudySessionRepository(_database).deleteSession(widget.sessionId);
+    if (mounted) Navigator.of(context).pop();
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(context.l10n.testResults)),
+      appBar: AppBar(
+        title: Text(context.l10n.testResults),
+        actions: [
+          if (!_isLoading && !_failed)
+            IconButton(
+              key: AppKeys.testResultDeleteButton,
+              tooltip: context.l10n.delete,
+              icon: const Icon(Icons.delete_outline_rounded),
+              onPressed: _delete,
+            ),
+          const SizedBox(width: 4),
+        ],
+      ),
       body: _failed
           ? ErrorState(onRetry: _load)
           : _isLoading

@@ -9,7 +9,6 @@ import '../../../data/database/app_database.dart';
 import '../../../data/models/book.dart';
 import '../../../data/models/practice_scope.dart';
 import '../../../data/models/question.dart';
-import '../../../data/models/question_type.dart';
 import '../../../data/models/study_session.dart';
 import '../../../data/models/test_snapshot.dart';
 import '../../../data/models/user_answer.dart';
@@ -18,7 +17,6 @@ import '../../../data/repositories/question_repository.dart';
 import '../../../data/repositories/settings_repository.dart';
 import '../../../data/repositories/study_result_repository.dart';
 import '../../../data/repositories/study_session_repository.dart';
-import '../../../domain/import/cloze_template.dart';
 import '../../../domain/services/package_service.dart';
 import '../../../l10n/l10n.dart';
 import '../../../platform/app_paths.dart';
@@ -31,6 +29,8 @@ import '../practice/components/choice_question_view.dart';
 import '../practice/components/cloze_input_view.dart';
 import '../practice/practice_screen.dart';
 import 'test_result_view.dart';
+import '../../../data/models/question_type.dart';
+import '../../../domain/import/cloze_template.dart';
 
 class TestScreen extends StatefulWidget {
   final int bookId;
@@ -353,31 +353,31 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
     final stem = currentQ.questionType == QuestionType.cloze
         ? ClozeTemplate.parse(currentQ.content).stemMarkdown
         : currentQ.content;
+    final isLast = _currentIndex == total - 1;
 
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          '${_book?.displayName ?? context.l10n.testTitle} '
-          '(${_currentIndex + 1}/$total)',
+          _book?.displayName ?? context.l10n.testTitle,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
         ),
         actions: [
-          Center(
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: theme.colorScheme.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Text(
-                Formatters.formatSeconds(_elapsedSeconds),
-                style: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 13,
-                ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              color: theme.colorScheme.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Text(
+              Formatters.formatSeconds(_elapsedSeconds),
+              style: theme.textTheme.labelLarge?.copyWith(
+                fontWeight: FontWeight.bold,
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 4),
           TextButton(
             key: AppKeys.testSubmitTopButton,
             onPressed: _isSubmitting ? null : _finishTest,
@@ -395,8 +395,40 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
       body: Column(
         children: [
           LinearProgressIndicator(value: (_currentIndex + 1) / total),
+          InkWell(
+            key: AppKeys.testQuestionMapButton,
+            onTap: _openQuestionMap,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+              child: Row(
+                children: [
+                  Text(
+                    '${_currentIndex + 1} / $total',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const Spacer(),
+                  Text(
+                    context.l10n.questionAnsweredCount(_answers.length),
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(width: 2),
+                  Icon(
+                    Icons.expand_more_rounded,
+                    size: 18,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Divider(height: 1, color: theme.colorScheme.outlineVariant),
           Expanded(
             child: SingleChildScrollView(
+              key: ValueKey(currentQ.id),
               padding: const EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -435,8 +467,7 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
               ),
             ),
           ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          DecoratedBox(
             decoration: BoxDecoration(
               color: theme.colorScheme.surface,
               border: Border(
@@ -444,35 +475,167 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
               ),
             ),
             child: SafeArea(
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  FilledButton.tonal(
-                    key: AppKeys.testPrevButton,
-                    onPressed: _currentIndex > 0
-                        ? () => setState(() => _currentIndex--)
-                        : null,
-                    child: Text(context.l10n.previous),
-                  ),
-                  Text(context.l10n.questionAnsweredCount(_answers.length)),
-                  FilledButton(
-                    key: AppKeys.testNextButton,
-                    onPressed: _isSubmitting
-                        ? null
-                        : (_currentIndex < total - 1
-                              ? () => setState(() => _currentIndex++)
-                              : _finishTest),
-                    child: Text(
-                      _currentIndex < total - 1
-                          ? context.l10n.next
-                          : context.l10n.submit,
+              top: false,
+              minimum: const EdgeInsets.only(bottom: 12),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        key: AppKeys.testPrevButton,
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size.fromHeight(48),
+                        ),
+                        onPressed: _currentIndex > 0
+                            ? () => _goTo(_currentIndex - 1)
+                            : null,
+                        child: Text(context.l10n.previous),
+                      ),
                     ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: FilledButton(
+                        key: AppKeys.testNextButton,
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size.fromHeight(48),
+                        ),
+                        onPressed: _isSubmitting
+                            ? null
+                            : (isLast
+                                  ? _finishTest
+                                  : () => _goTo(_currentIndex + 1)),
+                        child: Text(
+                          isLast ? context.l10n.submit : context.l10n.next,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _goTo(int index) {
+    if (index < 0 || index >= _questions.length) return;
+    setState(() => _currentIndex = index);
+  }
+
+  Future<void> _openQuestionMap() async {
+    final selected = await showModalBottomSheet<int>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (sheetContext) {
+        final theme = Theme.of(sheetContext);
+        return SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.6,
+            ),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    context.l10n.questionMap,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    context.l10n.questionAnsweredCount(_answers.length),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final (index, q) in _questions.indexed)
+                        _QuestionMapCell(
+                          key: AppKeys.testQuestionMapItem(index),
+                          number: index + 1,
+                          isAnswered: _answers.containsKey(q.id),
+                          isCurrent: index == _currentIndex,
+                          onTap: () => Navigator.of(sheetContext).pop(index),
+                        ),
+                    ],
                   ),
                 ],
               ),
             ),
           ),
-        ],
+        );
+      },
+    );
+    if (selected != null && mounted) _goTo(selected);
+  }
+}
+
+class _QuestionMapCell extends StatelessWidget {
+  final int number;
+  final bool isAnswered;
+  final bool isCurrent;
+  final VoidCallback onTap;
+
+  const _QuestionMapCell({
+    super.key,
+    required this.number,
+    required this.isAnswered,
+    required this.isCurrent,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final background = isAnswered
+        ? scheme.primaryContainer
+        : scheme.surfaceContainerLow;
+    final foreground = isAnswered
+        ? scheme.onPrimaryContainer
+        : scheme.onSurfaceVariant;
+
+    return Semantics(
+      button: true,
+      selected: isCurrent,
+      child: Material(
+        color: background,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+          side: BorderSide(
+            color: isCurrent
+                ? scheme.primary
+                : scheme.outlineVariant.withValues(alpha: 0.6),
+            width: isCurrent ? 2 : 0.8,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: SizedBox(
+            width: 44,
+            height: 44,
+            child: Center(
+              child: Text(
+                '$number',
+                style: TextStyle(
+                  color: foreground,
+                  fontWeight: isCurrent ? FontWeight.bold : FontWeight.w500,
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

@@ -212,8 +212,8 @@ void main() {
               timestamp: 2,
             ),
           ],
-          thinkingMode: 'enabled',
-          reasoningEffort: 'high',
+          reasoning: AiReasoning.high,
+          modelReasons: true,
         );
         final decoded = jsonDecode(body) as Map<String, dynamic>;
         expect(decoded['model'], 'deepseek-reasoner');
@@ -262,11 +262,12 @@ void main() {
       final chunk2 = '{"type":"response.text.delta","delta":"world"}';
       expect(AiProtocol.responses.parseSseDataChunk(chunk2), ['world']);
 
-      // Reasoning delta
+      // Reasoning delta: progress only, never part of the answer
       final chunk3 =
           '{"type":"response.reasoning_text.delta","delta":"Let us analyze step by step."}';
-      expect(AiProtocol.responses.parseSseDataChunk(chunk3), [
-        'Let us analyze step by step.',
+      expect(AiProtocol.responses.parseSseDataChunk(chunk3), isEmpty);
+      expect(AiProtocol.responses.parseSseEvents(chunk3), [
+        isA<AiReasoningProgress>(),
       ]);
 
       // Content part delta object
@@ -407,8 +408,8 @@ void main() {
             timestamp: 3,
           ),
         ],
-        thinkingMode: 'enabled',
-        reasoningEffort: 'high',
+        reasoning: AiReasoning.high,
+        modelReasons: true,
       );
 
       final decoded = jsonDecode(bodyStr) as Map<String, dynamic>;
@@ -433,11 +434,12 @@ void main() {
       expect(userParts[1]['text'], 'Second user prompt consecutive');
       expect(contents[1]['role'], 'model');
 
-      // 3. ThinkingConfig with reasoning budget and thoughts suppression
+      // 3. Reasoning budget; thought summaries are streamed so the response
+      // starts while the model reasons (the parser drops their text).
       expect(decoded.containsKey('generationConfig'), true);
       final genConfig = decoded['generationConfig'] as Map<String, dynamic>;
       expect(genConfig['thinkingConfig']['thinkingBudget'], 8192);
-      expect(genConfig['thinkingConfig']['includeThoughts'], false);
+      expect(genConfig['thinkingConfig']['includeThoughts'], true);
 
       // 4. Educational safety settings configured to BLOCK_ONLY_HIGH
       expect(decoded.containsKey('safetySettings'), true);
@@ -466,6 +468,10 @@ void main() {
       });
       final parsed = AiProtocol.gemini.parseSseDataChunk(chunkWithThought);
       expect(parsed, ['The solution is x = 3.']);
+      expect(AiProtocol.gemini.parseSseEvents(chunkWithThought), [
+        isA<AiReasoningProgress>(),
+        const AiTextDelta('The solution is x = 3.'),
+      ]);
 
       // 2. Mid-stream error event
       final errorChunk = jsonEncode({
@@ -475,9 +481,8 @@ void main() {
           'status': 'RESOURCE_EXHAUSTED',
         },
       });
-      final errorParsed = AiProtocol.gemini.parseSseDataChunk(errorChunk);
-      expect(errorParsed, [
-        '\n[Google AI Studio Error: Resource has been exhausted]',
+      expect(AiProtocol.gemini.parseSseEvents(errorChunk), [
+        const AiStreamFailure('Resource has been exhausted'),
       ]);
 
       // 3. Prompt feedback block reason

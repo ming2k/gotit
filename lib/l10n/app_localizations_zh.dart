@@ -63,12 +63,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get backToBook => '返回题库';
 
   @override
-  String get ready => '已配置';
-
-  @override
-  String get noKey => '未配置';
-
-  @override
   String get manage => '管理';
 
   @override
@@ -418,11 +412,6 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String failedToStartAiStream(String error) {
-    return 'AI 流式请求启动失败：$error';
-  }
-
-  @override
   String aiError(String error) {
     return '错误：$error';
   }
@@ -495,12 +484,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get preferences => '偏好设置';
-
-  @override
-  String get preferencesAi => '偏好与 AI';
-
-  @override
-  String get customizePractice => '自定义练习流程与智能设置';
 
   @override
   String get appearance => '外观';
@@ -647,12 +630,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get systemPromptRestored => '系统提示词已恢复默认。';
 
   @override
-  String get reasoningThinkingMode => '推理 / 思考模式';
-
-  @override
-  String get effort => '强度';
-
-  @override
   String get effortLow => '低';
 
   @override
@@ -682,7 +659,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get aiModelReasoningDescription =>
-      '推理模式以响应速度换取更深入的逐步分析。强度越高，响应越慢，消耗的 Token 越多。';
+      '“自动”由模型自行决定推理深度。推理模型始终会推理，级别只用于限制推理量；级别越高，响应越慢，消耗的 Token 越多。';
 
   @override
   String get sampleDataQa => '示例数据与质量验证';
@@ -847,10 +824,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aiKeyMissing => '尚未配置 AI API 密钥。请在“设置 → AI 辅导”中添加。';
 
   @override
-  String get aiTimeout => 'AI 服务响应超时，请重试。';
-
-  @override
-  String get aiRequestFailed => 'AI 请求失败，请检查服务商配置与网络。';
+  String get aiTimeout => 'AI 服务响应超时。推理模型可能需要较长时间才开始输出，请重试或选择更低的推理级别。';
 
   @override
   String get exportDiagnostics => '导出诊断日志';
@@ -916,6 +890,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get startTest => '开始测试';
+
+  @override
+  String get questionMap => '题目导航';
 
   @override
   String get testHistory => '测试记录';
@@ -988,4 +965,75 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get practiceMistakes => '练习错题';
+
+  @override
+  String get aiTutorEmptyTitle => '关于这道题，想了解什么？';
+
+  @override
+  String get aiTutorEmptySubtitle => '从下面选一个开始，或直接用自己的话提问。';
+
+  @override
+  String get aiPromptExplain => '讲解这道题';
+
+  @override
+  String get aiPromptWhyAnswer => '为什么是这个答案？';
+
+  @override
+  String get aiPromptWrongOptions => '其他选项错在哪里？';
+
+  @override
+  String get aiPromptStepByStep => '一步步带我解题';
+
+  @override
+  String get aiPromptKeyConcept => '这道题考查什么知识点？';
+
+  @override
+  String get aiModelNotConfigured => '未配置模型';
+
+  @override
+  String get aiJumpToLatest => '回到最新';
+
+  @override
+  String get close => '关闭';
+
+  @override
+  String get send => '发送';
+
+  @override
+  String get stopGenerating => '停止生成';
+
+  @override
+  String get reasoning => '推理';
+
+  @override
+  String get reasoningAuto => '自动';
+
+  @override
+  String get aiConnecting => '连接中…';
+
+  @override
+  String get aiReasoningInProgress => '推理中…';
+
+  @override
+  String get aiWriting => '正在撰写…';
+
+  @override
+  String get aiRetry => '重试';
+
+  @override
+  String get aiEmptyResponse => '模型结束时没有给出回答。请重试，或换一个模型或推理级别。';
+
+  @override
+  String aiRequestFailedDetail(String detail) {
+    return 'AI 请求失败：$detail';
+  }
+
+  @override
+  String get aiSetUpTitle => '设置 AI 辅导';
+
+  @override
+  String get aiSetUpMessage => '为你的 AI 服务商添加 API 密钥后，即可针对本题提问。';
+
+  @override
+  String get aiOpenSettings => '打开 AI 辅导设置';
 }

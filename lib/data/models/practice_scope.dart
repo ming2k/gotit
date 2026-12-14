@@ -84,5 +84,6 @@ final class QuestionIdsScope extends PracticeScope {
       other is QuestionIdsScope && listEquals(other.questionIds, questionIds);
 
   @override
-  int get hashCode => Object.hash(QuestionIdsScope, Object.hashAll(questionIds));
+  int get hashCode =>
+      Object.hash(QuestionIdsScope, Object.hashAll(questionIds));
 }

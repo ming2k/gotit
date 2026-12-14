@@ -88,6 +88,16 @@ class AiService {
 
   bool get isConfigured => _settings.aiApiKey.trim().isNotEmpty;
 
+  /// Human-readable name of the model the next request will use.
+  String get modelDisplayName => AiProviderCatalog.modelDisplayFor(
+    _settings.aiProvider,
+    _settings.aiModel,
+  );
+
+  /// Human-readable name of the provider the next request will be sent to.
+  String get providerDisplayName =>
+      AiProviderCatalog.providerName(_settings.aiProvider);
+
   String buildQuestionContext(Question question) {
     final buffer = StringBuffer();
     if (_settings.aiContextIncludeStem && question.content.isNotEmpty) {
@@ -120,7 +130,33 @@ class AiService {
     return buffer.toString().trim();
   }
 
+  /// Whether the active model reasons, per [AiProviderCatalog.supportsReasoning].
+  bool get modelReasons => AiProviderCatalog.supportsReasoning(
+    _settings.aiProvider,
+    _settings.aiModel,
+  );
+
+  /// The answer text only. See [streamChatEvents] for lifecycle events.
   Stream<String> streamChat({
+    required Question question,
+    required List<ChatMessage> history,
+  }) async* {
+    await for (final event in streamChatEvents(
+      question: question,
+      history: history,
+    )) {
+      if (event is AiTextDelta) yield event.text;
+    }
+  }
+
+  /// Streams one tutor turn as typed lifecycle events:
+  /// [AiResponseStarted] once the provider accepts the request, then any mix
+  /// of [AiReasoningProgress] and [AiTextDelta]. Failures, including an
+  /// [AiStreamFailure] reported mid-stream, surface as typed [AiException]s.
+  ///
+  /// Messages flagged `isInterrupted` (failed turns) are not sent back to the
+  /// model, so an error text never becomes part of the conversation.
+  Stream<AiStreamEvent> streamChatEvents({
     required Question question,
     required List<ChatMessage> history,
   }) async* {
@@ -158,9 +194,16 @@ class AiService {
       model: model,
       systemPrompt: systemPrompt,
       context: context,
-      history: history,
-      thinkingMode: _settings.aiThinkingMode,
-      reasoningEffort: _settings.aiReasoningEffort,
+      history: [
+        for (final m in history)
+          if (!m.isInterrupted) m,
+      ],
+      reasoning: AiProviderCatalog.effectiveReasoning(
+        providerDef.id,
+        model,
+        _settings.aiReasoning,
+      ),
+      modelReasons: modelReasons,
     );
 
     final request = http.Request('POST', Uri.parse(endpoint))
@@ -190,6 +233,8 @@ class AiService {
         );
       }
 
+      yield const AiResponseStarted();
+
       final lineStream = response.stream
           .transform(utf8.decoder)
           .transform(const LineSplitter());
@@ -201,8 +246,11 @@ class AiService {
           final dataContent = trimmed.substring(5).trim();
           if (dataContent == '[DONE]') break;
 
-          for (final text in protocol.parseSseDataChunk(dataContent)) {
-            yield text;
+          for (final event in protocol.parseSseEvents(dataContent)) {
+            if (event is AiStreamFailure) {
+              throw AiRequestException(_redact(event.message, apiKey));
+            }
+            yield event;
           }
         }
       } on TimeoutException {
@@ -302,7 +350,7 @@ class AiService {
     if (message.length > 500) {
       message = '${message.substring(0, 500)}…';
     }
-    return _redact('AI request failed ($statusCode): $message', apiKey);
+    return _redact('HTTP $statusCode: $message', apiKey);
   }
 
   String _redact(String input, String apiKey) {

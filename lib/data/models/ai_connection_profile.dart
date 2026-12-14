@@ -10,8 +10,9 @@ class AiConnectionProfile {
   final String selectedModel;
   final String projectId;
   final String location;
-  final String thinkingMode;
-  final String reasoningEffort;
+
+  /// [AiReasoning] id: `auto`, `low`, `medium`, or `high`.
+  final String reasoning;
 
   const AiConnectionProfile({
     this.baseUrl = '',
@@ -19,8 +20,7 @@ class AiConnectionProfile {
     this.selectedModel = '',
     this.projectId = '',
     this.location = '',
-    this.thinkingMode = 'disabled',
-    this.reasoningEffort = '',
+    this.reasoning = 'auto',
   });
 
   Map<String, dynamic> toMap() {
@@ -30,8 +30,7 @@ class AiConnectionProfile {
       'selectedModel': selectedModel,
       'projectId': projectId,
       'location': location,
-      'thinkingMode': thinkingMode,
-      'reasoningEffort': reasoningEffort,
+      'reasoning': reasoning,
     };
   }
 
@@ -42,9 +41,23 @@ class AiConnectionProfile {
       selectedModel: map['selectedModel'] as String? ?? '',
       projectId: map['projectId'] as String? ?? '',
       location: map['location'] as String? ?? '',
-      thinkingMode: map['thinkingMode'] as String? ?? 'disabled',
-      reasoningEffort: map['reasoningEffort'] as String? ?? '',
+      reasoning:
+          map['reasoning'] as String? ??
+          legacyReasoning(
+            map['thinkingMode'] as String?,
+            map['reasoningEffort'] as String?,
+          ),
     );
+  }
+
+  /// Maps the retired `thinkingMode` switch + `reasoningEffort` pair onto a
+  /// single reasoning id. A disabled switch never turned reasoning off (it
+  /// only stopped sending a level), so it becomes `auto`.
+  static String legacyReasoning(String? thinkingMode, String? effort) {
+    if (thinkingMode != 'enabled') return 'auto';
+    return const ['low', 'medium', 'high'].contains(effort)
+        ? effort!
+        : 'medium';
   }
 
   AiConnectionProfile copyWith({
@@ -53,8 +66,7 @@ class AiConnectionProfile {
     String? selectedModel,
     String? projectId,
     String? location,
-    String? thinkingMode,
-    String? reasoningEffort,
+    String? reasoning,
   }) {
     return AiConnectionProfile(
       baseUrl: baseUrl ?? this.baseUrl,
@@ -62,8 +74,7 @@ class AiConnectionProfile {
       selectedModel: selectedModel ?? this.selectedModel,
       projectId: projectId ?? this.projectId,
       location: location ?? this.location,
-      thinkingMode: thinkingMode ?? this.thinkingMode,
-      reasoningEffort: reasoningEffort ?? this.reasoningEffort,
+      reasoning: reasoning ?? this.reasoning,
     );
   }
 

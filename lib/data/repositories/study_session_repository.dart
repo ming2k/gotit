@@ -18,16 +18,15 @@ class StudySessionRepository {
     String? nodeId,
   ) {
     if (nodeId == null) {
-      return ('bookId = ? AND mode = ? AND nodeId IS NULL AND isActive = 1', [
-        bookId,
-        mode,
-      ]);
+      return (
+        'bookId = ? AND mode = ? AND nodeId IS NULL AND isActive = 1',
+        [bookId, mode],
+      );
     }
-    return ('bookId = ? AND mode = ? AND nodeId = ? AND isActive = 1', [
-      bookId,
-      mode,
-      nodeId,
-    ]);
+    return (
+      'bookId = ? AND mode = ? AND nodeId = ? AND isActive = 1',
+      [bookId, mode, nodeId],
+    );
   }
 
   /// The active session for one book, mode, and scope (`nodeId == null` is the

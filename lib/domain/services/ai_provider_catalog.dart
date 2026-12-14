@@ -2,6 +2,83 @@ import 'dart:convert';
 
 import '../../data/models/chat_message.dart';
 
+/// The single reasoning setting shared by every provider and protocol.
+///
+/// [auto] sends no reasoning parameter, so the model applies its own default.
+/// For models that always reason (Gemini 3+/4, GPT-5+, DeepSeek reasoners)
+/// that default is not "none": reasoning cannot be switched off from the
+/// client, only bounded. The explicit levels map onto each wire format in
+/// [AiProtocol.buildStreamRequestBody].
+enum AiReasoning {
+  auto('auto'),
+  low('low'),
+  medium('medium'),
+  high('high');
+
+  final String id;
+
+  const AiReasoning(this.id);
+
+  bool get isAuto => this == AiReasoning.auto;
+
+  static AiReasoning fromId(String? id) {
+    for (final r in values) {
+      if (r.id == id) return r;
+    }
+    return AiReasoning.auto;
+  }
+}
+
+/// One parsed unit of a streaming response.
+sealed class AiStreamEvent {
+  const AiStreamEvent();
+}
+
+/// The provider accepted the request and the response stream is open.
+final class AiResponseStarted extends AiStreamEvent {
+  const AiResponseStarted();
+}
+
+/// The model is producing reasoning tokens. Their content is deliberately not
+/// carried: the tutor shows *that* the model is reasoning, never the
+/// scratchpad itself, so it cannot leak into the saved answer.
+final class AiReasoningProgress extends AiStreamEvent {
+  const AiReasoningProgress();
+}
+
+/// A piece of the visible answer.
+final class AiTextDelta extends AiStreamEvent {
+  final String text;
+
+  const AiTextDelta(this.text);
+
+  @override
+  bool operator ==(Object other) => other is AiTextDelta && other.text == text;
+
+  @override
+  int get hashCode => text.hashCode;
+
+  @override
+  String toString() => 'AiTextDelta($text)';
+}
+
+/// The provider reported an error inside an otherwise successful stream.
+final class AiStreamFailure extends AiStreamEvent {
+  final String message;
+
+  const AiStreamFailure(this.message);
+
+  @override
+  bool operator ==(Object other) =>
+      other is AiStreamFailure && other.message == message;
+
+  @override
+  int get hashCode => message.hashCode;
+
+  @override
+  String toString() => 'AiStreamFailure($message)';
+}
+
 enum AiProtocol {
   gemini(
     id: 'gemini',
@@ -158,8 +235,8 @@ enum AiProtocol {
     required String systemPrompt,
     required String context,
     required List<ChatMessage> history,
-    String? thinkingMode,
-    String? reasoningEffort,
+    AiReasoning reasoning = AiReasoning.auto,
+    bool modelReasons = false,
   }) {
     switch (this) {
       case AiProtocol.gemini:
@@ -220,17 +297,20 @@ enum AiProtocol {
           };
         }
 
-        if (thinkingMode == 'enabled') {
-          int budget = 2048;
-          if (reasoningEffort == 'low') budget = 1024;
-          if (reasoningEffort == 'medium') budget = 4096;
-          if (reasoningEffort == 'high') budget = 8192;
-          map['generationConfig'] = {
-            'thinkingConfig': {
-              'thinkingBudget': budget,
-              'includeThoughts': false,
-            },
+        // Reasoning models stream thought summaries so the response starts
+        // (and stays alive) while the model reasons; without them the first
+        // byte waits for the whole reasoning phase. The parser drops their
+        // text, reporting only progress.
+        if (modelReasons) {
+          final thinkingConfig = <String, dynamic>{'includeThoughts': true};
+          final budget = switch (reasoning) {
+            AiReasoning.auto => null,
+            AiReasoning.low => 1024,
+            AiReasoning.medium => 4096,
+            AiReasoning.high => 8192,
           };
+          if (budget != null) thinkingConfig['thinkingBudget'] = budget;
+          map['generationConfig'] = {'thinkingConfig': thinkingConfig};
         }
 
         // Standard safety settings to avoid false-positive blocking on educational exam questions
@@ -285,16 +365,8 @@ enum AiProtocol {
           'stream': true,
         };
 
-        final isReasoningModel =
-            cleanModel.toLowerCase().contains('reasoner') ||
-            cleanModel.toLowerCase().contains('o1') ||
-            cleanModel.toLowerCase().contains('o3');
-
-        if (isReasoningModel || thinkingMode == 'enabled') {
-          final effort = (reasoningEffort != null && reasoningEffort.isNotEmpty)
-              ? reasoningEffort
-              : 'medium';
-          requestPayload['reasoning'] = {'effort': effort};
+        if (modelReasons && !reasoning.isAuto) {
+          requestPayload['reasoning'] = {'effort': reasoning.id};
         }
 
         return jsonEncode(requestPayload);
@@ -323,8 +395,8 @@ enum AiProtocol {
           'messages': messages,
         };
 
-        if (reasoningEffort != null && reasoningEffort.isNotEmpty) {
-          requestPayload['reasoning_effort'] = reasoningEffort;
+        if (modelReasons && !reasoning.isAuto) {
+          requestPayload['reasoning_effort'] = reasoning.id;
         }
 
         return jsonEncode(requestPayload);
@@ -367,126 +439,140 @@ enum AiProtocol {
     }
   }
 
-  List<String> parseSseDataChunk(String dataContent) {
+  /// Visible answer text in one SSE `data:` payload; reasoning, lifecycle,
+  /// and failure events are dropped. See [parseSseEvents].
+  List<String> parseSseDataChunk(String dataContent) => [
+    for (final e in parseSseEvents(dataContent))
+      if (e is AiTextDelta) e.text,
+  ];
+
+  /// Parses one SSE `data:` payload into typed stream events.
+  List<AiStreamEvent> parseSseEvents(String dataContent) {
+    final Object? decodedRaw;
+    try {
+      decodedRaw = jsonDecode(dataContent);
+    } catch (_) {
+      return const [];
+    }
+    if (decodedRaw is! Map<String, dynamic>) return const [];
+    final decoded = decodedRaw;
+
     switch (this) {
       case AiProtocol.gemini:
-        try {
-          final decoded = jsonDecode(dataContent) as Map<String, dynamic>;
+        // Mid-stream error payloads
+        if (decoded['error'] != null) {
+          return [AiStreamFailure(_errorMessage(decoded['error']))];
+        }
 
-          // Check for mid-stream error payloads
-          if (decoded.containsKey('error') && decoded['error'] != null) {
-            final err = decoded['error'];
-            final msg = err is Map
-                ? (err['message'] ?? err.toString())
-                : err.toString();
-            return ['\n[Google AI Studio Error: $msg]'];
-          }
-
-          // Check for prompt feedback blocking
-          final promptFeedback =
-              decoded['promptFeedback'] as Map<String, dynamic>?;
-          if (promptFeedback != null && promptFeedback['blockReason'] != null) {
-            return [
+        final promptFeedback = decoded['promptFeedback'];
+        if (promptFeedback is Map && promptFeedback['blockReason'] != null) {
+          return [
+            AiTextDelta(
               '\n[Response blocked by safety filter: ${promptFeedback['blockReason']}]',
-            ];
-          }
+            ),
+          ];
+        }
 
-          final candidates = decoded['candidates'] as List?;
-          if (candidates != null && candidates.isNotEmpty) {
-            final first = candidates.first as Map<String, dynamic>;
-            final content = first['content'] as Map<String, dynamic>?;
-            final parts = content?['parts'] as List?;
-            final finishReason = first['finishReason'] as String?;
+        final candidates = decoded['candidates'];
+        if (candidates is! List || candidates.isEmpty) return const [];
+        final first = candidates.first;
+        if (first is! Map) return const [];
+        final content = first['content'];
+        final parts = content is Map ? content['parts'] : null;
+        final finishReason = first['finishReason'] as String?;
 
-            final results = <String>[];
-            if (parts != null) {
-              for (final p in parts) {
-                if (p is Map<String, dynamic>) {
-                  // Skip internal reasoning/thought scratchpad tokens
-                  if (p['thought'] == true) continue;
-                  final text = p['text'] as String?;
-                  if (text != null && text.isNotEmpty) {
-                    results.add(text);
-                  }
-                }
-              }
+        final events = <AiStreamEvent>[];
+        var reasoned = false;
+        if (parts is List) {
+          for (final p in parts) {
+            if (p is! Map) continue;
+            if (p['thought'] == true) {
+              reasoned = true;
+              continue;
             }
-
-            // Surface non-standard completion reasons if no text produced
-            if (results.isEmpty &&
-                finishReason != null &&
-                finishReason != 'STOP' &&
-                finishReason != 'MAX_TOKENS') {
-              results.add('\n[Generation ended: $finishReason]');
+            final text = p['text'];
+            if (text is String && text.isNotEmpty) {
+              events.add(AiTextDelta(text));
             }
-
-            return results;
           }
-        } catch (_) {}
-        return const [];
+        }
+        if (reasoned) events.insert(0, const AiReasoningProgress());
+
+        // Surface non-standard completion reasons if no text produced
+        if (!events.any((e) => e is AiTextDelta) &&
+            finishReason != null &&
+            finishReason != 'STOP' &&
+            finishReason != 'MAX_TOKENS') {
+          events.add(AiTextDelta('\n[Generation ended: $finishReason]'));
+        }
+        return events;
 
       case AiProtocol.responses:
-        try {
-          final decoded = jsonDecode(dataContent) as Map<String, dynamic>;
-          final type = decoded['type'] as String?;
+        final type = decoded['type'] as String?;
 
-          // Standard streaming events: response.output_text.delta, response.text.delta, response.reasoning_text.delta
-          if (type == 'response.output_text.delta' ||
-              type == 'response.text.delta' ||
-              type == 'response.reasoning_text.delta') {
-            final delta = decoded['delta'];
-            if (delta is String && delta.isNotEmpty) {
-              return [delta];
-            } else if (delta is Map && delta['text'] is String) {
-              final text = delta['text'] as String;
-              if (text.isNotEmpty) return [text];
-            }
-          }
+        if (type == 'error') {
+          return [AiStreamFailure(_errorMessage(decoded['error'] ?? decoded))];
+        }
+        if (type == 'response.failed') {
+          final response = decoded['response'];
+          final error = response is Map ? response['error'] : null;
+          return [AiStreamFailure(_errorMessage(error ?? 'Response failed'))];
+        }
 
-          // Structured content part delta: response.content_part.delta
-          if (type == 'response.content_part.delta') {
-            final delta = decoded['delta'];
-            if (delta is Map) {
-              final text = delta['text'] as String?;
-              if (text != null && text.isNotEmpty) return [text];
-            } else if (delta is String && delta.isNotEmpty) {
-              return [delta];
-            }
-          }
+        // Reasoning scratchpad and summaries: progress only.
+        if (type != null && type.startsWith('response.reasoning')) {
+          return const [AiReasoningProgress()];
+        }
 
-          // Direct delta string / map
-          if (decoded['delta'] != null) {
-            final delta = decoded['delta'];
-            if (delta is String && delta.isNotEmpty) return [delta];
-            if (delta is Map && delta['text'] is String) {
-              final text = delta['text'] as String;
-              if (text.isNotEmpty) return [text];
-            }
-          }
+        // `*.done` events repeat the full text already streamed as deltas.
+        if (type != null && type.endsWith('.done')) return const [];
 
-          // Direct text field
-          final text = decoded['text'];
-          if (text is String && text.isNotEmpty) {
-            return [text];
-          }
-        } catch (_) {}
+        final text = _deltaText(decoded['delta']) ?? decoded['text'];
+        if (text is String && text.isNotEmpty) return [AiTextDelta(text)];
         return const [];
 
       case AiProtocol.openai:
-        try {
-          final decoded = jsonDecode(dataContent) as Map<String, dynamic>;
-          final choices = decoded['choices'] as List?;
-          if (choices != null && choices.isNotEmpty) {
-            final first = choices.first as Map<String, dynamic>;
-            final delta = first['delta'] as Map<String, dynamic>?;
-            final content = delta?['content'] as String?;
-            if (content != null && content.isNotEmpty) {
-              return [content];
-            }
+        if (decoded['error'] != null) {
+          return [AiStreamFailure(_errorMessage(decoded['error']))];
+        }
+        final choices = decoded['choices'];
+        if (choices is! List || choices.isEmpty) return const [];
+        final first = choices.first;
+        final delta = first is Map ? first['delta'] : null;
+        if (delta is! Map) return const [];
+
+        final events = <AiStreamEvent>[];
+        // DeepSeek / OpenRouter style reasoning fields.
+        for (final field in const ['reasoning_content', 'reasoning']) {
+          final r = delta[field];
+          if (r is String && r.isNotEmpty) {
+            events.add(const AiReasoningProgress());
+            break;
           }
-        } catch (_) {}
-        return const [];
+        }
+        final content = delta['content'];
+        if (content is String && content.isNotEmpty) {
+          events.add(AiTextDelta(content));
+        }
+        return events;
     }
+  }
+
+  static String? _deltaText(Object? delta) {
+    if (delta is String && delta.isNotEmpty) return delta;
+    if (delta is Map && delta['text'] is String) {
+      final text = delta['text'] as String;
+      if (text.isNotEmpty) return text;
+    }
+    return null;
+  }
+
+  static String _errorMessage(Object? error) {
+    if (error is Map) {
+      final message = error['message'];
+      if (message is String && message.isNotEmpty) return message;
+    }
+    return error.toString();
   }
 }
 
@@ -495,10 +581,15 @@ class AiModelDef {
   final String display;
   final bool isReasoning;
 
+  /// Explicit reasoning levels the upstream accepts for this model, in
+  /// addition to [AiReasoning.auto]. Ignored unless [isReasoning].
+  final List<AiReasoning> reasoningLevels;
+
   const AiModelDef({
     required this.id,
     required this.display,
     this.isReasoning = false,
+    this.reasoningLevels = AiProviderCatalog.standardReasoningLevels,
   });
 }
 
@@ -565,6 +656,18 @@ class AiProviderDef {
 
 class AiProviderCatalog {
   AiProviderCatalog._();
+
+  static const List<AiReasoning> standardReasoningLevels = [
+    AiReasoning.low,
+    AiReasoning.medium,
+    AiReasoning.high,
+  ];
+
+  /// DeepSeek on OpenCode Go advertises `low`/`high` (and `max`) only.
+  static const List<AiReasoning> lowHighReasoningLevels = [
+    AiReasoning.low,
+    AiReasoning.high,
+  ];
 
   static const List<AiProviderDef> providers = [
     AiProviderDef(
@@ -636,11 +739,13 @@ class AiProviderCatalog {
           id: 'deepseek-v4.1-flash',
           display: 'DeepSeek V4.1 Flash',
           isReasoning: true,
+          reasoningLevels: AiProviderCatalog.lowHighReasoningLevels,
         ),
         AiModelDef(
           id: 'deepseek-v4-pro',
           display: 'DeepSeek V4 Pro',
           isReasoning: true,
+          reasoningLevels: AiProviderCatalog.lowHighReasoningLevels,
         ),
         AiModelDef(
           id: 'glm-5.3-flash',
@@ -799,6 +904,56 @@ class AiProviderCatalog {
       presetModelsFor(providerId).first.id;
 
   static String providerName(String providerId) => resolve(providerId).name;
+
+  static AiModelDef? _presetModel(String providerId, String modelId) {
+    for (final m in presetModelsFor(providerId)) {
+      if (m.id == modelId) return m;
+    }
+    return null;
+  }
+
+  /// Whether [modelId] reasons. Preset metadata is authoritative: a channel
+  /// can serve a reasoning model whose id carries no `reasoner`/version marker
+  /// (e.g. `deepseek-v4.1-flash`). Arbitrary custom ids fall back to a
+  /// structural heuristic.
+  static bool supportsReasoning(String providerId, String modelId) {
+    final preset = _presetModel(providerId, modelId);
+    if (preset != null) return preset.isReasoning;
+    final m = (modelId.startsWith('models/') ? modelId.substring(7) : modelId)
+        .toLowerCase();
+    return m.contains('reasoner') ||
+        RegExp(r'(^|[-/])o[134](-|$)').hasMatch(m) ||
+        m.contains('gemini-2.5') ||
+        m.contains('gemini-3') ||
+        m.contains('gemini-4') ||
+        m.contains('gpt-5') ||
+        m.contains('gpt-6');
+  }
+
+  /// Reasoning choices to offer for [modelId], always starting with
+  /// [AiReasoning.auto]. Only `auto` for models that do not reason.
+  static List<AiReasoning> reasoningChoicesFor(
+    String providerId,
+    String modelId,
+  ) {
+    if (!supportsReasoning(providerId, modelId)) {
+      return const [AiReasoning.auto];
+    }
+    final levels =
+        _presetModel(providerId, modelId)?.reasoningLevels ??
+        standardReasoningLevels;
+    return [AiReasoning.auto, ...levels];
+  }
+
+  /// [requested] if [modelId] accepts it, otherwise [AiReasoning.auto], so a
+  /// level saved for one model is never sent to a model that rejects it.
+  static AiReasoning effectiveReasoning(
+    String providerId,
+    String modelId,
+    AiReasoning requested,
+  ) => reasoningChoicesFor(providerId, modelId).contains(requested)
+      ? requested
+      : AiReasoning.auto;
 
   static String modelDisplayFor(String providerId, String modelId) {
     final models = presetModelsFor(providerId);

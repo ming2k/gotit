@@ -63,12 +63,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get backToBook => 'Back to Book';
 
   @override
-  String get ready => 'Ready';
-
-  @override
-  String get noKey => 'No Key';
-
-  @override
   String get manage => 'Manage';
 
   @override
@@ -422,11 +416,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String failedToStartAiStream(String error) {
-    return 'Failed to start AI stream: $error';
-  }
-
-  @override
   String aiError(String error) {
     return 'Error: $error';
   }
@@ -500,13 +489,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get preferences => 'Preferences';
-
-  @override
-  String get preferencesAi => 'Preferences & AI';
-
-  @override
-  String get customizePractice =>
-      'Customize your practice workflow and intelligence settings';
 
   @override
   String get appearance => 'Appearance';
@@ -662,12 +644,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get systemPromptRestored => 'System prompt restored to default.';
 
   @override
-  String get reasoningThinkingMode => 'Reasoning / Thinking Mode';
-
-  @override
-  String get effort => 'Effort';
-
-  @override
   String get effortLow => 'Low';
 
   @override
@@ -697,7 +673,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get aiModelReasoningDescription =>
-      'Reasoning trades response speed for deeper step-by-step analysis. Higher effort is slower and uses more tokens.';
+      'Auto lets the model decide how much to reason. Reasoning models always reason; a level only bounds it. Higher levels are slower and use more tokens.';
 
   @override
   String get sampleDataQa => 'Sample Data & QA';
@@ -868,11 +844,8 @@ class AppLocalizationsEn extends AppLocalizations {
       'AI API key is not configured. Add it in Settings → AI Tutor.';
 
   @override
-  String get aiTimeout => 'The AI provider did not respond in time. Try again.';
-
-  @override
-  String get aiRequestFailed =>
-      'The AI request failed. Check your provider configuration and network.';
+  String get aiTimeout =>
+      'The AI provider did not respond in time. Reasoning models can take a while to start; try again or choose a lower reasoning level.';
 
   @override
   String get exportDiagnostics => 'Export Diagnostics';
@@ -941,6 +914,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get startTest => 'Start Test';
+
+  @override
+  String get questionMap => 'Question Map';
 
   @override
   String get testHistory => 'Test History';
@@ -1022,4 +998,78 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get practiceMistakes => 'Practice Mistakes';
+
+  @override
+  String get aiTutorEmptyTitle => 'How can I help with this question?';
+
+  @override
+  String get aiTutorEmptySubtitle =>
+      'Pick a starting point below, or ask anything in your own words.';
+
+  @override
+  String get aiPromptExplain => 'Explain this question';
+
+  @override
+  String get aiPromptWhyAnswer => 'Why is this the correct answer?';
+
+  @override
+  String get aiPromptWrongOptions => 'Why are the other options wrong?';
+
+  @override
+  String get aiPromptStepByStep => 'Walk me through it step by step';
+
+  @override
+  String get aiPromptKeyConcept => 'What concept is this testing?';
+
+  @override
+  String get aiModelNotConfigured => 'Model not configured';
+
+  @override
+  String get aiJumpToLatest => 'Jump to latest';
+
+  @override
+  String get close => 'Close';
+
+  @override
+  String get send => 'Send';
+
+  @override
+  String get stopGenerating => 'Stop generating';
+
+  @override
+  String get reasoning => 'Reasoning';
+
+  @override
+  String get reasoningAuto => 'Auto';
+
+  @override
+  String get aiConnecting => 'Connecting…';
+
+  @override
+  String get aiReasoningInProgress => 'Reasoning…';
+
+  @override
+  String get aiWriting => 'Writing…';
+
+  @override
+  String get aiRetry => 'Retry';
+
+  @override
+  String get aiEmptyResponse =>
+      'The model finished without an answer. Try again, or pick a different model or reasoning level.';
+
+  @override
+  String aiRequestFailedDetail(String detail) {
+    return 'The AI request failed: $detail';
+  }
+
+  @override
+  String get aiSetUpTitle => 'Set up the AI Tutor';
+
+  @override
+  String get aiSetUpMessage =>
+      'Add an API key for your AI provider to ask questions about this question.';
+
+  @override
+  String get aiOpenSettings => 'Open AI Tutor Settings';
 }

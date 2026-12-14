@@ -26,7 +26,6 @@ class AiTutorSettingsScreen extends StatefulWidget {
 }
 
 const String _customModelId = '__custom__';
-const List<String> _reasoningEfforts = ['low', 'medium', 'high'];
 
 class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
   bool _obscureApiKey = true;
@@ -205,35 +204,12 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
     });
   }
 
-  bool _isReasoningModel(AiProviderDef provider, String modelId) {
-    // Preset metadata is authoritative: a channel can serve a reasoning model
-    // whose id carries no `reasoner`/version marker (e.g. `deepseek-v4.1-flash`).
-    for (final model in provider.presetModels) {
-      if (model.id == modelId) return model.isReasoning;
-    }
-    // Arbitrary custom model ids fall back to a structural heuristic.
-    final m = modelId.toLowerCase();
-    return m.contains('reasoner') ||
-        m.contains('o1') ||
-        m.contains('o3') ||
-        m.contains('3.7') ||
-        m.contains('3.8') ||
-        m.contains('2.5') ||
-        m.contains('gemini-4') ||
-        m.contains('gpt-5') ||
-        m.contains('gpt-6');
-  }
-
-  String _effortLabel(String effort) {
-    switch (effort) {
-      case 'low':
-        return context.l10n.effortLow;
-      case 'high':
-        return context.l10n.effortHigh;
-      default:
-        return context.l10n.effortMedium;
-    }
-  }
+  String _reasoningLabel(AiReasoning reasoning) => switch (reasoning) {
+    AiReasoning.auto => context.l10n.reasoningAuto,
+    AiReasoning.low => context.l10n.effortLow,
+    AiReasoning.medium => context.l10n.effortMedium,
+    AiReasoning.high => context.l10n.effortHigh,
+  };
 
   // ── Build ────────────────────────────────────────────────────────────────
 
@@ -244,8 +220,10 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
     _apiKeySettings = settings;
 
     final provider = AiProviderCatalog.resolve(settings.aiProvider);
-    final isKeyConfigured = settings.aiApiKey.trim().isNotEmpty;
-    final supportsReasoning = _isReasoningModel(provider, settings.aiModel);
+    final supportsReasoning = AiProviderCatalog.supportsReasoning(
+      provider.id,
+      settings.aiModel,
+    );
     final isPresetModel = provider.presetModels.any(
       (m) => m.id == settings.aiModel,
     );
@@ -257,16 +235,6 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
     return SettingsPageScaffold(
       title: context.l10n.aiTutor,
       children: [
-        _SummaryHeader(
-          providerName: provider.name,
-          modelName: AiProviderCatalog.modelDisplayFor(
-            provider.id,
-            settings.aiModel,
-          ),
-          isKeyConfigured: isKeyConfigured,
-        ),
-        const SizedBox(height: 24),
-
         // ── Connection ───────────────────────────────────────────────
         SettingsSection(
           title: context.l10n.aiConnection,
@@ -401,22 +369,7 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
                 ],
                 if (supportsReasoning) ...[
                   const SettingsDivider(),
-                  SettingsSwitchTile(
-                    key: AppKeys.switchAiThinkingMode,
-                    leading: const SettingsIconBadge(
-                      icon: Icons.psychology_rounded,
-                      color: Color(0xFF8B5CF6),
-                    ),
-                    title: context.l10n.reasoningThinkingMode,
-                    value: settings.aiThinkingMode == 'enabled',
-                    onChanged: (val) => settings.setAiThinkingMode(
-                      val ? 'enabled' : 'disabled',
-                    ),
-                  ),
-                  if (settings.aiThinkingMode == 'enabled') ...[
-                    const SettingsDivider(),
-                    _buildEffortRow(theme, settings),
-                  ],
+                  _buildReasoningRow(theme, settings, provider),
                 ],
               ],
             ),
@@ -641,27 +594,48 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
 
   // ── Row builders ─────────────────────────────────────────────────────────
 
-  Widget _buildEffortRow(ThemeData theme, SettingsRepository settings) {
-    final current = _reasoningEfforts.contains(settings.aiReasoningEffort)
-        ? settings.aiReasoningEffort
-        : 'medium';
+  /// One control for every provider: `Auto` (the model's own default) plus
+  /// the explicit levels this model's upstream accepts.
+  Widget _buildReasoningRow(
+    ThemeData theme,
+    SettingsRepository settings,
+    AiProviderDef provider,
+  ) {
+    final choices = AiProviderCatalog.reasoningChoicesFor(
+      provider.id,
+      settings.aiModel,
+    );
+    final current = AiProviderCatalog.effectiveReasoning(
+      provider.id,
+      settings.aiModel,
+      settings.aiReasoning,
+    );
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-      child: Row(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Expanded(
-            child: Text(
-              context.l10n.effort,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                fontWeight: FontWeight.w500,
-                fontSize: 15,
+          Row(
+            children: [
+              const SettingsIconBadge(
+                icon: Icons.psychology_rounded,
+                color: Color(0xFF8B5CF6),
               ),
-            ),
+              const SizedBox(width: 12),
+              Text(
+                context.l10n.reasoning,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  fontWeight: FontWeight.w500,
+                  fontSize: 15,
+                ),
+              ),
+            ],
           ),
+          const SizedBox(height: 12),
           KeyedSubtree(
-            key: AppKeys.aiReasoningEffortDropdown,
-            child: SegmentedButton<String>(
+            key: AppKeys.aiReasoningSelector,
+            child: SegmentedButton<AiReasoning>(
               showSelectedIcon: false,
               style: SegmentedButton.styleFrom(
                 visualDensity: VisualDensity.compact,
@@ -672,15 +646,15 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
                 ),
               ),
               segments: [
-                for (final effort in _reasoningEfforts)
+                for (final r in choices)
                   ButtonSegment(
-                    value: effort,
-                    label: Text(_effortLabel(effort)),
+                    value: r,
+                    label: Text(_reasoningLabel(r), maxLines: 1),
                   ),
               ],
               selected: {current},
               onSelectionChanged: (values) =>
-                  settings.setAiReasoningEffort(values.first),
+                  settings.setAiReasoning(values.first),
             ),
           ),
         ],
@@ -793,83 +767,6 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
         borderSide: BorderSide(color: theme.colorScheme.primary, width: 1.5),
       ),
       suffixIcon: suffixIcon,
-    );
-  }
-}
-
-/// Compact identity card: which provider and model the tutor uses, and
-/// whether a key is stored for it.
-class _SummaryHeader extends StatelessWidget {
-  final String providerName;
-  final String modelName;
-  final bool isKeyConfigured;
-
-  const _SummaryHeader({
-    required this.providerName,
-    required this.modelName,
-    required this.isKeyConfigured,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final primary = theme.colorScheme.primary;
-
-    return SettingsCard(
-      padding: const EdgeInsets.all(16),
-      child: Row(
-        children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [primary, primary.withValues(alpha: 0.75)],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: const Icon(
-              Icons.auto_awesome_rounded,
-              color: Colors.white,
-              size: 22,
-            ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  providerName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  modelName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                    fontSize: 13,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 10),
-          SettingsStatusPill(
-            label: isKeyConfigured ? context.l10n.ready : context.l10n.noKey,
-            isPositive: isKeyConfigured,
-          ),
-        ],
-      ),
     );
   }
 }

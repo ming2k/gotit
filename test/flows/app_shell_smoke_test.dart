@@ -116,7 +116,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // Verify Settings hub is displayed
-    expect(find.text('Preferences & AI'), findsOneWidget);
+    expect(find.byKey(AppKeys.settingsTileAppearance), findsOneWidget);
     expect(find.text('Appearance'), findsOneWidget);
 
     // Drill down to Appearance (secondary settings screen)
@@ -135,7 +135,7 @@ void main() {
       await Future.delayed(const Duration(milliseconds: 200));
     });
     await tester.pumpAndSettle();
-    expect(find.text('Preferences & AI'), findsNothing);
+    expect(find.byKey(AppKeys.settingsTileAppearance), findsNothing);
 
     // Switch back to Settings tab: state in subpage is preserved!
     await tester.tap(find.text('Settings'));
@@ -146,7 +146,7 @@ void main() {
     await tester.tap(find.text('Settings'));
     await tester.pumpAndSettle();
     expect(find.text('THEME'), findsNothing);
-    expect(find.text('Preferences & AI'), findsOneWidget);
+    expect(find.byKey(AppKeys.settingsTileAppearance), findsOneWidget);
 
     // Open Appearance again and verify back button pops to root
     await tester.tap(find.text('Appearance'));
@@ -154,7 +154,7 @@ void main() {
     expect(find.text('THEME'), findsOneWidget);
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
-    expect(find.text('Preferences & AI'), findsOneWidget);
+    expect(find.byKey(AppKeys.settingsTileAppearance), findsOneWidget);
 
     await tester.runAsync(() async {
       await Future.delayed(const Duration(milliseconds: 300));
@@ -238,12 +238,12 @@ void main() {
       await widgetsAppState.didPopRoute();
       await tester.pumpAndSettle();
       expect(find.text('THEME'), findsNothing);
-      expect(find.text('Preferences & AI'), findsOneWidget);
+      expect(find.byKey(AppKeys.settingsTileAppearance), findsOneWidget);
 
       // Second back action switches to the initial tab (Library)
       await widgetsAppState.didPopRoute();
       await tester.pumpAndSettle();
-      expect(find.text('Preferences & AI'), findsNothing);
+      expect(find.byKey(AppKeys.settingsTileAppearance), findsNothing);
       expect(find.text('Library'), findsWidgets);
 
       await tester.runAsync(() async {

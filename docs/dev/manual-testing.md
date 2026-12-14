@@ -288,7 +288,7 @@ flutter run --flavor dev -t lib/main_dev.dart
   - When user drags upward, the drawer immediately triggers **Detached Pin Mode**:
     - Viewport scrolling locks in place; earlier messages remain stationary without jitter.
     - New tokens continue generating silently below the viewport.
-    - A floating circular "scroll to bottom" button appears at the bottom right.
+    - A floating circular **Jump to latest** button appears centred at the bottom of the conversation.
   - Tapping the floating button re-engages **Follow Mode** and smoothly glides to the newest token.
 
 #### Scenario 7.3: Settle-Based Scroll Restoration
@@ -307,6 +307,27 @@ flutter run --flavor dev -t lib/main_dev.dart
   - The connection test reports a latency value instead of `MissingSessionID` or `Invalid credential`.
   - The streamed answer arrives over the OpenAI Chat Completions wire format at `https://opencode.ai/zen/go/v1/chat/completions`.
   - Every outbound request carries `x-opencode-session`, `x-opencode-client: cli`, and a unique `x-opencode-request`; the session identifier stays stable across turns in the same practice session.
+
+#### Scenario 7.5: Turn Lifecycle States (ADR-0020)
+- **Action**:
+  1. Remove the API key in **Settings** → **AI Tutor**, then open the AI Tutor drawer.
+  2. Restore a valid key, select a reasoning model (e.g. `Gemini 4 Neon`), and tap the **Explain this question** prompt.
+  3. Tap **Stop** while the status reads `Reasoning…`, then send another prompt and tap **Stop** after some answer text has appeared.
+  4. Enter an invalid API key and send a prompt.
+- **Expected Outcome**:
+  - Without a key, the drawer shows **Set up the AI Tutor** with an **Open AI Tutor Settings** button; the prompts are hidden and the input is disabled.
+  - The status line progresses `Connecting…` → `Reasoning…` → streamed text; the new-session, delete, and session-tab controls are disabled until the turn ends.
+  - Stopping during `Reasoning…` returns the drawer to idle immediately and saves nothing; stopping after text appears keeps that text as a normal reply ending in `(Stopped)`.
+  - An invalid key shows `The AI request failed: HTTP 401: …` with the provider's own reason in a red card and a **Retry** button; the error text is never sent back to the model on the next turn.
+
+#### Scenario 7.6: Unified Reasoning Setting (ADR-0020)
+- **Action**:
+  1. In **Settings** → **AI Tutor**, select `Google AI Studio` → `Gemini 4 Neon`.
+  2. Switch to `OpenCode Go` → `DeepSeek V4.1 Flash`, then to `Google AI Studio` → `Gemini 3.5 Flash-Lite`.
+- **Expected Outcome**:
+  - The page opens directly on **Connection** (no provider summary card) and shows no "Thinking Mode" wording.
+  - `Gemini 4 Neon` shows one **Reasoning** row with `Auto · Low · Medium · High`; `Auto` is selected on a fresh install.
+  - `DeepSeek V4.1 Flash` offers `Auto · Low · High` only; `Gemini 3.5 Flash-Lite` shows no Reasoning row.
 
 ---
 
@@ -369,6 +390,19 @@ flutter run --flavor dev -t lib/main_dev.dart
   - The submitted test shows its score and offers **Practice Mistakes**, which opens the book's Mistakes set.
   - **Recent Tests** lists the submitted test with its score, date, correct count, and duration, and reopens the full results, including unanswered questions.
 
+#### Scenario 9.3: Test Tab Navigation and History Deletion
+- **Action**:
+  1. Open the **Test** tab, pick a question count, and tap **Start Test**.
+  2. Tap the `1 / N` header under the progress bar, then pick a later question in **Question Map**.
+  3. Answer one question, **Submit**, and tap **Done**.
+  4. Swipe the new history row to the left and confirm.
+  5. Run and submit another test, open its history row, and tap the delete action in the app bar.
+- **Expected Outcome**:
+  - The Test hub has equal top and bottom spacing, and **Test History** shows no icons: an empty history is text only.
+  - The question map marks answered questions and the current one, and jumps straight to the picked question.
+  - The bottom bar shows equal-width **Previous** and **Next** buttons; on the last question **Next** becomes **Submit**.
+  - Both delete paths ask for confirmation, remove the record, and return the hub to **No tests yet**.
+
 ---
 
 ### Suite 10: Security & Destructive Data Management
@@ -400,7 +434,7 @@ flutter run --flavor dev -t lib/main_dev.dart
 | :--- | :--- | :--- |
 | **Corrupted Zip File** | Attempt to import a non-zip file renamed to `.ezp`. | Graceful error SnackBar: `"Invalid package: data.json not found."` No crash, no database corruption. |
 | **Rapid Double Tap** | Rapidly double tap choice cards or submit buttons. | Only the first tap registers. Duplicate submissions are debounced. |
-| **Network Loss in AI Stream** | Disconnect Wi-Fi while AI Tutor is streaming tokens. | The stream aborts cleanly, saves the partial message marked as `(Stopped)`, and surfaces a user-friendly error card. |
+| **Network Loss in AI Stream** | Disconnect Wi-Fi while AI Tutor is streaming tokens. | The stream aborts cleanly, keeps the partial answer as a normal reply, and shows an error card with a **Retry** button that replaces both. |
 | **Empty Blanks in Cloze** | Submit a cloze question with all blanks left empty. | The submit button remains disabled or warns the user without recording an empty crash. |
 | **Extreme Screen Rotation** | Rotate tablet or fold/unfold foldable device during quiz. | Responsive layout adapts; PageView index and answered state remain stable. |
 

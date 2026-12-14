@@ -43,6 +43,7 @@ class TestHubScreen extends StatefulWidget {
 
 class _TestHubScreenState extends State<TestHubScreen> {
   static const List<int> _questionCounts = [10, 20, 50, 100];
+  static const double _gutter = 16;
 
   late final NodeRepository _nodeRepository;
 
@@ -158,16 +159,28 @@ class _TestHubScreenState extends State<TestHubScreen> {
     if (mounted) _load();
   }
 
-  Future<void> _deleteHistoryItem(StudySession session) async {
-    final confirmed = await ConfirmationDialog.show(
-      context: context,
-      title: context.l10n.deleteTestRecord,
-      message: context.l10n.deleteTestRecordMessage,
-      confirmText: context.l10n.delete,
-      isDestructive: true,
-    );
-    if (!confirmed) return;
+  Future<bool> _confirmDelete() => ConfirmationDialog.show(
+    context: context,
+    title: context.l10n.deleteTestRecord,
+    message: context.l10n.deleteTestRecordMessage,
+    confirmText: context.l10n.delete,
+    isDestructive: true,
+  );
+
+  Future<void> _deleteSession(StudySession session) async {
+    // Drop the row immediately so a dismissed tile leaves the tree this frame.
+    setState(() {
+      _history = [
+        for (final s in _history)
+          if (s.id != session.id) s,
+      ];
+    });
     await widget.sessionRepository.deleteSession(session.id);
+    if (mounted) _load();
+  }
+
+  Future<void> _openResult(StudySession session) async {
+    await TestResultScreen.open(context, sessionId: session.id);
     if (mounted) _load();
   }
 
@@ -200,212 +213,206 @@ class _TestHubScreenState extends State<TestHubScreen> {
       );
     }
 
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.all(_gutter),
+      children: [
+        _buildComposer(context),
+        const SizedBox(height: 28),
+        _buildHistoryHeader(context),
+        const SizedBox(height: 10),
+        if (_history.isEmpty)
+          _buildHistoryEmpty(context)
+        else
+          for (final (index, session) in _history.indexed) ...[
+            if (index > 0) const SizedBox(height: 8),
+            _buildHistoryTile(context, session),
+          ],
+      ],
+    );
+  }
+
+  Widget _buildComposer(BuildContext context) {
     final theme = Theme.of(context);
     final settings = context.watch<SettingsRepository>();
     final selectedCount = settings.testQuestionCount;
+    final fieldDecoration = InputDecoration(
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+    );
 
-    return ListView(
-      padding: const EdgeInsets.only(top: 8, bottom: 28),
-      children: [
-        // ── Test Composer ────────────────────────────────────────────────
-        MnemoraCard(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                context.l10n.newTest,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 14),
-              DropdownButtonFormField<int>(
-                key: AppKeys.testHubBookPicker,
-                initialValue: _selectedBookId,
-                isExpanded: true,
-                decoration: InputDecoration(
-                  labelText: context.l10n.questionBank,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 12,
-                  ),
-                ),
-                items: [
-                  for (final book in _books)
-                    DropdownMenuItem<int>(
-                      value: book.id,
-                      child: Text(
-                        book.displayName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                ],
-                onChanged: _onBookChanged,
-              ),
-              if (_flatNodes.isNotEmpty) ...[
-                const SizedBox(height: 12),
-                DropdownButtonFormField<String?>(
-                  key: AppKeys.testHubScopePicker,
-                  initialValue: _selectedNodeId,
-                  isExpanded: true,
-                  decoration: InputDecoration(
-                    labelText: context.l10n.testScope,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 12,
-                    ),
-                  ),
-                  items: [
-                    DropdownMenuItem<String?>(
-                      value: null,
-                      child: Text(context.l10n.wholeBook),
-                    ),
-                    for (final (node, depth) in _flatNodes)
-                      DropdownMenuItem<String?>(
-                        value: node.id,
-                        child: Text(
-                          '${'  ' * depth}${node.displayTitle}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                  ],
-                  onChanged: (value) {
-                    setState(() => _selectedNodeId = value);
-                  },
-                ),
-              ],
-              const SizedBox(height: 14),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    context.l10n.testQuestionCount,
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  Text(
-                    context.l10n.items(selectedCount),
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      color: theme.colorScheme.primary,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  for (final count in _questionCounts)
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 3),
-                        child: InkWell(
-                          key: AppKeys.questionCountButton(count),
-                          onTap: () => settings.setTestQuestionCount(count),
-                          borderRadius: BorderRadius.circular(10),
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 160),
-                            padding: const EdgeInsets.symmetric(vertical: 9),
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: selectedCount == count
-                                  ? theme.colorScheme.primaryContainer
-                                  : theme.colorScheme.surfaceContainerLow,
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(
-                                color: selectedCount == count
-                                    ? theme.colorScheme.primary
-                                    : theme.colorScheme.outlineVariant
-                                          .withValues(alpha: 0.5),
-                                width: selectedCount == count ? 1.5 : 0.8,
-                              ),
-                            ),
-                            child: Text(
-                              '$count',
-                              style: TextStyle(
-                                fontSize: 14,
-                                fontWeight: selectedCount == count
-                                    ? FontWeight.bold
-                                    : FontWeight.w500,
-                                color: selectedCount == count
-                                    ? theme.colorScheme.onPrimaryContainer
-                                    : theme.colorScheme.onSurface,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              FilledButton.icon(
-                key: AppKeys.testHubStartButton,
-                style: FilledButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 13),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                onPressed: () => _startTest(selectedCount),
-                icon: const Icon(Icons.timer_rounded, size: 19),
-                label: Text(context.l10n.startTest),
-              ),
-            ],
-          ),
-        ),
-
-        // ── Test History ─────────────────────────────────────────────────
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 18, 20, 8),
-          child: Text(
-            context.l10n.testHistory,
+    return MnemoraCard(
+      margin: EdgeInsets.zero,
+      padding: const EdgeInsets.all(_gutter),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            context.l10n.newTest,
             style: theme.textTheme.titleMedium?.copyWith(
               fontWeight: FontWeight.bold,
             ),
           ),
-        ),
-        if (_history.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-            child: Column(
-              children: [
-                Icon(
-                  Icons.history_rounded,
-                  size: 36,
-                  color: theme.colorScheme.outline,
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  context.l10n.noTestsYet,
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  context.l10n.noTestsYetMessage,
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
+          const SizedBox(height: 16),
+          DropdownButtonFormField<int>(
+            key: AppKeys.testHubBookPicker,
+            initialValue: _selectedBookId,
+            isExpanded: true,
+            decoration: fieldDecoration.copyWith(
+              labelText: context.l10n.questionBank,
             ),
-          )
-        else
-          for (final session in _history) _buildHistoryTile(context, session),
-      ],
+            items: [
+              for (final book in _books)
+                DropdownMenuItem<int>(
+                  value: book.id,
+                  child: Text(
+                    book.displayName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+            ],
+            onChanged: _onBookChanged,
+          ),
+          if (_flatNodes.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            // A form field keeps its own value; re-key per book so switching
+            // books resets the scope instead of holding a foreign node id.
+            KeyedSubtree(
+              key: ValueKey(_selectedBookId),
+              child: DropdownButtonFormField<String?>(
+                key: AppKeys.testHubScopePicker,
+                initialValue: _selectedNodeId,
+                isExpanded: true,
+                decoration: fieldDecoration.copyWith(
+                  labelText: context.l10n.testScope,
+                ),
+                items: [
+                  DropdownMenuItem<String?>(
+                    value: null,
+                    child: Text(context.l10n.wholeBook),
+                  ),
+                  for (final (node, depth) in _flatNodes)
+                    DropdownMenuItem<String?>(
+                      value: node.id,
+                      child: Padding(
+                        padding: EdgeInsets.only(left: depth * 12.0),
+                        child: Text(
+                          node.displayTitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
+                ],
+                selectedItemBuilder: (context) => [
+                  Text(context.l10n.wholeBook),
+                  for (final (node, _) in _flatNodes)
+                    Text(
+                      node.displayTitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                ],
+                onChanged: (value) => setState(() => _selectedNodeId = value),
+              ),
+            ),
+          ],
+          const SizedBox(height: 20),
+          Text(
+            context.l10n.testQuestionCount,
+            style: theme.textTheme.labelLarge?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 8),
+          SegmentedButton<int>(
+            showSelectedIcon: false,
+            segments: [
+              for (final count in _questionCounts)
+                ButtonSegment<int>(
+                  value: count,
+                  label: Text(
+                    '$count',
+                    key: AppKeys.questionCountButton(count),
+                  ),
+                ),
+            ],
+            selected: {
+              _questionCounts.contains(selectedCount)
+                  ? selectedCount
+                  : _questionCounts.first,
+            },
+            onSelectionChanged: (selection) =>
+                settings.setTestQuestionCount(selection.first),
+          ),
+          const SizedBox(height: 20),
+          FilledButton(
+            key: AppKeys.testHubStartButton,
+            style: FilledButton.styleFrom(
+              minimumSize: const Size.fromHeight(48),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            onPressed: () => _startTest(selectedCount),
+            child: Text(context.l10n.startTest),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHistoryHeader(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              context.l10n.testHistory,
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+          if (_history.isNotEmpty)
+            Text(
+              '${_history.length}',
+              style: theme.textTheme.labelLarge?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHistoryEmpty(BuildContext context) {
+    final theme = Theme.of(context);
+    return MnemoraCard(
+      margin: EdgeInsets.zero,
+      padding: const EdgeInsets.symmetric(horizontal: _gutter, vertical: 24),
+      color: theme.colorScheme.surfaceContainerLow,
+      child: Column(
+        children: [
+          Text(
+            context.l10n.noTestsYet,
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            context.l10n.noTestsYetMessage,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -418,58 +425,96 @@ class _TestHubScreenState extends State<TestHubScreen> {
     final color = percent >= 60 ? AppColors.successColor : AppColors.errorColor;
     final bookName = _bookMap[session.bookId]?.displayName ?? '';
 
-    return MnemoraCard(
+    return Dismissible(
       key: AppKeys.testHistoryItem(session.id),
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
-      padding: EdgeInsets.zero,
-      onTap: () => TestResultScreen.open(context, sessionId: session.id),
-      child: ListTile(
-        contentPadding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
-        leading: Container(
-          width: 52,
-          alignment: Alignment.center,
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          decoration: BoxDecoration(
-            color: color.withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Text(
-            '$percent%',
-            style: theme.textTheme.labelLarge?.copyWith(
-              color: color,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
+      direction: DismissDirection.endToStart,
+      confirmDismiss: (_) => _confirmDelete(),
+      onDismissed: (_) => _deleteSession(session),
+      background: Container(
+        alignment: AlignmentDirectional.centerEnd,
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        decoration: BoxDecoration(
+          color: theme.colorScheme.errorContainer,
+          borderRadius: BorderRadius.circular(16),
         ),
-        title: Text(
-          bookName.isNotEmpty
-              ? bookName
-              : context.dateTime(session.lastActiveTime),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: theme.textTheme.titleSmall?.copyWith(
+        child: Text(
+          context.l10n.delete,
+          style: theme.textTheme.labelLarge?.copyWith(
+            color: theme.colorScheme.onErrorContainer,
             fontWeight: FontWeight.w600,
           ),
         ),
-        subtitle: Text(
-          '${context.l10n.testHistorySummary(correct, total, Formatters.formatSeconds(session.elapsedSeconds))}\n'
-          '${context.dateTime(session.lastActiveTime)}',
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
-        isThreeLine: true,
-        trailing: IconButton(
-          key: AppKeys.testHistoryDeleteButton(session.id),
-          icon: Icon(
-            Icons.delete_outline_rounded,
-            size: 20,
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-          tooltip: context.l10n.delete,
-          onPressed: () => _deleteHistoryItem(session),
+      ),
+      child: MnemoraCard(
+        margin: EdgeInsets.zero,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        onTap: () => _openResult(session),
+        onLongPress: () async {
+          if (await _confirmDelete()) _deleteSession(session);
+        },
+        child: Row(
+          children: [
+            Container(
+              width: 56,
+              height: 44,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: color.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Text(
+                '$percent%',
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: color,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          bookName.isNotEmpty
+                              ? bookName
+                              : context.l10n.testTitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        context.relativeTime(session.lastActiveTime),
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    context.l10n.testHistorySummary(
+                      correct,
+                      total,
+                      Formatters.formatSeconds(session.elapsedSeconds),
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );

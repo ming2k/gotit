@@ -6,6 +6,7 @@ import 'package:gotit/core/constants/app_keys.dart';
 import 'package:gotit/core/errors/crash_reporter.dart';
 import 'package:gotit/data/database/app_database.dart';
 import 'package:gotit/data/repositories/settings_repository.dart';
+import 'package:gotit/domain/services/ai_provider_catalog.dart';
 import 'package:gotit/data/security/secret_store.dart';
 import 'package:gotit/domain/services/package_service.dart';
 import 'package:gotit/l10n/l10n.dart';
@@ -117,13 +118,13 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('Settings hub renders hero header and second-level entries', (
+  testWidgets('Settings hub renders second-level entries without a hero', (
     tester,
   ) async {
     await pumpSettings(tester);
 
     expect(find.text('Settings'), findsOneWidget);
-    expect(find.text('Preferences & AI'), findsOneWidget);
+    expect(find.text('Preferences & AI'), findsNothing);
 
     // Hub exposes one entry per second-level page instead of a long scroll.
     expect(find.text('Appearance'), findsOneWidget);
@@ -230,7 +231,7 @@ void main() {
     expect(find.byKey(AppKeys.switchSoundEffects), findsOneWidget);
   });
 
-  testWidgets('AI Tutor page renders provider fields and toggles reasoning', (
+  testWidgets('AI Tutor page renders provider fields and picks reasoning', (
     tester,
   ) async {
     await pumpSettings(tester, size: const Size(800, 3200));
@@ -240,14 +241,58 @@ void main() {
 
     expect(find.text('CONNECTION'), findsOneWidget);
     expect(find.text('MODEL & REASONING'), findsOneWidget);
-    expect(find.text('No Key'), findsOneWidget);
     expect(find.text('TUTOR PROMPT CONTEXT INCLUSIONS'), findsOneWidget);
-    expect(find.text('Reasoning / Thinking Mode'), findsOneWidget);
-    expect(settingsRepo.aiThinkingMode, 'disabled');
+    // The provider/model summary card is gone; "thinking mode" is retired.
+    expect(find.text('No Key'), findsNothing);
+    expect(find.textContaining('Thinking'), findsNothing);
 
-    await tester.tap(find.text('Reasoning / Thinking Mode'));
+    expect(find.byKey(AppKeys.aiReasoningSelector), findsOneWidget);
+    expect(settingsRepo.aiReasoning, AiReasoning.auto);
+    for (final label in ['Auto', 'Low', 'Medium', 'High']) {
+      expect(
+        find.descendant(
+          of: find.byKey(AppKeys.aiReasoningSelector),
+          matching: find.text(label),
+        ),
+        findsOneWidget,
+      );
+    }
+
+    await tester.tap(find.text('High'));
     await tester.pumpAndSettle();
-    expect(settingsRepo.aiThinkingMode, 'enabled');
+    expect(settingsRepo.aiReasoning, AiReasoning.high);
+  });
+
+  testWidgets('Reasoning selector offers only levels the model accepts', (
+    tester,
+  ) async {
+    await pumpSettings(tester, size: const Size(800, 3200));
+    await settingsRepo.switchProvider('opencode-go');
+    await settingsRepo.setAiModel('deepseek-v4.1-flash');
+
+    await openSettingsPage(tester, 'AI Tutor');
+
+    final selector = find.byKey(AppKeys.aiReasoningSelector);
+    expect(
+      find.descendant(of: selector, matching: find.text('Medium')),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: selector, matching: find.text('High')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('Reasoning selector is hidden for non-reasoning models', (
+    tester,
+  ) async {
+    await pumpSettings(tester, size: const Size(800, 3200));
+    await settingsRepo.switchProvider('google-ai-studio');
+    await settingsRepo.setAiModel('gemini-3.5-flash-lite');
+
+    await openSettingsPage(tester, 'AI Tutor');
+
+    expect(find.byKey(AppKeys.aiReasoningSelector), findsNothing);
   });
 
   testWidgets('AI Tutor provider picker switches provider via sheet', (

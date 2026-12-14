@@ -367,42 +367,6 @@ class SettingsNavTile extends StatelessWidget {
   }
 }
 
-/// Small bordered status pill used to indicate configuration readiness.
-class SettingsStatusPill extends StatelessWidget {
-  final String label;
-  final bool isPositive;
-
-  const SettingsStatusPill({
-    super.key,
-    required this.label,
-    required this.isPositive,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final color = isPositive
-        ? const Color(0xFF34C759)
-        : const Color(0xFFFF9500);
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withValues(alpha: 0.4), width: 0.8),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          fontSize: 11,
-          fontWeight: FontWeight.w600,
-          color: color,
-        ),
-      ),
-    );
-  }
-}
-
 /// An inset divider separating settings items cleanly.
 class SettingsDivider extends StatelessWidget {
   final double indent;

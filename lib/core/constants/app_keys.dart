@@ -80,6 +80,16 @@ abstract final class AppKeys {
   static const aiChatScrollToBottomButton = Key(
     'ai_chat_scroll_to_bottom_button',
   );
+  static const aiChatNewSessionButton = Key('ai_chat_new_session_button');
+  static const aiChatModelLabel = Key('ai_chat_model_label');
+  static const aiChatEmptyState = Key('ai_chat_empty_state');
+  static const aiChatTurnStatus = Key('ai_chat_turn_status');
+  static const aiChatRetryButton = Key('ai_chat_retry_button');
+  static const aiChatOpenSettingsButton = Key('ai_chat_open_settings_button');
+  static ValueKey<String> aiChatSuggestion(String id) =>
+      ValueKey('ai_chat_suggestion_$id');
+  static ValueKey<String> aiChatSessionTab(int sessionId) =>
+      ValueKey('ai_chat_session_tab_$sessionId');
 
   // ── Test Hub & Test Screen ───────────────────────────────────────────────
   static const testHubBookPicker = Key('test_hub_book_picker');
@@ -89,11 +99,13 @@ abstract final class AppKeys {
       ValueKey('test_q_count_$count');
   static ValueKey<String> testHistoryItem(int sessionId) =>
       ValueKey('test_history_$sessionId');
-  static ValueKey<String> testHistoryDeleteButton(int sessionId) =>
-      ValueKey('test_history_delete_$sessionId');
   static const testSubmitTopButton = Key('test_submit_top_button');
   static const testPrevButton = Key('test_prev_button');
   static const testNextButton = Key('test_next_button');
+  static const testQuestionMapButton = Key('test_question_map_button');
+  static ValueKey<String> testQuestionMapItem(int index) =>
+      ValueKey('test_question_map_item_$index');
+  static const testResultDeleteButton = Key('test_result_delete_button');
   static const testPracticeMistakesButton = Key(
     'test_practice_mistakes_button',
   );
@@ -155,8 +167,7 @@ abstract final class AppKeys {
     'switch_ai_include_explanation',
   );
   static const switchAiIncludeUserAnswer = Key('switch_ai_include_user_answer');
-  static const aiReasoningEffortDropdown = Key('ai_reasoning_effort_dropdown');
-  static const switchAiThinkingMode = Key('switch_ai_thinking_mode');
+  static const aiReasoningSelector = Key('ai_reasoning_selector');
   static const aiApiKeyVisibilityToggle = Key('ai_api_key_visibility_toggle');
   static ValueKey<String> aiPickerOption(String id) =>
       ValueKey('ai_picker_option_$id');

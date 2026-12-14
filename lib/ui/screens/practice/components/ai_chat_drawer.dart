@@ -1,13 +1,19 @@
 import 'dart:async';
+import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/constants/app_keys.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_tokens.dart';
 import '../../../../data/models/chat_message.dart';
 import '../../../../data/models/question.dart';
 import '../../../../data/repositories/chat_repository.dart';
 import '../../../../domain/services/ai_service.dart';
+import '../../../../domain/services/ai_provider_catalog.dart';
 import '../../../common/markdown_view.dart';
+import '../../settings/ai_tutor_settings_screen.dart';
 import '../../../../l10n/l10n.dart';
 
 class AiChatDrawer extends StatefulWidget {
@@ -24,7 +30,16 @@ class AiChatDrawer extends StatefulWidget {
 
   @override
   State<AiChatDrawer> createState() => _AiChatDrawerState();
+
+  @override
+  void debugFillProperties(DiagnosticPropertiesBuilder properties) {
+    super.debugFillProperties(properties);
+    properties.add(IntProperty('questionId', question.id));
+  }
 }
+
+/// Where the in-flight tutor turn is. `idle` means no request is running.
+enum _TurnPhase { idle, connecting, reasoning, writing }
 
 class _AiChatDrawerState extends State<AiChatDrawer> {
   final TextEditingController _textController = TextEditingController();
@@ -33,10 +48,29 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
   List<ChatSession> _sessions = [];
   ChatSession? _currentSession;
   List<ChatMessage> _messages = [];
-  bool _isLoading = false;
-  String _streamingDelta = '';
-  StreamSubscription<String>? _streamSub;
   bool _isDetachedFromBottom = false;
+
+  // ── In-flight turn ──
+  _TurnPhase _phase = _TurnPhase.idle;
+  StreamSubscription<AiStreamEvent>? _streamSub;
+
+  /// Session the in-flight turn belongs to; replies are saved there even if
+  /// the visible session were to change.
+  int? _turnSessionId;
+  final StringBuffer _turnBuffer = StringBuffer();
+  String _streamingDelta = '';
+
+  bool get _isLoading => _phase != _TurnPhase.idle;
+
+  /// Cached for stream callbacks and [dispose], which may run when the
+  /// context can no longer look up inherited widgets.
+  late AppLocalizations _l10n;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _l10n = context.l10n;
+  }
 
   @override
   void initState() {
@@ -47,7 +81,11 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
 
   @override
   void dispose() {
-    _streamSub?.cancel();
+    // Closing the drawer mid-answer keeps what arrived, marked as stopped.
+    if (_isLoading) {
+      _streamSub?.cancel();
+      _persistStopped();
+    }
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
     _textController.dispose();
@@ -157,323 +195,348 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
   }
 
   String _aiErrorMessage(Object error) {
-    if (error is AiConfigurationException) return context.l10n.aiKeyMissing;
-    if (error is AiTimeoutException) return context.l10n.aiTimeout;
-    if (error is AiRequestException) return context.l10n.aiRequestFailed;
-    return context.l10n.aiError('$error');
+    final l10n = _l10n;
+    return switch (error) {
+      AiConfigurationException() => l10n.aiKeyMissing,
+      AiTimeoutException() => l10n.aiTimeout,
+      AiRequestException(:final message) => l10n.aiRequestFailedDetail(message),
+      _ => l10n.aiError('$error'),
+    };
   }
 
   Future<void> _sendMessage([String? textToSend]) async {
     final text = textToSend ?? _textController.text.trim();
-    if (text.isEmpty || _isLoading || _currentSession == null) return;
+    final session = _currentSession;
+    if (text.isEmpty || _isLoading || session == null) return;
+    if (!widget.aiService.isConfigured) return;
 
     _textController.clear();
     final userMsg = await widget.chatRepository.saveMessage(
       ChatMessage(
-        sessionId: _currentSession!.id,
+        sessionId: session.id,
         text: text,
         isUser: true,
         timestamp: DateTime.now().millisecondsSinceEpoch,
       ),
     );
+    if (!mounted) return;
+    setState(() => _messages.add(userMsg));
+    _startTurn(session.id);
+  }
 
+  /// Removes everything after the last user message (a partial answer and
+  /// its error) and asks again.
+  Future<void> _retry() async {
+    final session = _currentSession;
+    if (_isLoading || session == null) return;
+    final lastUser = _messages.lastIndexWhere((m) => m.isUser);
+    if (lastUser < 0) return;
+    final stale = _messages.sublist(lastUser + 1);
+    for (final m in stale) {
+      if (m.id > 0) await widget.chatRepository.deleteMessage(m.id);
+    }
+    if (!mounted) return;
+    setState(() => _messages.removeRange(lastUser + 1, _messages.length));
+    _startTurn(session.id);
+  }
+
+  void _startTurn(int sessionId) {
+    _turnSessionId = sessionId;
+    _turnBuffer.clear();
     setState(() {
-      _messages.add(userMsg);
-      _isLoading = true;
+      _phase = _TurnPhase.connecting;
       _streamingDelta = '';
       _isDetachedFromBottom = false;
     });
     _scrollToBottom();
 
-    final buffer = StringBuffer();
-    try {
-      final stream = widget.aiService.streamChat(
-        question: widget.question,
-        history: _messages,
-      );
+    _streamSub = widget.aiService
+        .streamChatEvents(
+          question: widget.question,
+          history: List.of(_messages),
+        )
+        .listen(
+          _onStreamEvent,
+          onError: (Object error) => _finishTurn(error: _aiErrorMessage(error)),
+          onDone: () => _finishTurn(
+            error: _turnBuffer.isEmpty ? _l10n.aiEmptyResponse : null,
+          ),
+          cancelOnError: true,
+        );
+  }
 
-      _streamSub = stream.listen(
-        (token) {
-          buffer.write(token);
-          setState(() {
-            _streamingDelta = buffer.toString();
-          });
-          _scrollToBottom();
-        },
-        onError: (err) async {
-          if (!mounted) return;
-          final errMsg = _aiErrorMessage(err);
-          final assistantMsg = await widget.chatRepository.saveMessage(
-            ChatMessage(
-              sessionId: _currentSession!.id,
-              text: errMsg,
-              isUser: false,
-              timestamp: DateTime.now().millisecondsSinceEpoch,
-              isInterrupted: true,
-            ),
-          );
-          if (!mounted) return;
-          setState(() {
-            _messages.add(assistantMsg);
-            _streamingDelta = '';
-            _isLoading = false;
-          });
-        },
-        onDone: () async {
-          final completeText = buffer.toString();
-          if (completeText.isNotEmpty) {
-            final assistantMsg = await widget.chatRepository.saveMessage(
-              ChatMessage(
-                sessionId: _currentSession!.id,
-                text: completeText,
-                isUser: false,
-                timestamp: DateTime.now().millisecondsSinceEpoch,
-              ),
-            );
-            if (!mounted) return;
-            setState(() {
-              _messages.add(assistantMsg);
-              _streamingDelta = '';
-              _isLoading = false;
-            });
-          } else {
-            if (mounted) setState(() => _isLoading = false);
-          }
-        },
-      );
-    } catch (e) {
-      if (mounted) {
+  void _onStreamEvent(AiStreamEvent event) {
+    if (!mounted) return;
+    switch (event) {
+      case AiResponseStarted():
         setState(() {
-          _messages.add(
-            ChatMessage(
-              sessionId: _currentSession!.id,
-              text: context.l10n.failedToStartAiStream(_aiErrorMessage(e)),
-              isUser: false,
-              timestamp: DateTime.now().millisecondsSinceEpoch,
-              isInterrupted: true,
-            ),
-          );
-          _isLoading = false;
+          _phase = widget.aiService.modelReasons
+              ? _TurnPhase.reasoning
+              : _TurnPhase.writing;
         });
-      }
+      case AiReasoningProgress():
+        if (_phase != _TurnPhase.reasoning && _turnBuffer.isEmpty) {
+          setState(() => _phase = _TurnPhase.reasoning);
+        }
+      case AiTextDelta(:final text):
+        _turnBuffer.write(text);
+        setState(() {
+          _phase = _TurnPhase.writing;
+          _streamingDelta = _turnBuffer.toString();
+        });
+        _scrollToBottom();
+      case AiStreamFailure():
+        // AiService converts failures into errors before they reach here.
+        break;
     }
   }
 
-  void _cancelStream() {
-    _streamSub?.cancel();
-    if (_streamingDelta.isNotEmpty && _currentSession != null) {
-      widget.chatRepository
-          .saveMessage(
-            ChatMessage(
-              sessionId: _currentSession!.id,
-              text: context.l10n.stoppedSuffix(_streamingDelta),
-              isUser: false,
-              timestamp: DateTime.now().millisecondsSinceEpoch,
-              isInterrupted: true,
-            ),
-          )
-          .then((msg) {
-            if (mounted) {
-              setState(() {
-                _messages.add(msg);
-                _streamingDelta = '';
-                _isLoading = false;
-              });
-            }
-          });
-    } else {
-      setState(() => _isLoading = false);
+  /// Persists the outcome of the in-flight turn. A partial answer is always
+  /// kept; an [error] is saved after it as an interrupted message that the
+  /// UI offers to retry and the service never sends back to the model.
+  Future<void> _finishTurn({String? error}) async {
+    final sessionId = _turnSessionId;
+    if (sessionId == null) return;
+    final partial = _turnBuffer.toString();
+    _turnSessionId = null;
+    _streamSub = null;
+
+    final saved = <ChatMessage>[];
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (partial.isNotEmpty) {
+      saved.add(
+        await widget.chatRepository.saveMessage(
+          ChatMessage(
+            sessionId: sessionId,
+            text: partial,
+            isUser: false,
+            timestamp: now,
+          ),
+        ),
+      );
     }
+    if (error != null) {
+      saved.add(
+        await widget.chatRepository.saveMessage(
+          ChatMessage(
+            sessionId: sessionId,
+            text: error,
+            isUser: false,
+            timestamp: now + 1,
+            isInterrupted: true,
+          ),
+        ),
+      );
+    }
+    if (!mounted) return;
+    setState(() {
+      if (_currentSession?.id == sessionId) _messages.addAll(saved);
+      _streamingDelta = '';
+      _phase = _TurnPhase.idle;
+    });
+    _scrollToBottom();
+  }
+
+  /// Saves whatever arrived before a user stop as a normal reply (it is a
+  /// valid, if incomplete, answer), so the next turn can build on it.
+  Future<ChatMessage?> _persistStopped() async {
+    final sessionId = _turnSessionId;
+    final partial = _turnBuffer.toString();
+    _turnSessionId = null;
+    if (sessionId == null || partial.isEmpty) return null;
+    return widget.chatRepository.saveMessage(
+      ChatMessage(
+        sessionId: sessionId,
+        text: _l10n.stoppedSuffix(partial),
+        isUser: false,
+        timestamp: DateTime.now().millisecondsSinceEpoch,
+      ),
+    );
+  }
+
+  Future<void> _cancelStream() async {
+    // Not awaited: the UI returns to idle at once; the service tears the
+    // request down in the background.
+    unawaited(_streamSub?.cancel());
+    _streamSub = null;
+    final sessionId = _turnSessionId;
+    final msg = await _persistStopped();
+    if (!mounted) return;
+    setState(() {
+      if (msg != null && _currentSession?.id == sessionId) _messages.add(msg);
+      _streamingDelta = '';
+      _phase = _TurnPhase.idle;
+    });
+  }
+
+  Future<void> _openSettings() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const AiTutorSettingsScreen()),
+    );
+    if (mounted) setState(() {});
+  }
+
+  void _selectSession(ChatSession session) {
+    if (session.id == _currentSession?.id) return;
+    setState(() => _currentSession = session);
+    _loadHistory(session.id);
+  }
+
+  /// Starter prompts offered while a session is empty. Prompts that do not
+  /// apply to the current question (no stored answer, no options) are hidden.
+  List<_Suggestion> _suggestions(BuildContext context) {
+    final l10n = context.l10n;
+    final q = widget.question;
+    return [
+      _Suggestion('explain', l10n.aiPromptExplain),
+      if (q.hasAnswer) _Suggestion('why_answer', l10n.aiPromptWhyAnswer),
+      if (q.isChoiceBased)
+        _Suggestion('wrong_options', l10n.aiPromptWrongOptions),
+      _Suggestion('step_by_step', l10n.aiPromptStepByStep),
+      _Suggestion('key_concept', l10n.aiPromptKeyConcept),
+    ];
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final media = MediaQuery.of(context);
+    final showEmptyState =
+        _currentSession != null &&
+        _messages.isEmpty &&
+        _streamingDelta.isEmpty &&
+        !_isLoading;
 
-    return Container(
+    return Material(
       key: AppKeys.aiChatDrawer,
-      height: MediaQuery.of(context).size.height * 0.72,
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      child: Column(
-        children: [
-          // Drag handle
-          Container(
-            margin: const EdgeInsets.only(top: 8, bottom: 4),
-            width: 36,
-            height: 4,
-            decoration: BoxDecoration(
-              color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.3),
-              borderRadius: BorderRadius.circular(2),
+      color: theme.colorScheme.surface,
+      clipBehavior: Clip.antiAlias,
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+      child: SizedBox(
+        height: media.size.height * AppSize.sheetMaxHeightFraction,
+        child: Column(
+          children: [
+            _buildHeader(context),
+            if (_sessions.length > 1) _buildSessionTabs(context),
+            Divider(
+              height: 0.5,
+              thickness: 0.5,
+              color: theme.colorScheme.outlineVariant,
             ),
+            Expanded(
+              child: showEmptyState
+                  ? _buildEmptyState(context)
+                  : _buildConversation(context),
+            ),
+            _buildComposer(context),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ── Header ───────────────────────────────────────────────────────────────
+
+  /// One 48px bar: the drag handle floats over it, and title and model
+  /// share a single line so the conversation keeps the vertical space.
+  Widget _buildHeader(BuildContext context) {
+    final theme = Theme.of(context);
+    final l10n = context.l10n;
+    final configured = widget.aiService.isConfigured;
+    final modelLabel = configured
+        ? widget.aiService.modelDisplayName
+        : l10n.aiModelNotConfigured;
+    final statusColor = configured
+        ? AppColors.successColor
+        : AppColors.warningColor;
+
+    return SizedBox(
+      height: 48,
+      child: Stack(
+        children: [
+          const Positioned(
+            top: 6,
+            left: 0,
+            right: 0,
+            child: Center(child: _DragHandle()),
           ),
-          // Header with Session Chips
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.large,
+              6,
+              AppSpacing.small,
+              0,
+            ),
             child: Row(
               children: [
-                Icon(
-                  Icons.auto_awesome_rounded,
-                  size: 22,
-                  color: theme.colorScheme.primary,
-                ),
-                const SizedBox(width: 8),
+                const _TutorBadge(size: 22),
+                const SizedBox(width: AppSpacing.small),
                 Text(
-                  context.l10n.aiTutor,
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
+                  l10n.aiTutor,
+                  maxLines: 1,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 15,
+                    letterSpacing: -0.2,
+                    height: 1.2,
                   ),
                 ),
-                const Spacer(),
-                IconButton(
-                  icon: const Icon(Icons.add_rounded),
-                  tooltip: context.l10n.newSession,
-                  onPressed: _createSession,
+                const SizedBox(width: AppSpacing.small),
+                Expanded(
+                  child: Tooltip(
+                    message: configured
+                        ? '${widget.aiService.providerDisplayName} · $modelLabel'
+                        : modelLabel,
+                    child: Row(
+                      key: AppKeys.aiChatModelLabel,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 5,
+                          height: 5,
+                          decoration: BoxDecoration(
+                            color: statusColor,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 5),
+                        Flexible(
+                          child: Text(
+                            modelLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                              fontSize: 12,
+                              height: 1.2,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                _HeaderAction(
+                  key: AppKeys.aiChatNewSessionButton,
+                  icon: Icons.add_comment_outlined,
+                  tooltip: l10n.newSession,
+                  onPressed: _isLoading ? null : _createSession,
                 ),
                 if (_currentSession != null)
-                  IconButton(
+                  _HeaderAction(
                     key: AppKeys.aiChatClearButton,
-                    icon: const Icon(Icons.delete_outline_rounded, size: 20),
-                    tooltip: context.l10n.deleteCurrentSession,
-                    onPressed: () => _deleteSession(_currentSession!.id),
+                    icon: Icons.delete_outline_rounded,
+                    tooltip: l10n.deleteCurrentSession,
+                    onPressed: _isLoading
+                        ? null
+                        : () => _deleteSession(_currentSession!.id),
                   ),
-                IconButton(
+                const SizedBox(width: 2),
+                _CloseButton(
                   key: AppKeys.aiChatCloseButton,
-                  icon: const Icon(Icons.close_rounded),
+                  tooltip: l10n.close,
                   onPressed: () => Navigator.of(context).pop(),
                 ),
-              ],
-            ),
-          ),
-          if (_sessions.length > 1)
-            SizedBox(
-              height: 36,
-              child: ListView.separated(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                scrollDirection: Axis.horizontal,
-                itemCount: _sessions.length,
-                separatorBuilder: (context, index) => const SizedBox(width: 8),
-                itemBuilder: (context, index) {
-                  final s = _sessions[index];
-                  final isSelected = s.id == _currentSession?.id;
-                  return ChoiceChip(
-                    label: Text(s.title ?? context.l10n.session(index + 1)),
-                    selected: isSelected,
-                    onSelected: (_) {
-                      setState(() => _currentSession = s);
-                      _loadHistory(s.id);
-                    },
-                  );
-                },
-              ),
-            ),
-          const Divider(height: 1),
-          // Chat message list
-          Expanded(
-            child: Stack(
-              children: [
-                NotificationListener<ScrollEndNotification>(
-                  onNotification: (notification) {
-                    if (_currentSession != null &&
-                        _scrollController.hasClients) {
-                      widget.chatRepository.updateScrollPosition(
-                        _currentSession!.id,
-                        ChatScrollPosition(
-                          offset: _scrollController.offset.toInt(),
-                          isAtBottom: !_isDetachedFromBottom,
-                        ),
-                      );
-                    }
-                    return false;
-                  },
-                  child: ListView.builder(
-                    controller: _scrollController,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 12,
-                    ),
-                    itemCount:
-                        _messages.length + (_streamingDelta.isNotEmpty ? 1 : 0),
-                    itemBuilder: (context, index) {
-                      if (index < _messages.length) {
-                        final m = _messages[index];
-                        return _buildMessageBubble(m.text, m.isUser);
-                      } else {
-                        return _buildMessageBubble(
-                          _streamingDelta,
-                          false,
-                          isStreaming: true,
-                        );
-                      }
-                    },
-                  ),
-                ),
-                if (_isDetachedFromBottom)
-                  Positioned(
-                    right: 16,
-                    bottom: 12,
-                    child: FloatingActionButton.small(
-                      key: AppKeys.aiChatScrollToBottomButton,
-                      onPressed: () {
-                        setState(() => _isDetachedFromBottom = false);
-                        _scrollToBottom();
-                      },
-                      child: const Icon(Icons.keyboard_arrow_down_rounded),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          const Divider(height: 1),
-          // Bottom prompt input
-          Container(
-            padding: EdgeInsets.only(
-              left: 12,
-              right: 12,
-              top: 8,
-              bottom: MediaQuery.of(context).viewInsets.bottom + 8,
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    key: AppKeys.aiChatInputField,
-                    controller: _textController,
-                    decoration: InputDecoration(
-                      hintText: context.l10n.askAboutQuestion,
-                      isDense: true,
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 10,
-                      ),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(24),
-                        borderSide: BorderSide(
-                          color: theme.colorScheme.outlineVariant,
-                        ),
-                      ),
-                    ),
-                    onSubmitted: (val) => _sendMessage(),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                if (_isLoading)
-                  IconButton.filled(
-                    key: AppKeys.aiChatCancelButton,
-                    style: IconButton.styleFrom(
-                      backgroundColor: theme.colorScheme.error,
-                    ),
-                    onPressed: _cancelStream,
-                    icon: const Icon(Icons.stop_rounded),
-                  )
-                else
-                  IconButton.filled(
-                    key: AppKeys.aiChatSendButton,
-                    onPressed: () => _sendMessage(),
-                    icon: const Icon(Icons.arrow_upward_rounded),
-                  ),
               ],
             ),
           ),
@@ -482,58 +545,940 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
     );
   }
 
-  Widget _buildMessageBubble(
-    String text,
-    bool isUser, {
-    bool isStreaming = false,
-  }) {
-    final theme = Theme.of(context);
+  Widget _buildSessionTabs(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.small),
+      child: SizedBox(
+        height: 28,
+        child: ListView.separated(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.large),
+          scrollDirection: Axis.horizontal,
+          itemCount: _sessions.length,
+          separatorBuilder: (context, index) =>
+              const SizedBox(width: AppSpacing.small - 2),
+          itemBuilder: (context, index) {
+            final s = _sessions[index];
+            return _SessionTab(
+              key: AppKeys.aiChatSessionTab(s.id),
+              label: s.title ?? context.l10n.session(index + 1),
+              selected: s.id == _currentSession?.id,
+              onTap: _isLoading ? null : () => _selectSession(s),
+            );
+          },
+        ),
+      ),
+    );
+  }
 
-    return Align(
-      alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
-      child: Container(
-        margin: const EdgeInsets.symmetric(vertical: 6),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        constraints: BoxConstraints(
-          maxWidth: MediaQuery.of(context).size.width * 0.82,
+  // ── Empty state ──────────────────────────────────────────────────────────
+
+  Widget _buildEmptyState(BuildContext context) {
+    final theme = Theme.of(context);
+    final l10n = context.l10n;
+    final suggestions = _suggestions(context);
+    final configured = widget.aiService.isConfigured;
+
+    return LayoutBuilder(
+      builder: (context, constraints) => SingleChildScrollView(
+        key: AppKeys.aiChatEmptyState,
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.large,
+          AppSpacing.xlarge,
+          AppSpacing.large,
+          AppSpacing.large,
         ),
-        decoration: BoxDecoration(
-          color: isUser
-              ? theme.colorScheme.primaryContainer
-              : theme.colorScheme.surfaceContainerHighest,
-          borderRadius: BorderRadius.only(
-            topLeft: const Radius.circular(16),
-            topRight: const Radius.circular(16),
-            bottomLeft: Radius.circular(isUser ? 16 : 4),
-            bottomRight: Radius.circular(isUser ? 4 : 16),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minHeight: constraints.maxHeight - AppSpacing.xlarge * 2,
           ),
-        ),
-        child: isUser
-            ? Text(
-                text,
-                style: TextStyle(
-                  color: theme.colorScheme.onPrimaryContainer,
-                  fontSize: 15,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Center(child: _TutorBadge(size: AppSize.avatarLarge)),
+              const SizedBox(height: AppSpacing.large),
+              Text(
+                configured ? l10n.aiTutorEmptyTitle : l10n.aiSetUpTitle,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: -0.2,
                 ),
-              )
-            : Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  MarkdownView(data: text),
-                  if (isStreaming)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: SizedBox(
-                        width: 12,
-                        height: 12,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: theme.colorScheme.primary,
-                        ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                configured ? l10n.aiTutorEmptySubtitle : l10n.aiSetUpMessage,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                  height: 1.4,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xlarge),
+              if (!configured)
+                Center(
+                  child: FilledButton(
+                    key: AppKeys.aiChatOpenSettingsButton,
+                    onPressed: _openSettings,
+                    style: FilledButton.styleFrom(
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
                       ),
                     ),
+                    child: Text(l10n.aiOpenSettings),
+                  ),
+                )
+              else
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: AppSpacing.small,
+                  runSpacing: AppSpacing.small,
+                  children: [
+                    for (final s in suggestions)
+                      _SuggestionChip(
+                        key: AppKeys.aiChatSuggestion(s.id),
+                        label: s.prompt,
+                        onTap: () => _sendMessage(s.prompt),
+                      ),
+                  ],
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ── Conversation ─────────────────────────────────────────────────────────
+
+  Widget _buildConversation(BuildContext context) {
+    final showStatus = _isLoading && _streamingDelta.isEmpty;
+    final trailing = (_streamingDelta.isNotEmpty || showStatus) ? 1 : 0;
+    final l10n = context.l10n;
+
+    return Stack(
+      children: [
+        NotificationListener<ScrollEndNotification>(
+          onNotification: (notification) {
+            if (_currentSession != null && _scrollController.hasClients) {
+              widget.chatRepository.updateScrollPosition(
+                _currentSession!.id,
+                ChatScrollPosition(
+                  offset: _scrollController.offset.toInt(),
+                  isAtBottom: !_isDetachedFromBottom,
+                ),
+              );
+            }
+            return false;
+          },
+          child: ListView.builder(
+            controller: _scrollController,
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.medium,
+              AppSpacing.medium,
+              AppSpacing.medium,
+              AppSpacing.large,
+            ),
+            itemCount: _messages.length + trailing,
+            itemBuilder: (context, index) {
+              final isFirst = index == 0;
+              if (index < _messages.length) {
+                final m = _messages[index];
+                final followsSameSide =
+                    !isFirst && _messages[index - 1].isUser == m.isUser;
+                return Padding(
+                  padding: EdgeInsets.only(
+                    top: isFirst
+                        ? 0
+                        : (followsSameSide
+                              ? AppSpacing.xsmall
+                              : AppSpacing.medium),
+                  ),
+                  child: m.isUser
+                      ? _UserMessage(text: m.text)
+                      : _AssistantMessage(
+                          text: m.text,
+                          isInterrupted: m.isInterrupted,
+                          retryButton:
+                              m.isInterrupted &&
+                                  !_isLoading &&
+                                  index == _messages.length - 1
+                              ? _RetryButton(
+                                  key: AppKeys.aiChatRetryButton,
+                                  label: l10n.aiRetry,
+                                  onPressed: _retry,
+                                )
+                              : null,
+                        ),
+                );
+              }
+              return Padding(
+                padding: EdgeInsets.only(top: isFirst ? 0 : AppSpacing.medium),
+                child: showStatus
+                    ? _TurnStatus(
+                        key: AppKeys.aiChatTurnStatus,
+                        label: switch (_phase) {
+                          _TurnPhase.reasoning => l10n.aiReasoningInProgress,
+                          _TurnPhase.writing => l10n.aiWriting,
+                          _ => l10n.aiConnecting,
+                        },
+                      )
+                    : _AssistantMessage(
+                        text: _streamingDelta,
+                        isStreaming: true,
+                      ),
+              );
+            },
+          ),
+        ),
+        if (_isDetachedFromBottom)
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: AppSpacing.medium,
+            child: Center(
+              child: _JumpToLatestButton(
+                key: AppKeys.aiChatScrollToBottomButton,
+                tooltip: context.l10n.aiJumpToLatest,
+                onPressed: () {
+                  setState(() => _isDetachedFromBottom = false);
+                  _scrollToBottom();
+                },
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  // ── Composer ─────────────────────────────────────────────────────────────
+
+  Widget _buildComposer(BuildContext context) {
+    final theme = Theme.of(context);
+    final media = MediaQuery.of(context);
+    final l10n = context.l10n;
+    final inputStyle = (theme.textTheme.bodyLarge ?? const TextStyle())
+        .copyWith(fontSize: 15, height: 20 / 15);
+    final bottomInset = media.viewInsets.bottom > 0
+        ? media.viewInsets.bottom
+        : media.padding.bottom;
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        AppSpacing.medium,
+        AppSpacing.xsmall,
+        AppSpacing.medium,
+        bottomInset + AppSpacing.medium,
+      ),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: _fillColor(theme),
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Expanded(
+              child: TextField(
+                key: AppKeys.aiChatInputField,
+                controller: _textController,
+                enabled: widget.aiService.isConfigured,
+                minLines: 1,
+                maxLines: 5,
+                textInputAction: TextInputAction.send,
+                textCapitalization: TextCapitalization.sentences,
+                style: inputStyle,
+                // Pin the line box so the glyphs sit at the same height on
+                // every platform font; otherwise fonts with tall ascenders
+                // push the text below the send button's centre line.
+                strutStyle: StrutStyle.fromTextStyle(
+                  inputStyle,
+                  forceStrutHeight: true,
+                ),
+                textAlignVertical: TextAlignVertical.center,
+                decoration: InputDecoration(
+                  hintText: l10n.askAboutQuestion,
+                  hintStyle: inputStyle.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant.withValues(
+                      alpha: AppAlpha.strong,
+                    ),
+                  ),
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  filled: false,
+                  isCollapsed: true,
+                  // (46 button lane − 20 line) / 2 = 13 above and below.
+                  contentPadding: const EdgeInsets.fromLTRB(14, 13, 8, 13),
+                ),
+                onSubmitted: (_) => _sendMessage(),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(6),
+              child: _isLoading
+                  ? _ComposerButton(
+                      key: AppKeys.aiChatCancelButton,
+                      icon: Icons.stop_rounded,
+                      tooltip: l10n.stopGenerating,
+                      background: theme.colorScheme.onSurface,
+                      foreground: theme.colorScheme.surface,
+                      onPressed: _cancelStream,
+                    )
+                  : ValueListenableBuilder<TextEditingValue>(
+                      valueListenable: _textController,
+                      builder: (context, value, _) {
+                        final canSend = value.text.trim().isNotEmpty;
+                        return _ComposerButton(
+                          key: AppKeys.aiChatSendButton,
+                          icon: Icons.arrow_upward_rounded,
+                          tooltip: l10n.send,
+                          background: canSend
+                              ? theme.colorScheme.primary
+                              : theme.colorScheme.surfaceContainerHighest,
+                          foreground: canSend
+                              ? theme.colorScheme.onPrimary
+                              : theme.colorScheme.onSurfaceVariant.withValues(
+                                  alpha: AppAlpha.deemphasized,
+                                ),
+                          onPressed: canSend ? () => _sendMessage() : null,
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Neutral fill for inset controls (composer, idle tabs). The dark scheme's
+/// `surfaceContainer` equals `surface`, so step up one tone there.
+Color _fillColor(ThemeData theme) => theme.brightness == Brightness.dark
+    ? theme.colorScheme.surfaceContainerHigh
+    : theme.colorScheme.surfaceContainer;
+
+// ── Building blocks ────────────────────────────────────────────────────────
+
+class _Suggestion {
+  final String id;
+  final String prompt;
+
+  const _Suggestion(this.id, this.prompt);
+}
+
+class _DragHandle extends StatelessWidget {
+  const _DragHandle();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 36,
+      height: 4,
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.onSurfaceVariant
+            .withValues(alpha: 0.25),
+        borderRadius: BorderRadius.circular(2),
+      ),
+    );
+  }
+}
+
+/// Brand tile for the tutor, matching the identity card in AI Tutor settings.
+class _TutorBadge extends StatelessWidget {
+  final double size;
+
+  const _TutorBadge({required this.size});
+
+  @override
+  Widget build(BuildContext context) {
+    final primary = Theme.of(context).colorScheme.primary;
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [primary, primary.withValues(alpha: 0.75)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(size * 0.28),
+      ),
+      child: Icon(
+        Icons.auto_awesome_rounded,
+        color: Colors.white,
+        size: size * 0.5,
+      ),
+    );
+  }
+}
+
+class _HeaderAction extends StatelessWidget {
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onPressed;
+
+  const _HeaderAction({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      icon: Icon(icon, size: 19),
+      tooltip: tooltip,
+      onPressed: onPressed,
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+      style: IconButton.styleFrom(
+        fixedSize: const Size(34, 34),
+        minimumSize: const Size(34, 34),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        padding: EdgeInsets.zero,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ),
+    );
+  }
+}
+
+/// iOS-style sheet dismiss control: a small tinted disc with a glyph.
+class _CloseButton extends StatelessWidget {
+  final String tooltip;
+  final VoidCallback onPressed;
+
+  const _CloseButton({
+    super.key,
+    required this.tooltip,
+    required this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return IconButton(
+      icon: const Icon(Icons.close_rounded, size: 16),
+      tooltip: tooltip,
+      onPressed: onPressed,
+      style: IconButton.styleFrom(
+        fixedSize: const Size(28, 28),
+        minimumSize: const Size(28, 28),
+        padding: EdgeInsets.zero,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        backgroundColor: scheme.surfaceContainerHigh,
+        foregroundColor: scheme.onSurfaceVariant,
+        shape: const CircleBorder(),
+      ),
+    );
+  }
+}
+
+class _SessionTab extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  const _SessionTab({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Semantics(
+      selected: selected,
+      button: true,
+      child: Material(
+        color: selected ? scheme.primaryContainer : _fillColor(theme),
+        borderRadius: BorderRadius.circular(8),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(8),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.medium),
+            child: Center(
+              child: Text(
+                label,
+                style: theme.textTheme.labelLarge?.copyWith(
+                  fontSize: 13,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                  color: selected
+                      ? scheme.onPrimaryContainer
+                      : scheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A starter prompt: a soft, borderless tile holding only its words, so the
+/// empty state reads as an invitation rather than a settings list.
+class _SuggestionChip extends StatelessWidget {
+  final String label;
+  final VoidCallback onTap;
+
+  const _SuggestionChip({super.key, required this.label, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final radius = BorderRadius.circular(12);
+
+    return Semantics(
+      button: true,
+      child: Material(
+        color: _fillColor(theme),
+        borderRadius: radius,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: radius,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            child: Text(
+              label,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+                height: 1.3,
+                color: theme.colorScheme.onSurface,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _UserMessage extends StatelessWidget {
+  final String text;
+
+  const _UserMessage({required this.text});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+
+    return LayoutBuilder(
+      builder: (context, constraints) => Align(
+        alignment: Alignment.centerRight,
+        child: Container(
+          constraints: BoxConstraints(maxWidth: constraints.maxWidth * 0.85),
+          padding: _bubblePadding,
+          decoration: BoxDecoration(
+            color: scheme.primary,
+            borderRadius: _bubbleRadius(isUser: true),
+          ),
+          child: SelectableText(
+            text,
+            style: _messageStyle(theme).copyWith(color: scheme.onPrimary),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Tutor replies sit in a neutral bubble that mirrors the user's, but may run
+/// wider so lists, tables, and formulas still have room.
+class _AssistantMessage extends StatelessWidget {
+  final String text;
+  final bool isStreaming;
+  final bool isInterrupted;
+  final Widget? retryButton;
+
+  const _AssistantMessage({
+    required this.text,
+    this.isStreaming = false,
+    this.isInterrupted = false,
+    this.retryButton,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+
+    if (isInterrupted) {
+      return _AssistantBubble(
+        color: scheme.error.withValues(alpha: AppAlpha.statusContainer),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Icon(
+                Icons.error_outline_rounded,
+                size: 16,
+                color: scheme.error,
+              ),
+            ),
+            const SizedBox(width: AppSpacing.small),
+            Flexible(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  MarkdownView(
+                    data: text,
+                    dense: true,
+                    style: _messageStyle(theme),
+                  ),
+                  if (retryButton != null) ...[
+                    const SizedBox(height: 6),
+                    Transform.translate(
+                      offset: const Offset(-10, 0),
+                      child: retryButton!,
+                    ),
+                  ],
                 ],
               ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return _AssistantBubble(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          MarkdownView(data: text, dense: true, style: _messageStyle(theme)),
+          if (isStreaming)
+            const Padding(
+              padding: EdgeInsets.only(top: 6, bottom: 2),
+              child: _StreamingCaret(),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Shared shape for everything the tutor says, including the pending turn.
+class _AssistantBubble extends StatelessWidget {
+  final Widget child;
+  final Color? color;
+
+  const _AssistantBubble({required this.child, this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return LayoutBuilder(
+      builder: (context, constraints) => Align(
+        alignment: Alignment.centerLeft,
+        child: Container(
+          constraints: BoxConstraints(maxWidth: constraints.maxWidth * 0.94),
+          padding: _bubblePadding,
+          decoration: BoxDecoration(
+            color: color ?? _fillColor(theme),
+            borderRadius: _bubbleRadius(isUser: false),
+          ),
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
+const _bubblePadding = EdgeInsets.symmetric(horizontal: 13, vertical: 9);
+
+BorderRadius _bubbleRadius({required bool isUser}) {
+  const round = Radius.circular(18);
+  const tail = Radius.circular(6);
+  return BorderRadius.only(
+    topLeft: round,
+    topRight: round,
+    bottomLeft: isUser ? round : tail,
+    bottomRight: isUser ? tail : round,
+  );
+}
+
+/// One type ramp for both sides of the conversation.
+TextStyle _messageStyle(ThemeData theme) =>
+    (theme.textTheme.bodyLarge ?? const TextStyle()).copyWith(
+      fontSize: 15,
+      height: 1.42,
+      letterSpacing: 0.1,
+      color: theme.colorScheme.onSurface,
+    );
+
+/// The in-flight turn before any answer text: a pending bubble with a
+/// spinning spark and a light sweep across the phase label.
+class _TurnStatus extends StatelessWidget {
+  final String label;
+
+  const _TurnStatus({super.key, required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return _AssistantBubble(
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const _ThinkingSpark(),
+          const SizedBox(width: AppSpacing.small),
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 220),
+            transitionBuilder: (child, animation) => FadeTransition(
+              opacity: animation,
+              child: SizeTransition(
+                sizeFactor: animation,
+                axis: Axis.horizontal,
+                alignment: Alignment.centerLeft,
+                child: child,
+              ),
+            ),
+            child: _Shimmer(
+              key: ValueKey(label),
+              child: Text(
+                label,
+                style: _messageStyle(theme)
+                    .copyWith(fontWeight: FontWeight.w500),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RetryButton extends StatelessWidget {
+  final String label;
+  final VoidCallback onPressed;
+
+  const _RetryButton({super.key, required this.label, required this.onPressed});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return TextButton.icon(
+      onPressed: onPressed,
+      icon: const Icon(Icons.refresh_rounded, size: 16),
+      label: Text(label),
+      style: TextButton.styleFrom(
+        foregroundColor: scheme.error,
+        visualDensity: VisualDensity.compact,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        minimumSize: const Size(0, 32),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+      ),
+    );
+  }
+}
+
+/// Shared ticker for the small looping animations below: a controller that
+/// repeats for as long as the widget is mounted.
+abstract class _LoopingState<T extends StatefulWidget> extends State<T>
+    with SingleTickerProviderStateMixin {
+  Duration get period;
+
+  late final AnimationController controller = AnimationController(
+    vsync: this,
+    duration: period,
+  )..repeat();
+
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+}
+
+/// The tutor's spark, slowly turning and breathing while it thinks.
+class _ThinkingSpark extends StatefulWidget {
+  const _ThinkingSpark();
+
+  @override
+  State<_ThinkingSpark> createState() => _ThinkingSparkState();
+}
+
+class _ThinkingSparkState extends _LoopingState<_ThinkingSpark> {
+  @override
+  Duration get period => const Duration(milliseconds: 2400);
+
+  @override
+  Widget build(BuildContext context) {
+    final color = Theme.of(context).colorScheme.primary;
+    return AnimatedBuilder(
+      animation: controller,
+      builder: (context, child) {
+        final t = controller.value;
+        // One breath per half turn.
+        final breath = 0.5 - 0.5 * math.cos(t * 4 * math.pi);
+        return Transform.rotate(
+          angle: t * 2 * math.pi,
+          child: Transform.scale(scale: 0.85 + 0.2 * breath, child: child),
+        );
+      },
+      child: Icon(Icons.auto_awesome_rounded, size: 16, color: color),
+    );
+  }
+}
+
+/// Sweeps a highlight across [child] from start to end, on repeat.
+class _Shimmer extends StatefulWidget {
+  final Widget child;
+
+  const _Shimmer({super.key, required this.child});
+
+  @override
+  State<_Shimmer> createState() => _ShimmerState();
+}
+
+class _ShimmerState extends _LoopingState<_Shimmer> {
+  @override
+  Duration get period => const Duration(milliseconds: 1600);
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final base = scheme.onSurfaceVariant.withValues(alpha: 0.55);
+    final highlight = scheme.onSurface;
+    return AnimatedBuilder(
+      animation: controller,
+      builder: (context, child) {
+        // Travel from fully left of the text to fully right of it.
+        final x = -1.0 + 3.0 * Curves.easeInOut.transform(controller.value);
+        return ShaderMask(
+          blendMode: BlendMode.srcIn,
+          shaderCallback: (bounds) => LinearGradient(
+            colors: [base, highlight, base],
+            stops: const [0.0, 0.5, 1.0],
+            begin: Alignment(x - 1, 0),
+            end: Alignment(x, 0),
+            tileMode: TileMode.clamp,
+          ).createShader(bounds),
+          child: child,
+        );
+      },
+      child: widget.child,
+    );
+  }
+}
+
+/// A soft, breathing dot that trails text while the answer streams in.
+class _StreamingCaret extends StatefulWidget {
+  const _StreamingCaret();
+
+  @override
+  State<_StreamingCaret> createState() => _StreamingCaretState();
+}
+
+class _StreamingCaretState extends _LoopingState<_StreamingCaret> {
+  @override
+  Duration get period => const Duration(milliseconds: 1100);
+
+  @override
+  Widget build(BuildContext context) {
+    final color = Theme.of(context).colorScheme.primary;
+    return FadeTransition(
+      opacity: controller.drive(
+        TweenSequence([
+          TweenSequenceItem(tween: Tween(begin: 0.25, end: 1.0), weight: 1),
+          TweenSequenceItem(tween: Tween(begin: 1.0, end: 0.25), weight: 1),
+        ]).chain(CurveTween(curve: Curves.easeInOut)),
+      ),
+      child: Container(
+        width: 8,
+        height: 8,
+        decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+      ),
+    );
+  }
+}
+
+class _JumpToLatestButton extends StatelessWidget {
+  final String tooltip;
+  final VoidCallback onPressed;
+
+  const _JumpToLatestButton({
+    super.key,
+    required this.tooltip,
+    required this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: scheme.surface,
+        elevation: 3,
+        shadowColor: Colors.black.withValues(alpha: 0.25),
+        shape: CircleBorder(
+          side: BorderSide(color: scheme.outlineVariant, width: 0.8),
+        ),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onPressed,
+          child: SizedBox(
+            width: 36,
+            height: 36,
+            child: Icon(
+              Icons.arrow_downward_rounded,
+              size: 18,
+              color: scheme.onSurface,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ComposerButton extends StatelessWidget {
+  final IconData icon;
+  final String tooltip;
+  final Color background;
+  final Color foreground;
+  final VoidCallback? onPressed;
+
+  const _ComposerButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.background,
+    required this.foreground,
+    required this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      tooltip: tooltip,
+      onPressed: onPressed,
+      icon: Icon(icon, size: 18),
+      style: IconButton.styleFrom(
+        fixedSize: const Size(34, 34),
+        minimumSize: const Size(34, 34),
+        padding: EdgeInsets.zero,
+        // The 6px composer gutter already makes a 46px hit lane; the default
+        // padded 48px target would lift the glyph off the text's centre line.
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        backgroundColor: background,
+        foregroundColor: foreground,
+        disabledBackgroundColor: background,
+        disabledForegroundColor: foreground,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       ),
     );
   }

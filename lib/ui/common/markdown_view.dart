@@ -79,6 +79,10 @@ class MarkdownView extends StatelessWidget {
   final Color? color;
   final bool selectable;
 
+  /// Conversational layout: tighter line height and block spacing, and
+  /// headings scaled down to sit inside a chat bubble.
+  final bool dense;
+
   const MarkdownView({
     super.key,
     required this.data,
@@ -86,7 +90,36 @@ class MarkdownView extends StatelessWidget {
     this.style,
     this.color,
     this.selectable = true,
+    this.dense = false,
   });
+
+  double get _lineHeight => dense ? 1.42 : 1.5;
+
+  MarkdownStyleSheet _denseOverrides(
+    MarkdownStyleSheet sheet,
+    TextStyle base,
+    Color textColor,
+  ) {
+    if (!dense) return sheet;
+    final size = base.fontSize ?? 15;
+    TextStyle heading(double scale) => base.copyWith(
+      color: textColor,
+      fontSize: size * scale,
+      fontWeight: FontWeight.w600,
+      height: 1.3,
+    );
+    return sheet.copyWith(
+      h1: heading(1.2),
+      h2: heading(1.12),
+      h3: heading(1.05),
+      h4: heading(1),
+      h5: heading(1),
+      h6: heading(1),
+      listBullet: base.copyWith(color: textColor, height: _lineHeight),
+      blockSpacing: 6,
+      listIndent: 20,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -99,24 +132,28 @@ class MarkdownView extends StatelessWidget {
         data: data,
         selectable: selectable,
         imageBuilder: _buildImage,
-        styleSheet: _styleSheetFromTheme(theme).copyWith(
-          p: baseStyle.copyWith(
-            color: textColor,
-            fontSize: baseStyle.fontSize ?? 16,
-            height: 1.5,
-          ),
-          code: TextStyle(
-            fontFamily: 'monospace',
-            fontSize: 14,
-            backgroundColor: theme.colorScheme.surfaceContainerHighest,
-          ),
-          codeblockDecoration: BoxDecoration(
-            color: theme.colorScheme.surfaceContainerLow,
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(
-              color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
+        styleSheet: _denseOverrides(
+          _styleSheetFromTheme(theme).copyWith(
+            p: baseStyle.copyWith(
+              color: textColor,
+              fontSize: baseStyle.fontSize ?? 16,
+              height: _lineHeight,
+            ),
+            code: TextStyle(
+              fontFamily: 'monospace',
+              fontSize: 14,
+              backgroundColor: theme.colorScheme.surfaceContainerHighest,
+            ),
+            codeblockDecoration: BoxDecoration(
+              color: theme.colorScheme.surfaceContainerLow,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(
+                color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
+              ),
             ),
           ),
+          baseStyle,
+          textColor,
         ),
       );
     }
@@ -128,7 +165,7 @@ class MarkdownView extends StatelessWidget {
     for (final line in lines) {
       final trimmed = line.trim();
       if (trimmed.isEmpty) {
-        widgets.add(const SizedBox(height: 8));
+        widgets.add(SizedBox(height: dense ? 6 : 8));
         continue;
       }
 
@@ -158,7 +195,10 @@ class MarkdownView extends StatelessWidget {
       if (trimmed.contains(r'$')) {
         final spans = _parseLatexSpans(
           trimmed,
-          baseStyle.copyWith(color: textColor),
+          baseStyle.copyWith(
+            color: textColor,
+            height: dense ? _lineHeight : baseStyle.height,
+          ),
         );
         widgets.add(
           Padding(
@@ -174,12 +214,16 @@ class MarkdownView extends StatelessWidget {
             data: line,
             selectable: selectable,
             imageBuilder: _buildImage,
-            styleSheet: _styleSheetFromTheme(theme).copyWith(
-              p: baseStyle.copyWith(
-                color: textColor,
-                fontSize: baseStyle.fontSize ?? 16,
-                height: 1.5,
+            styleSheet: _denseOverrides(
+              _styleSheetFromTheme(theme).copyWith(
+                p: baseStyle.copyWith(
+                  color: textColor,
+                  fontSize: baseStyle.fontSize ?? 16,
+                  height: _lineHeight,
+                ),
               ),
+              baseStyle,
+              textColor,
             ),
           ),
         );

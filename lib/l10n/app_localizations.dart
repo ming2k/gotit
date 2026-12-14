@@ -201,18 +201,6 @@ abstract class AppLocalizations {
   /// **'Back to Book'**
   String get backToBook;
 
-  /// No description provided for @ready.
-  ///
-  /// In en, this message translates to:
-  /// **'Ready'**
-  String get ready;
-
-  /// No description provided for @noKey.
-  ///
-  /// In en, this message translates to:
-  /// **'No Key'**
-  String get noKey;
-
   /// No description provided for @manage.
   ///
   /// In en, this message translates to:
@@ -807,12 +795,6 @@ abstract class AppLocalizations {
   /// **'Chat {index}'**
   String chat(int index);
 
-  /// No description provided for @failedToStartAiStream.
-  ///
-  /// In en, this message translates to:
-  /// **'Failed to start AI stream: {error}'**
-  String failedToStartAiStream(String error);
-
   /// No description provided for @aiError.
   ///
   /// In en, this message translates to:
@@ -932,18 +914,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Preferences'**
   String get preferences;
-
-  /// No description provided for @preferencesAi.
-  ///
-  /// In en, this message translates to:
-  /// **'Preferences & AI'**
-  String get preferencesAi;
-
-  /// No description provided for @customizePractice.
-  ///
-  /// In en, this message translates to:
-  /// **'Customize your practice workflow and intelligence settings'**
-  String get customizePractice;
 
   /// No description provided for @appearance.
   ///
@@ -1209,18 +1179,6 @@ abstract class AppLocalizations {
   /// **'System prompt restored to default.'**
   String get systemPromptRestored;
 
-  /// No description provided for @reasoningThinkingMode.
-  ///
-  /// In en, this message translates to:
-  /// **'Reasoning / Thinking Mode'**
-  String get reasoningThinkingMode;
-
-  /// No description provided for @effort.
-  ///
-  /// In en, this message translates to:
-  /// **'Effort'**
-  String get effort;
-
   /// No description provided for @effortLow.
   ///
   /// In en, this message translates to:
@@ -1278,7 +1236,7 @@ abstract class AppLocalizations {
   /// No description provided for @aiModelReasoningDescription.
   ///
   /// In en, this message translates to:
-  /// **'Reasoning trades response speed for deeper step-by-step analysis. Higher effort is slower and uses more tokens.'**
+  /// **'Auto lets the model decide how much to reason. Reasoning models always reason; a level only bounds it. Higher levels are slower and use more tokens.'**
   String get aiModelReasoningDescription;
 
   /// No description provided for @sampleDataQa.
@@ -1584,14 +1542,8 @@ abstract class AppLocalizations {
   /// No description provided for @aiTimeout.
   ///
   /// In en, this message translates to:
-  /// **'The AI provider did not respond in time. Try again.'**
+  /// **'The AI provider did not respond in time. Reasoning models can take a while to start; try again or choose a lower reasoning level.'**
   String get aiTimeout;
-
-  /// No description provided for @aiRequestFailed.
-  ///
-  /// In en, this message translates to:
-  /// **'The AI request failed. Check your provider configuration and network.'**
-  String get aiRequestFailed;
 
   /// No description provided for @exportDiagnostics.
   ///
@@ -1719,6 +1671,12 @@ abstract class AppLocalizations {
   /// **'Start Test'**
   String get startTest;
 
+  /// No description provided for @questionMap.
+  ///
+  /// In en, this message translates to:
+  /// **'Question Map'**
+  String get questionMap;
+
   /// No description provided for @testHistory.
   ///
   /// In en, this message translates to:
@@ -1838,6 +1796,144 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Practice Mistakes'**
   String get practiceMistakes;
+
+  /// No description provided for @aiTutorEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'How can I help with this question?'**
+  String get aiTutorEmptyTitle;
+
+  /// No description provided for @aiTutorEmptySubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick a starting point below, or ask anything in your own words.'**
+  String get aiTutorEmptySubtitle;
+
+  /// No description provided for @aiPromptExplain.
+  ///
+  /// In en, this message translates to:
+  /// **'Explain this question'**
+  String get aiPromptExplain;
+
+  /// No description provided for @aiPromptWhyAnswer.
+  ///
+  /// In en, this message translates to:
+  /// **'Why is this the correct answer?'**
+  String get aiPromptWhyAnswer;
+
+  /// No description provided for @aiPromptWrongOptions.
+  ///
+  /// In en, this message translates to:
+  /// **'Why are the other options wrong?'**
+  String get aiPromptWrongOptions;
+
+  /// No description provided for @aiPromptStepByStep.
+  ///
+  /// In en, this message translates to:
+  /// **'Walk me through it step by step'**
+  String get aiPromptStepByStep;
+
+  /// No description provided for @aiPromptKeyConcept.
+  ///
+  /// In en, this message translates to:
+  /// **'What concept is this testing?'**
+  String get aiPromptKeyConcept;
+
+  /// No description provided for @aiModelNotConfigured.
+  ///
+  /// In en, this message translates to:
+  /// **'Model not configured'**
+  String get aiModelNotConfigured;
+
+  /// No description provided for @aiJumpToLatest.
+  ///
+  /// In en, this message translates to:
+  /// **'Jump to latest'**
+  String get aiJumpToLatest;
+
+  /// No description provided for @close.
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get close;
+
+  /// No description provided for @send.
+  ///
+  /// In en, this message translates to:
+  /// **'Send'**
+  String get send;
+
+  /// No description provided for @stopGenerating.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop generating'**
+  String get stopGenerating;
+
+  /// No description provided for @reasoning.
+  ///
+  /// In en, this message translates to:
+  /// **'Reasoning'**
+  String get reasoning;
+
+  /// No description provided for @reasoningAuto.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto'**
+  String get reasoningAuto;
+
+  /// No description provided for @aiConnecting.
+  ///
+  /// In en, this message translates to:
+  /// **'Connecting…'**
+  String get aiConnecting;
+
+  /// No description provided for @aiReasoningInProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'Reasoning…'**
+  String get aiReasoningInProgress;
+
+  /// No description provided for @aiWriting.
+  ///
+  /// In en, this message translates to:
+  /// **'Writing…'**
+  String get aiWriting;
+
+  /// No description provided for @aiRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get aiRetry;
+
+  /// No description provided for @aiEmptyResponse.
+  ///
+  /// In en, this message translates to:
+  /// **'The model finished without an answer. Try again, or pick a different model or reasoning level.'**
+  String get aiEmptyResponse;
+
+  /// No description provided for @aiRequestFailedDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'The AI request failed: {detail}'**
+  String aiRequestFailedDetail(String detail);
+
+  /// No description provided for @aiSetUpTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Set up the AI Tutor'**
+  String get aiSetUpTitle;
+
+  /// No description provided for @aiSetUpMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Add an API key for your AI provider to ask questions about this question.'**
+  String get aiSetUpMessage;
+
+  /// No description provided for @aiOpenSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Open AI Tutor Settings'**
+  String get aiOpenSettings;
 }
 
 class _AppLocalizationsDelegate
