@@ -84,10 +84,22 @@ Production release packaging (`prodRelease`) is fail-closed: Gradle aborts if `a
    # Signed Production APK (for direct device sideloading)
    flutter build apk --release --flavor prod -t lib/main_prod.dart
 
-   # With Sentry crash reporting enabled
+   # Store-equivalent build: obfuscated, symbols split out, crash reporting on
    flutter build appbundle --release --flavor prod -t lib/main_prod.dart \
+     --obfuscate \
+     --split-debug-info=build/symbols/android \
+     --extra-gen-snapshot-options=--save-obfuscation-map=build/symbols/android/obfuscation.map.json \
      --dart-define=SENTRY_DSN=https://...
    ```
+
+3. When crash reporting is enabled, upload the debug symbols so Sentry can symbolicate obfuscated stack traces:
+
+   ```bash
+   SENTRY_AUTH_TOKEN=... SENTRY_ORG=... SENTRY_PROJECT=... \
+     tool/upload_symbols.sh build/symbols/android --required
+   ```
+
+   `tool/upload_symbols.sh` uploads the `*.symbols` files with `sentry-cli debug-files upload`, using `sentry-cli` from `PATH` or the pinned `@sentry/cli` npm package. Without credentials it skips with a warning; `--required` turns that into a failure (exit `78`).
 
 Outputs:
 - `build/app/outputs/bundle/prodRelease/app-prod-release.aab`
@@ -134,13 +146,49 @@ The build system actively blocks flavor/entrypoint mix-ups and insecure release 
 
 - **CI Pipeline (`.github/workflows/ci.yml`)**: Runs on pushes to `main` and pull requests:
   1. `flutter analyze --fatal-infos`
-  2. `flutter test --coverage` with a 50% line-coverage floor
-  3. Android debug APK builds for both `dev` and `prod`
+  2. `packages/ezp`: `dart analyze --fatal-infos` and `dart test`
+  3. `ezp schema --check` and `tool/build_demo_packages.sh --check` (generated schema and demo archives are current)
+  4. `shellcheck tool/*.sh`
+  5. `flutter test --coverage` with a 50% line-coverage floor
+  6. Android debug APK builds for both `dev` and `prod`
 - **Release Pipeline (`.github/workflows/release.yml`)**: Triggered by tags matching `v*`:
   1. Decodes `ANDROID_KEYSTORE_BASE64` and writes `android/key.properties` from GitHub Secrets
-  2. Runs `flutter analyze --fatal-infos` and `flutter test`
-  3. Builds `app-prod-release.aab` with `SENTRY_DSN`, generates `app-prod-release.aab.sha256`, and attaches both to the GitHub Release
-  4. Runs an unsigned `prod` iOS release compile check on `macOS`
+  2. Runs the release gate, `tool/check_release_readiness.sh --tag "$GITHUB_REF_NAME"`
+  3. Builds an obfuscated `app-prod-release.aab` with `--split-debug-info` and `SENTRY_DSN`
+  4. Uploads debug symbols with `tool/upload_symbols.sh` (mandatory when `SENTRY_DSN` is set; needs `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT`)
+  5. Keeps symbols and the obfuscation map as a private 90-day workflow artifact (`android-symbols-<tag>`); they are never attached to the public release
+  6. Generates `app-prod-release.aab.sha256` and attaches the bundle and checksum to the GitHub Release
+  7. Runs an unsigned `prod` iOS release compile check on `macOS`
+
+### Release Gate
+
+Run the gate locally before tagging; CI runs the same script:
+
+```bash
+tool/check_release_readiness.sh --tag v1.2.0          # full gate
+tool/check_release_readiness.sh --metadata-only       # quick version/changelog check
+```
+
+| Check | Failure means |
+| :--- | :--- |
+| Clean working tree | Uncommitted changes would not be part of the tagged build (`--allow-dirty` overrides) |
+| `pubspec.yaml` is `MAJOR.MINOR.PATCH+BUILD` | The store version code cannot be derived |
+| Tag equals `vMAJOR.MINOR.PATCH` or `vMAJOR.MINOR.PATCH+BUILD` | The tag and the shipped version disagree |
+| `CHANGELOG.md` has `## [MAJOR.MINOR.PATCH] - YYYY-MM-DD` | The release is undocumented |
+| `BUILD` exceeds the previous tag's build | Google Play and App Store reject non-increasing version codes |
+| `packages/ezp` version is consistent | The CLI reports a different version than its package |
+| Generated localizations, schema, and demo archives are current | Generated sources were edited by hand or not regenerated |
+| Format, analyze, `ezp` tests, `flutter test` | Quality bar from ADR-0009 |
+
+### Reading Obfuscated Stack Traces
+
+Sentry symbolicates Dart frames with the uploaded `*.symbols` files. Class and method names in exception titles stay obfuscated; deobfuscate a pasted stack trace with the matching artifact:
+
+```bash
+flutter symbolize -i stack_trace.txt -d build/symbols/android/app.android-arm64.symbols
+```
+
+The obfuscation map (`obfuscation.map.json`) in the same artifact maps obfuscated identifiers back to source names.
 
 ---
 

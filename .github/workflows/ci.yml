@@ -29,6 +29,8 @@ jobs:
         run: dart run ezp schema -o packages/ezp/schema/ezp-v2.schema.json --check
       - name: Demo packages are valid and up to date
         run: tool/build_demo_packages.sh --check
+      - name: Shell scripts pass shellcheck
+        run: shellcheck tool/*.sh
       - run: flutter test --coverage
       - name: Enforce line coverage floor
         run: |

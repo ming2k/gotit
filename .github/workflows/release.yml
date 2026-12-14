@@ -10,8 +10,14 @@ permissions:
 jobs:
   android:
     runs-on: ubuntu-latest
+    env:
+      SYMBOLS_DIR: build/symbols/android
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Full history and tags: the release gate compares the build number
+          # with the previous release tag.
+          fetch-depth: 0
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: 3.50.0
@@ -41,10 +47,40 @@ jobs:
           storeFile=$PWD/android/gotit-release.jks
           EOF
 
-      - run: flutter pub get
-      - run: flutter analyze --fatal-infos
-      - run: flutter test
-      - run: flutter build appbundle --release --flavor prod -t lib/main_prod.dart --dart-define=SENTRY_DSN="${{ secrets.SENTRY_DSN }}"
+      - name: Release gate
+        run: tool/check_release_readiness.sh --tag "$GITHUB_REF_NAME"
+
+      - name: Build obfuscated app bundle
+        run: |
+          flutter build appbundle --release --flavor prod -t lib/main_prod.dart \
+            --obfuscate \
+            --split-debug-info="$SYMBOLS_DIR" \
+            --extra-gen-snapshot-options=--save-obfuscation-map="$SYMBOLS_DIR/obfuscation.map.json" \
+            --dart-define=SENTRY_DSN="${{ secrets.SENTRY_DSN }}"
+
+      - name: Upload debug symbols to Sentry
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
+          CRASH_REPORTING: ${{ secrets.SENTRY_DSN != '' }}
+        run: |
+          # Symbols are mandatory whenever crash reporting is compiled in.
+          if [ "$CRASH_REPORTING" = "true" ]; then
+            tool/upload_symbols.sh "$SYMBOLS_DIR" --required
+          else
+            tool/upload_symbols.sh "$SYMBOLS_DIR"
+          fi
+
+      # Private backup for `flutter symbolize`; never attached to the public
+      # release because the obfuscation map reveals original identifiers.
+      - name: Keep symbols and obfuscation map
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-symbols-${{ github.ref_name }}
+          path: ${{ env.SYMBOLS_DIR }}
+          retention-days: 90
+          if-no-files-found: error
 
       - name: Checksums
         run: sha256sum build/app/outputs/bundle/prodRelease/app-prod-release.aab > app-prod-release.aab.sha256
