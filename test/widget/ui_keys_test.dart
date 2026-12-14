@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:ezp/ezp.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gotit/core/config/app_environment.dart';
 import 'package:gotit/core/constants/app_keys.dart';
@@ -9,8 +10,6 @@ import 'package:gotit/data/database/app_database.dart';
 import 'package:gotit/data/models/book.dart';
 import 'package:gotit/data/models/node.dart';
 import 'package:gotit/data/models/question.dart';
-import 'package:gotit/data/models/question_choice.dart';
-import 'package:gotit/data/models/question_type.dart';
 import 'package:gotit/data/models/user_answer.dart';
 import 'package:gotit/data/repositories/book_repository.dart';
 import 'package:gotit/data/repositories/review_repository.dart';
@@ -455,9 +454,7 @@ void main() {
       expect(find.byKey(AppKeys.langZh), findsOneWidget);
     });
 
-    testWidgets('mounts keys on Practice & Feedback toggles', (
-      tester,
-    ) async {
+    testWidgets('mounts keys on Practice & Feedback toggles', (tester) async {
       await pumpScreen(tester, const PracticeSettingsScreen());
 
       expect(find.byKey(AppKeys.switchAutoAdvance), findsOneWidget);

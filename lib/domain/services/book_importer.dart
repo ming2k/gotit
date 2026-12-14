@@ -1,8 +1,9 @@
+import 'package:ezp/ezp.dart';
+
 import '../../data/database/app_database.dart';
 import '../../data/models/book.dart';
 import '../../data/models/node.dart';
 import '../../data/models/question.dart';
-import '../import/parsed_package.dart';
 
 /// Result of persisting a parsed package.
 class ImportOutcome {

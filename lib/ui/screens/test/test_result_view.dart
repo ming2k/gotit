@@ -1,3 +1,4 @@
+import 'package:ezp/ezp.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -21,8 +22,6 @@ import '../../common/markdown_view.dart';
 import '../../common/confirmation_dialog.dart';
 import '../../common/mnemora_card.dart';
 import '../practice/practice_screen.dart';
-import '../../../data/models/question_type.dart';
-import '../../../domain/import/cloze_template.dart';
 
 /// Score, counts, and per-question review of one simulated test.
 ///

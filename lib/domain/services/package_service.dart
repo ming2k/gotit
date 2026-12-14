@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:ezp/ezp.dart';
 import 'package:path/path.dart' as p;
 
 import '../../data/database/app_database.dart';
@@ -9,7 +10,6 @@ import '../../data/models/book.dart';
 import '../../data/repositories/book_repository.dart';
 import '../../platform/app_paths.dart';
 import '../../platform/file_dialog.dart';
-import '../import/import_issue.dart';
 import '../import/package_preparer.dart';
 import 'book_importer.dart';
 

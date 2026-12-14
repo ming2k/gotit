@@ -10,7 +10,9 @@ my-question-bank.ezp
     └── chart.jpg
 ```
 
-The format is **versioned and strictly validated**. Every field is checked by `PackageValidator` (`lib/domain/import/import_validator.dart`); a package that violates any rule is rejected as a whole, with every problem reported together and located by JSON path. Nothing is imported partially.
+The format is **versioned and strictly validated**. Every field is checked by `PackageValidator` in the `ezp` package (`packages/ezp/lib/src/validation/package_validator.dart`); a package that violates any rule is rejected as a whole, with every problem reported together and located by JSON path. Nothing is imported partially.
+
+A machine-readable [JSON Schema (draft 2020-12)](../../packages/ezp/schema/ezp-v2.schema.json) is generated from the same constants (`EzpSpec`). Use it for editor completion; `PackageValidator` remains authoritative for cross-field rules the schema cannot express. The `ezp` CLI validates, inspects, and packs packages with exactly the rules the app applies; see [ADR-0019](../adr/0019-standalone-ezp-package-and-cli.md).
 
 ---
 
@@ -189,6 +191,8 @@ Paths are resolved relative to the extracted package directory. For safety, arch
 - **Identity:** a package's identity is the SHA-256 hash of the archive bytes. Importing the same file twice is a no-op (the second import reports a duplicate). The hash also names the on-disk asset directory.
 - **Archive limits:** at most 5000 entries, 50 MB per entry, 200 MB total uncompressed, 100 MB archive size.
 - **Exactly one** root-level `data.json` is permitted; nested or duplicate `data.json` files are rejected.
+- **Container:** the file must start with a ZIP signature; any other bytes are rejected as an invalid ZIP archive.
+- **Enforcement:** `EzpReader` (`packages/ezp/lib/src/archive/ezp_reader.dart`) applies these limits with `EzpLimits`; `ezp_reader_test.dart` covers each one.
 
 ---
 
@@ -196,3 +200,4 @@ Paths are resolved relative to the extracted package directory. For safety, arch
 
 - [How to Create a Question Package](../how-to/create-a-quiz-package.md)
 - [ADR-0005: EZP Format v2](../adr/0005-ezp-format-v2-and-hard-reset.md)
+- [ADR-0019: Standalone `ezp` Package, CLI, and JSON Schema](../adr/0019-standalone-ezp-package-and-cli.md)

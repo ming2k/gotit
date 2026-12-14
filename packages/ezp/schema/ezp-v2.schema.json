@@ -1,0 +1,392 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/ming2k/gotit/main/packages/ezp/schema/ezp-v2.schema.json",
+  "title": "ezp question-bank manifest (data.json), version 2",
+  "description": "Root manifest of an .ezp archive. The archive is a ZIP file with exactly one data.json at its root; every other entry is an asset referenced by relative path from Markdown content.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "version",
+    "name",
+    "nodes"
+  ],
+  "properties": {
+    "format": {
+      "const": "ezp"
+    },
+    "version": {
+      "const": 2
+    },
+    "name": {
+      "$ref": "#/$defs/nonEmptyText"
+    },
+    "description": {
+      "type": "string"
+    },
+    "nodes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/node"
+      },
+      "description": "Chapters. The package must contain at least one answerable question in total (validator rule)."
+    }
+  },
+  "$defs": {
+    "nonEmptyText": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "contentFormat": {
+      "type": "string",
+      "default": "markdown"
+    },
+    "node": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A chapter or section. Nesting deeper than 10 levels below a root node is rejected (validator rule).",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "questions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/question"
+          }
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/node"
+          }
+        }
+      }
+    },
+    "choice": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "key"
+      ],
+      "properties": {
+        "key": {
+          "$ref": "#/$defs/nonEmptyText"
+        },
+        "content": {
+          "type": "string"
+        },
+        "format": {
+          "$ref": "#/$defs/contentFormat"
+        }
+      },
+      "description": "Keys are unique per question, case-insensitively (validator rule)."
+    },
+    "answer": {
+      "oneOf": [
+        {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "Numbers and booleans are read as their string form."
+        },
+        {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ],
+            "description": "Numbers and booleans are read as their string form."
+          }
+        }
+      ]
+    },
+    "question": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "type": {
+          "enum": [
+            "multiple_choice",
+            "true_false",
+            "fill_blank",
+            "cloze",
+            "flashcard",
+            "passage"
+          ]
+        },
+        "content": {
+          "type": "string"
+        },
+        "choices": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/choice"
+          }
+        },
+        "answer": {
+          "$ref": "#/$defs/answer"
+        },
+        "explanation": {
+          "type": "string"
+        },
+        "front": {
+          "type": "string"
+        },
+        "back": {
+          "type": "string"
+        },
+        "format": {
+          "$ref": "#/$defs/contentFormat"
+        },
+        "questions": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/passageChild"
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "multiple_choice"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "type",
+              "content",
+              "choices",
+              "answer"
+            ],
+            "properties": {
+              "front": false,
+              "back": false,
+              "questions": false,
+              "content": {
+                "$ref": "#/$defs/nonEmptyText"
+              },
+              "answer": {
+                "$ref": "#/$defs/answer",
+                "description": "One or more choice keys; more than one makes the question multi-select. Each must match a choice key and appear once (validator rule)."
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "true_false"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "type",
+              "content",
+              "choices",
+              "answer"
+            ],
+            "properties": {
+              "front": false,
+              "back": false,
+              "questions": false,
+              "content": {
+                "$ref": "#/$defs/nonEmptyText"
+              },
+              "answer": {
+                "oneOf": [
+                  {
+                    "type": [
+                      "string",
+                      "number",
+                      "boolean"
+                    ],
+                    "description": "Numbers and booleans are read as their string form."
+                  },
+                  {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 1,
+                    "items": {
+                      "type": [
+                        "string",
+                        "number",
+                        "boolean"
+                      ],
+                      "description": "Numbers and booleans are read as their string form."
+                    }
+                  }
+                ],
+                "description": "Exactly one choice key."
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "fill_blank"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "type",
+              "content",
+              "answer"
+            ],
+            "properties": {
+              "choices": false,
+              "front": false,
+              "back": false,
+              "questions": false,
+              "content": {
+                "$ref": "#/$defs/nonEmptyText"
+              },
+              "answer": {
+                "oneOf": [
+                  {
+                    "type": [
+                      "string",
+                      "number",
+                      "boolean"
+                    ],
+                    "description": "Numbers and booleans are read as their string form."
+                  },
+                  {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 1,
+                    "items": {
+                      "type": [
+                        "string",
+                        "number",
+                        "boolean"
+                      ],
+                      "description": "Numbers and booleans are read as their string form."
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "cloze"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "type",
+              "content"
+            ],
+            "properties": {
+              "choices": false,
+              "answer": false,
+              "front": false,
+              "back": false,
+              "questions": false,
+              "content": {
+                "$ref": "#/$defs/nonEmptyText",
+                "description": "Answers are written inline as {{answer}}. At least one non-empty, balanced marker is required (validator rule)."
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "flashcard"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "type",
+              "front",
+              "back"
+            ],
+            "properties": {
+              "choices": false,
+              "answer": false,
+              "questions": false,
+              "front": {
+                "$ref": "#/$defs/nonEmptyText"
+              },
+              "back": {
+                "$ref": "#/$defs/nonEmptyText"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "passage"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "type",
+              "content",
+              "questions"
+            ],
+            "properties": {
+              "choices": false,
+              "answer": false,
+              "front": false,
+              "back": false,
+              "content": {
+                "$ref": "#/$defs/nonEmptyText"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "passageChild": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/question"
+        },
+        {
+          "not": {
+            "properties": {
+              "type": {
+                "const": "passage"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "description": "Passages must not nest."
+        }
+      ]
+    }
+  }
+}

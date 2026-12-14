@@ -1,24 +1,40 @@
 #!/usr/bin/env bash
-# Rebuilds the bundled demo .ezp packages from tool/demo_packages/<name>/.
-# Each source directory must contain a valid v2 data.json (and optionally images/).
+# Rebuilds the bundled demo .ezp packages from tool/demo_packages/<name>/ with
+# the in-repo `ezp` toolchain (packages/ezp). Every source is validated before
+# it is packed, and the output is byte-for-byte reproducible.
+#
+# Usage:
+#   tool/build_demo_packages.sh           # rebuild assets/demo_packages/*.ezp
+#   tool/build_demo_packages.sh --check   # exit 1 if any archive is stale (CI)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SRC="$ROOT/tool/demo_packages"
 OUT="$ROOT/assets/demo_packages"
 
+check=()
+case "${1:-}" in
+  "") ;;
+  --check) check=(--check) ;;
+  *) echo "usage: $0 [--check]" >&2; exit 64 ;;
+esac
+
+cd "$ROOT"
 mkdir -p "$OUT"
 
+status=0
 for dir in "$SRC"/*/; do
   name="$(basename "$dir")"
-  target="$OUT/$name.ezp"
-  rm -f "$target"
-
-  entries=(data.json)
-  if [ -d "$dir/images" ]; then
-    entries+=(images)
-  fi
-
-  ( cd "$dir" && zip -q -r -X "$target" "${entries[@]}" )
-  echo "built $name.ezp"
+  dart run ezp pack "$dir" -o "$OUT/$name.ezp" "${check[@]}" || status=$?
 done
+
+# Archives without a source directory would ship unvalidated content.
+for archive in "$OUT"/*.ezp; do
+  name="$(basename "$archive" .ezp)"
+  if [ ! -d "$SRC/$name" ]; then
+    echo "orphan archive without source: $archive" >&2
+    status=1
+  fi
+done
+
+exit "$status"

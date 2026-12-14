@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:confetti/confetti.dart';
+import 'package:ezp/ezp.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -12,7 +13,6 @@ import '../../../data/models/book.dart';
 import '../../../data/models/node.dart';
 import '../../../data/models/practice_scope.dart';
 import '../../../data/models/question.dart';
-import '../../../data/models/question_type.dart';
 import '../../../data/models/srs_state.dart';
 import '../../../data/models/study_session.dart';
 import '../../../data/models/user_answer.dart';
@@ -25,7 +25,6 @@ import '../../../data/repositories/settings_repository.dart';
 import '../../../data/repositories/srs_repository.dart';
 import '../../../data/repositories/study_session_repository.dart';
 import '../../../data/repositories/user_answer_repository.dart';
-import '../../../domain/import/cloze_template.dart';
 import '../../../domain/services/ai_service.dart';
 import '../../../domain/services/feedback_service.dart';
 import '../../../domain/services/package_service.dart';

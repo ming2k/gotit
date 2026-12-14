@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:ezp/ezp.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -29,8 +30,6 @@ import '../practice/components/choice_question_view.dart';
 import '../practice/components/cloze_input_view.dart';
 import '../practice/practice_screen.dart';
 import 'test_result_view.dart';
-import '../../../data/models/question_type.dart';
-import '../../../domain/import/cloze_template.dart';
 
 class TestScreen extends StatefulWidget {
   final int bookId;

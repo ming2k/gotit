@@ -32,6 +32,10 @@ environment:
 # dependencies can be manually updated by changing the version numbers below to
 # the latest version available on pub.dev. To see which dependencies have newer
 # versions available, run `flutter pub outdated`.
+# Pub workspace: the app and its in-repo packages share one pubspec.lock.
+workspace:
+  - packages/ezp
+
 dependencies:
   flutter:
     sdk: flutter
@@ -63,6 +67,10 @@ dependencies:
   file_selector: ^1.1.0
   material_ui: ^1.11.1
   cupertino_ui: ^1.1.7
+  # The .ezp format (model, validator, archive codec, schema) lives in its own
+  # pure-Dart package so the app, the CLI, and CI share one implementation.
+  ezp:
+    path: packages/ezp
 
 dev_dependencies:
   flutter_test:

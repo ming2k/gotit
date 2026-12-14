@@ -1,5 +1,5 @@
+import 'package:ezp/ezp.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:gotit/data/models/question_choice.dart';
 import 'package:gotit/l10n/l10n.dart';
 import 'package:gotit/ui/screens/practice/components/quiz_choice_card.dart';
 import 'package:material_ui/material_ui.dart';

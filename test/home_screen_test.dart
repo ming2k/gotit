@@ -290,50 +290,51 @@ void main() {
     expect(find.text('Algorithms'), findsOneWidget);
   });
 
-  testWidgets('Book card shows recency and answered accuracy without due badge', (
-    tester,
-  ) async {
-    final now = DateTime.now().millisecondsSinceEpoch;
-    await tester.runAsync(() async {
-      await bookRepo.insertBook(
-        Book(
-          id: 1,
-          contentHash: 'bio_101',
-          sourceName: 'bio_101',
-          name: 'Biology',
-          totalQuestions: 4,
-          totalNodes: 1,
-          createdAt: now,
-          updatedAt: now,
-        ),
-      );
-      await QuestionRepository(appDb).insertQuestions([
-        for (var id = 1; id <= 4; id++)
-          Question(id: id, bookId: 1, content: 'Q$id', answer: const ['A']),
-      ]);
-      for (final (id, correct) in [(1, true), (2, true), (3, false)]) {
-        await userAnswerRepo.saveUserAnswer(
-          1,
-          id,
-          UserAnswer(
-            responses: const ['A'],
-            isCorrect: correct,
-            answeredAt: now,
+  testWidgets(
+    'Book card shows recency and answered accuracy without due badge',
+    (tester) async {
+      final now = DateTime.now().millisecondsSinceEpoch;
+      await tester.runAsync(() async {
+        await bookRepo.insertBook(
+          Book(
+            id: 1,
+            contentHash: 'bio_101',
+            sourceName: 'bio_101',
+            name: 'Biology',
+            totalQuestions: 4,
+            totalNodes: 1,
+            createdAt: now,
+            updatedAt: now,
           ),
         );
-      }
-    });
+        await QuestionRepository(appDb).insertQuestions([
+          for (var id = 1; id <= 4; id++)
+            Question(id: id, bookId: 1, content: 'Q$id', answer: const ['A']),
+        ]);
+        for (final (id, correct) in [(1, true), (2, true), (3, false)]) {
+          await userAnswerRepo.saveUserAnswer(
+            1,
+            id,
+            UserAnswer(
+              responses: const ['A'],
+              isCorrect: correct,
+              answeredAt: now,
+            ),
+          );
+        }
+      });
 
-    await pumpHomeScreen(tester);
+      await pumpHomeScreen(tester);
 
-    expect(find.text('1 chapter · 4 questions · Just now'), findsOneWidget);
-    expect(find.text('3/4 answered · 67% correct'), findsOneWidget);
-    final bar = tester.widget<LinearProgressIndicator>(
-      find.descendant(
-        of: find.byKey(AppKeys.bookCard(1)),
-        matching: find.byType(LinearProgressIndicator),
-      ),
-    );
-    expect(bar.value, 0.75);
-  });
+      expect(find.text('1 chapter · 4 questions · Just now'), findsOneWidget);
+      expect(find.text('3/4 answered · 67% correct'), findsOneWidget);
+      final bar = tester.widget<LinearProgressIndicator>(
+        find.descendant(
+          of: find.byKey(AppKeys.bookCard(1)),
+          matching: find.byType(LinearProgressIndicator),
+        ),
+      );
+      expect(bar.value, 0.75);
+    },
+  );
 }

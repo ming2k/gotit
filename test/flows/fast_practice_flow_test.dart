@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:ezp/ezp.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gotit/bootstrap.dart';
 import 'package:gotit/core/constants/app_keys.dart';
@@ -7,8 +8,6 @@ import 'package:gotit/core/theme/app_theme.dart';
 import 'package:gotit/data/database/app_database.dart';
 import 'package:gotit/data/models/book.dart';
 import 'package:gotit/data/models/question.dart';
-import 'package:gotit/data/models/question_choice.dart';
-import 'package:gotit/data/models/question_type.dart';
 import 'package:gotit/data/models/study_session.dart';
 import 'package:gotit/data/repositories/book_repository.dart';
 import 'package:gotit/data/repositories/review_repository.dart';

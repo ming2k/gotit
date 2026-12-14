@@ -125,16 +125,36 @@ Place files under `images/` and reference them with Markdown:
 }
 ```
 
-## 5. Bundle the Package
+## 5. Validate and Bundle the Package
 
-Compress `data.json` (and `images/`, if present) **at the archive root** into a file ending in `.ezp`:
+Use the `ezp` CLI from a GotIt checkout (requires the Dart SDK). It applies exactly the rules the app applies on import.
+
+1. Validate the folder. Every problem is listed with its JSON path:
+
+   ```bash
+   dart run ezp validate my-question-bank/
+   ```
+
+2. Pack it. The CLI validates again, skips hidden files such as `.DS_Store`, places `data.json` at the archive root, and writes a reproducible archive (identical input gives an identical file and content hash):
+
+   ```bash
+   dart run ezp pack my-question-bank/ -o my-question-bank.ezp
+   ```
+
+3. Optionally, review what will be imported:
+
+   ```bash
+   dart run ezp inspect my-question-bank.ezp
+   ```
+
+For editor completion and inline errors, map `data.json` files to `packages/ezp/schema/ezp-v2.schema.json` in your editor's JSON Schema settings. Do not add a `"$schema"` key to `data.json`: unknown root fields are rejected on import.
+
+Without the Dart SDK, a plain ZIP also works, provided `data.json` sits at the archive root (zip the folder's contents, not the folder itself):
 
 ```bash
 cd my-question-bank
 zip -r ../my-question-bank.ezp data.json images/
 ```
-
-> The `data.json` must sit at the archive root — do not zip the containing folder itself.
 
 ## 6. Import into GotIt
 
@@ -145,4 +165,5 @@ Open GotIt, tap **Import** on the library screen, and select your `.ezp` file. I
 ## Related
 
 - [EZP Package Format reference](../reference/package-format.md)
+- [ADR-0019: Standalone `ezp` Package, CLI, and JSON Schema](../adr/0019-standalone-ezp-package-and-cli.md)
 - [Getting Started tutorial](../tutorials/getting-started.md)

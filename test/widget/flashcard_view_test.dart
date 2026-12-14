@@ -1,6 +1,6 @@
+import 'package:ezp/ezp.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gotit/data/models/question.dart';
-import 'package:gotit/data/models/question_type.dart';
 import 'package:gotit/l10n/l10n.dart';
 import 'package:gotit/ui/screens/practice/components/flashcard_view.dart';
 import 'package:material_ui/material_ui.dart';

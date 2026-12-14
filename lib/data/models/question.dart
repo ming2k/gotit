@@ -1,7 +1,6 @@
 import 'dart:convert';
 
-import 'question_choice.dart';
-import 'question_type.dart';
+import 'package:ezp/ezp.dart';
 
 enum QuestionStatus { unanswered, correct, wrong, starred }
 

@@ -1,12 +1,11 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:ezp/ezp.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gotit/data/database/app_database.dart';
-import 'package:gotit/data/models/question_type.dart';
 import 'package:gotit/data/repositories/book_repository.dart';
 import 'package:gotit/domain/import/package_preparer.dart';
-import 'package:gotit/domain/import/parsed_package.dart';
 import 'package:gotit/domain/services/book_importer.dart';
 import 'package:gotit/domain/services/package_service.dart';
 import 'package:gotit/platform/app_paths.dart';

@@ -1,15 +1,9 @@
-import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
-import 'package:archive/archive.dart';
-import 'package:crypto/crypto.dart';
+import 'package:ezp/ezp.dart';
 import 'package:path/path.dart' as p;
-
-import 'import_issue.dart';
-import 'import_validator.dart';
-import 'parsed_package.dart';
 
 class PackagePreparationException implements Exception {
   final String message;
@@ -60,18 +54,19 @@ class PackagePreparationResult {
   bool get isSuccess => prepared != null;
 }
 
-/// Parses, validates, hashes, and extracts an `.ezp` archive off the UI isolate.
+/// Decodes an `.ezp` archive with [EzpReader] and extracts its assets into a
+/// private staging directory, all off the UI isolate.
 ///
-/// The returned [PreparedImport] points at a private staging directory. The
-/// caller owns that directory: it either renames it to the content-hash package
-/// directory after the database commit, or deletes it on failure.
+/// Format parsing, validation, hashing, and archive-safety limits belong to
+/// `package:ezp`; this class owns only the app's staging protocol
+/// (ADR-0011). The returned [PreparedImport] points at the staging directory.
+/// The caller owns that directory: it either renames it to the content-hash
+/// package directory after the database commit, or deletes it on failure.
 class PackagePreparer {
-  static const int maxArchiveBytes = 100 * 1024 * 1024;
-  static const int maxEntries = 5000;
-  static const int maxEntryBytes = 50 * 1024 * 1024;
-  static const int maxTotalBytes = 200 * 1024 * 1024;
+  /// Archive ceilings applied to user-supplied files.
+  final EzpLimits limits;
 
-  const PackagePreparer();
+  const PackagePreparer({this.limits = const EzpLimits()});
 
   Future<PackagePreparationResult> prepare({
     required Uint8List bytes,
@@ -79,8 +74,9 @@ class PackagePreparer {
   }) async {
     final transferable = TransferableTypedData.fromList([bytes]);
     final rootPath = packagesRoot.path;
+    final limits = this.limits;
     return Isolate.run(
-      () => _prepareInIsolate(transferable, rootPath),
+      () => _prepareInIsolate(transferable, rootPath, limits),
       debugName: 'ezp-import',
     );
   }
@@ -88,13 +84,18 @@ class PackagePreparer {
   static PackagePreparationResult _prepareInIsolate(
     TransferableTypedData transferable,
     String packagesRootPath,
+    EzpLimits limits,
   ) {
     try {
+      final archive = EzpReader(limits: limits)
+          .read(transferable.materialize().asUint8List());
       return PackagePreparationResult.success(
-        _prepareValidated(transferable, packagesRootPath),
+        _stage(archive, packagesRootPath),
       );
     } on PackageFormatException catch (error) {
       return PackagePreparationResult.failure(error.summary, error.issues);
+    } on EzpArchiveException catch (error) {
+      return PackagePreparationResult.failure(error.message);
     } on PackagePreparationException catch (error) {
       return PackagePreparationResult.failure(error.message);
     } catch (error) {
@@ -102,135 +103,31 @@ class PackagePreparer {
     }
   }
 
-  static PreparedImport _prepareValidated(
-    TransferableTypedData transferable,
-    String packagesRootPath,
-  ) {
-    final bytes = transferable.materialize().asUint8List();
-    if (bytes.lengthInBytes > maxArchiveBytes) {
-      throw PackagePreparationException(
-        'Package is too large (limit ${_mb(maxArchiveBytes)} MB).',
-      );
-    }
-
-    final contentHash = sha256.convert(bytes).toString();
-    final Archive archive;
-    try {
-      archive = ZipDecoder().decodeBytes(bytes);
-    } catch (error) {
-      throw PackagePreparationException('Invalid ZIP archive: $error');
-    }
-
-    final safetyIssue = _checkArchiveSafety(archive);
-    if (safetyIssue != null) {
-      throw PackagePreparationException(safetyIssue);
-    }
-
-    final dataFile = _locateDataFile(archive);
-    if (dataFile == null) {
-      throw const PackagePreparationException(
-        'Invalid package: a single data.json at the archive root is required.',
-      );
-    }
-
-    final String decoded;
-    try {
-      decoded = utf8.decode(dataFile.content as List<int>);
-    } catch (error) {
-      throw PackagePreparationException('data.json is not valid UTF-8: $error');
-    }
-
-    final dynamic raw;
-    try {
-      raw = jsonDecode(decoded);
-    } catch (error) {
-      throw PackagePreparationException('data.json is not valid JSON: $error');
-    }
-    if (raw is! Map) {
-      throw const PackagePreparationException(
-        'data.json must be a JSON object.',
-      );
-    }
-
-    final parsedPackage = PackageValidator.parse(
-      Map<String, dynamic>.from(raw),
-    );
-
+  static PreparedImport _stage(EzpArchive archive, String packagesRootPath) {
     final staging = Directory(
-      p.join(packagesRootPath, '.staging', contentHash),
+      p.join(packagesRootPath, '.staging', archive.contentHash),
     );
     if (staging.existsSync()) {
       staging.deleteSync(recursive: true);
     }
     staging.createSync(recursive: true);
 
-    var hasAssets = false;
-    for (final file in archive.files) {
-      if (!file.isFile || file == dataFile) continue;
-      final relative = p.normalize(file.name.replaceAll(r'\', '/'));
-      if (!_isSafeEntryName(relative)) continue;
-      final output = File(p.join(staging.path, relative));
-      if (!p.isWithin(staging.path, output.path)) continue;
+    for (final asset in archive.assets) {
+      final output = File(p.joinAll([staging.path, ...asset.path.split('/')]));
+      if (!p.isWithin(staging.path, output.path)) {
+        throw PackagePreparationException(
+          'Package contains an unsafe path: "${asset.path}".',
+        );
+      }
       output.parent.createSync(recursive: true);
-      output.writeAsBytesSync(file.content as List<int>, flush: true);
-      hasAssets = true;
+      output.writeAsBytesSync(asset.bytes, flush: true);
     }
 
     return PreparedImport(
-      contentHash: contentHash,
-      package: parsedPackage,
+      contentHash: archive.contentHash,
+      package: archive.package,
       stagingPath: staging.path,
-      hasAssets: hasAssets,
+      hasAssets: archive.hasAssets,
     );
   }
-
-  static String? _checkArchiveSafety(Archive archive) {
-    if (archive.files.length > maxEntries) {
-      return 'Package contains too many files (limit $maxEntries).';
-    }
-    var total = 0;
-    for (final file in archive.files) {
-      if (file.size > maxEntryBytes) {
-        return 'File "${file.name}" exceeds the ${_mb(maxEntryBytes)} MB limit.';
-      }
-      total += file.size;
-      if (total > maxTotalBytes) {
-        return 'Package uncompressed size exceeds the ${_mb(maxTotalBytes)} MB limit.';
-      }
-      if (file.isFile && !_isSafeEntryName(file.name)) {
-        return 'Package contains an unsafe path: "${file.name}".';
-      }
-    }
-    return null;
-  }
-
-  static ArchiveFile? _locateDataFile(Archive archive) {
-    final namedData = archive.files
-        .where(
-          (file) =>
-              p.basename(file.name.replaceAll(r'\', '/')).toLowerCase() ==
-              'data.json',
-        )
-        .toList();
-    if (namedData.isEmpty) return null;
-    final rootData = namedData
-        .where(
-          (file) => p.normalize(file.name.replaceAll(r'\', '/')) == 'data.json',
-        )
-        .toList();
-    if (rootData.length != 1 || namedData.length != rootData.length) {
-      return null;
-    }
-    return rootData.first;
-  }
-
-  static bool _isSafeEntryName(String name) {
-    if (name.isEmpty) return false;
-    final normalized = p.normalize(name.replaceAll(r'\', '/'));
-    if (p.isAbsolute(normalized)) return false;
-    if (normalized == '..' || normalized.startsWith('../')) return false;
-    return true;
-  }
-
-  static String _mb(int bytes) => (bytes / (1024 * 1024)).toStringAsFixed(0);
 }

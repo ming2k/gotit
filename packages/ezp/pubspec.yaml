@@ -1,0 +1,29 @@
+name: ezp
+description: >-
+  Reference implementation of the .ezp question-bank package format: data
+  model, strict validator, archive reader/writer, JSON Schema, and the `ezp`
+  command-line toolchain.
+version: 2.0.0
+publish_to: none
+repository: https://github.com/ming2k/gotit/tree/main/packages/ezp
+
+environment:
+  sdk: ^3.13.5
+
+# Member of the gotit pub workspace: dependencies resolve against the single
+# root pubspec.lock, so the app and the toolchain can never drift apart.
+resolution: workspace
+
+executables:
+  ezp:
+
+dependencies:
+  archive: ^4.5.2
+  args: ^2.7.0
+  crypto: ^3.0.6
+  meta: ^1.17.0
+  path: ^1.9.1
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.30.0

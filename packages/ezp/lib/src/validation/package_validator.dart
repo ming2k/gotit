@@ -1,41 +1,30 @@
-import '../../data/models/question_choice.dart';
-import '../../data/models/question_type.dart';
-import 'cloze_template.dart';
+import '../model/cloze_template.dart';
+import '../model/parsed_package.dart';
+import '../model/question_choice.dart';
+import '../model/question_type.dart';
+import '../spec.dart';
 import 'import_issue.dart';
-import 'parsed_package.dart';
 
 /// Parses and strictly validates the `data.json` of an `.ezp` package
-/// (format version [version]).
+/// (format version [EzpSpec.version]).
 ///
 /// Every deviation is collected as an [ImportIssue] with a precise JSON path.
 /// If any issue exists, parsing fails with a [PackageFormatException] and
 /// nothing downstream ever sees a partially-parsed package.
 class PackageValidator {
-  static const String formatName = 'ezp';
-  static const int version = 2;
-  static const int maxNodeDepth = 10;
+  /// Alias of [EzpSpec.formatName].
+  static const String formatName = EzpSpec.formatName;
 
-  static const Set<String> _rootKeys = {
-    'format',
-    'version',
-    'name',
-    'description',
-    'nodes',
-  };
-  static const Set<String> _nodeKeys = {'title', 'questions', 'children'};
-  static const Set<String> _questionKeys = {
-    'type',
-    'content',
-    'choices',
-    'answer',
-    'explanation',
-    'front',
-    'back',
-    'format',
-    'questions',
-  };
-  static const Set<String> _choiceKeys = {'key', 'content', 'format'};
+  /// Alias of [EzpSpec.version].
+  static const int version = EzpSpec.version;
 
+  /// Alias of [EzpSpec.maxNodeDepth].
+  static const int maxNodeDepth = EzpSpec.maxNodeDepth;
+
+  /// Parses [raw] (the decoded `data.json` object) into a [ParsedPackage].
+  ///
+  /// Throws a [PackageFormatException] listing every issue found when the
+  /// manifest is invalid or contains no answerable question.
   static ParsedPackage parse(Map<String, dynamic> raw) {
     final issues = <ImportIssue>[];
     final package = _parseRoot(raw, issues);
@@ -54,7 +43,7 @@ class PackageValidator {
     Map<String, dynamic> raw,
     List<ImportIssue> issues,
   ) {
-    _rejectUnknownKeys(raw, _rootKeys, '', issues);
+    _rejectUnknownKeys(raw, EzpSpec.rootKeys, '', issues);
 
     final format = _string(raw, 'format', '', issues);
     if (format == null) {
@@ -134,7 +123,7 @@ class PackageValidator {
       return const ParsedNode();
     }
     final map = Map<String, dynamic>.from(raw);
-    _rejectUnknownKeys(map, _nodeKeys, path, issues);
+    _rejectUnknownKeys(map, EzpSpec.nodeKeys, path, issues);
 
     if (depth > maxNodeDepth) {
       issues.add(
@@ -200,14 +189,15 @@ class PackageValidator {
       return const ParsedQuestion(type: QuestionType.unknown);
     }
     final map = Map<String, dynamic>.from(raw);
-    _rejectUnknownKeys(map, _questionKeys, path, issues);
+    _rejectUnknownKeys(map, EzpSpec.questionKeys, path, issues);
 
     final type = _resolveType(map, path, issues);
     final content = _string(map, 'content', path, issues) ?? '';
     final explanation = _string(map, 'explanation', path, issues) ?? '';
     final front = _string(map, 'front', path, issues);
     final back = _string(map, 'back', path, issues);
-    final format = _string(map, 'format', path, issues) ?? 'markdown';
+    final format =
+        _string(map, 'format', path, issues) ?? EzpSpec.defaultContentFormat;
     final choices = _parseChoices(map['choices'], path, issues);
     final answers = _parseAnswer(map, path, issues);
     final childQuestions = _parseChildren(map['questions'], path, issues);
@@ -316,8 +306,8 @@ class PackageValidator {
         requireContent();
         if (map.containsKey('answer')) {
           issues.add(
-            const ImportIssue(
-              'answer',
+            ImportIssue(
+              '$path.answer',
               'Type "cloze" derives answers from {{...}} markers; the "answer" field must be omitted.',
             ),
           );
@@ -356,16 +346,16 @@ class PackageValidator {
         forbid('questions');
         if ((front ?? '').trim().isEmpty) {
           issues.add(
-            const ImportIssue(
-              'front',
+            ImportIssue(
+              '$path.front',
               'Field "front" is required for type "flashcard".',
             ),
           );
         }
         if ((back ?? '').trim().isEmpty) {
           issues.add(
-            const ImportIssue(
-              'back',
+            ImportIssue(
+              '$path.back',
               'Field "back" is required for type "flashcard".',
             ),
           );
@@ -380,8 +370,8 @@ class PackageValidator {
         requireContent();
         if (childQuestions.isEmpty) {
           issues.add(
-            const ImportIssue(
-              'questions',
+            ImportIssue(
+              '$path.questions',
               'Type "passage" requires at least one nested question.',
             ),
           );
@@ -425,7 +415,7 @@ class PackageValidator {
   ) {
     final rawType = map['type'];
     if (rawType == null) {
-      issues.add(const ImportIssue('type', 'Missing required field "type".'));
+      issues.add(ImportIssue('$path.type', 'Missing required field "type".'));
       return QuestionType.unknown;
     }
     if (rawType is! String || rawType.trim().isEmpty) {
@@ -473,7 +463,7 @@ class PackageValidator {
         continue;
       }
       final map = Map<String, dynamic>.from(item);
-      _rejectUnknownKeys(map, _choiceKeys, choicePath, issues);
+      _rejectUnknownKeys(map, EzpSpec.choiceKeys, choicePath, issues);
       final key = _string(map, 'key', choicePath, issues)?.trim() ?? '';
       if (key.isEmpty) {
         issues.add(
@@ -490,7 +480,9 @@ class PackageValidator {
         QuestionChoice(
           key: key,
           content: _string(map, 'content', choicePath, issues) ?? '',
-          format: _string(map, 'format', choicePath, issues) ?? 'markdown',
+          format:
+              _string(map, 'format', choicePath, issues) ??
+              EzpSpec.defaultContentFormat,
         ),
       );
     }

@@ -1,9 +1,9 @@
 import 'dart:math' as math;
 
+import 'package:ezp/ezp.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/theme/app_colors.dart';
-import '../../../../data/models/question_choice.dart';
 import '../../../common/markdown_view.dart';
 
 class QuizChoiceCard extends StatefulWidget {
