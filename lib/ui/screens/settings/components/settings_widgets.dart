@@ -1,3 +1,6 @@
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// An iOS-inspired squircle icon container with a tinted semantic background.
@@ -29,6 +32,19 @@ class SettingsIconBadge extends StatelessWidget {
       alignment: Alignment.center,
       child: Icon(icon, size: iconSize, color: color),
     );
+  }
+
+  @override
+  void debugFillProperties(DiagnosticPropertiesBuilder properties) {
+    super.debugFillProperties(properties);
+    properties
+      ..add(DiagnosticsProperty<IconData>('icon', icon))
+      ..add(ColorProperty('color', color))
+      ..add(
+        ColorProperty('backgroundColor', backgroundColor, defaultValue: null),
+      )
+      ..add(DoubleProperty('size', size))
+      ..add(DoubleProperty('iconSize', iconSize));
   }
 }
 
@@ -87,6 +103,24 @@ class SettingsSection extends StatelessWidget {
       ),
     );
   }
+
+  @override
+  void debugFillProperties(DiagnosticPropertiesBuilder properties) {
+    super.debugFillProperties(properties);
+    properties
+      ..add(StringProperty('title', title))
+      ..add(StringProperty('footerText', footerText, defaultValue: null))
+      ..add(
+        FlagProperty(
+          'hasTrailing',
+          value: trailing != null,
+          ifTrue: 'has trailing',
+        ),
+      )
+      ..add(
+        FlagProperty('hasFooter', value: footer != null, ifTrue: 'has footer'),
+      );
+  }
 }
 
 /// A clean, full-width explanatory footer placed beneath a grouped settings card.
@@ -114,6 +148,12 @@ class SettingsSectionFooter extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  @override
+  void debugFillProperties(DiagnosticPropertiesBuilder properties) {
+    super.debugFillProperties(properties);
+    properties.add(StringProperty('text', text));
   }
 }
 
@@ -165,6 +205,23 @@ class SettingsCard extends StatelessWidget {
       child: Padding(padding: padding, child: child),
     );
   }
+
+  @override
+  void debugFillProperties(DiagnosticPropertiesBuilder properties) {
+    super.debugFillProperties(properties);
+    properties
+      ..add(
+        ColorProperty('backgroundColor', backgroundColor, defaultValue: null),
+      )
+      ..add(
+        DiagnosticsProperty<BorderSide>(
+          'borderSide',
+          borderSide,
+          defaultValue: null,
+        ),
+      )
+      ..add(DiagnosticsProperty<EdgeInsetsGeometry>('padding', padding));
+  }
 }
 
 /// A rhythmic, strictly single-line ListTile for settings items.
@@ -203,38 +260,66 @@ class SettingsTile extends StatelessWidget {
           onTap: enabled ? onTap : null,
           child: Padding(
             padding: contentPadding,
-            child: Row(
-              children: [
-                if (leading != null) ...[leading!, const SizedBox(width: 14)],
-                Expanded(
-                  child: Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w500,
-                      fontSize: 15,
-                      color: theme.colorScheme.onSurface,
+            child: LayoutBuilder(
+              builder: (context, constraints) => Row(
+                children: [
+                  if (leading != null) ...[leading!, const SizedBox(width: 14)],
+                  Expanded(
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w500,
+                        fontSize: 15,
+                        color: theme.colorScheme.onSurface,
+                      ),
                     ),
                   ),
-                ),
-                if (value != null && value!.isNotEmpty) ...[
-                  const SizedBox(width: 8),
-                  Text(
-                    value!,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                      fontSize: 13,
+                  if (value != null && value!.isNotEmpty) ...[
+                    const SizedBox(width: 8),
+                    _ValueSlot(
+                      rowWidth: constraints.maxWidth,
+                      child: Text(
+                        value!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.right,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                          fontSize: 13,
+                        ),
+                      ),
                     ),
-                  ),
+                  ],
+                  if (trailing != null) ...[
+                    const SizedBox(width: 10),
+                    trailing!,
+                  ],
                 ],
-                if (trailing != null) ...[const SizedBox(width: 10), trailing!],
-              ],
+              ),
             ),
           ),
         ),
       ),
     );
+  }
+
+  @override
+  void debugFillProperties(DiagnosticPropertiesBuilder properties) {
+    super.debugFillProperties(properties);
+    properties
+      ..add(StringProperty('title', title))
+      ..add(StringProperty('value', value, defaultValue: null))
+      ..add(
+        FlagProperty(
+          'enabled',
+          value: enabled,
+          ifFalse: 'disabled',
+          defaultValue: true,
+        ),
+      )
+      ..add(ObjectFlagProperty<VoidCallback>.has('onTap', onTap));
   }
 }
 
@@ -271,6 +356,23 @@ class SettingsSwitchTile extends StatelessWidget {
       ),
       onTap: enabled && onChanged != null ? () => onChanged!(!value) : null,
     );
+  }
+
+  @override
+  void debugFillProperties(DiagnosticPropertiesBuilder properties) {
+    super.debugFillProperties(properties);
+    properties
+      ..add(StringProperty('title', title))
+      ..add(FlagProperty('value', value: value, ifTrue: 'on', ifFalse: 'off'))
+      ..add(
+        FlagProperty(
+          'enabled',
+          value: enabled,
+          ifFalse: 'disabled',
+          defaultValue: true,
+        ),
+      )
+      ..add(ObjectFlagProperty<ValueChanged<bool>>.has('onChanged', onChanged));
   }
 }
 
@@ -316,54 +418,70 @@ class SettingsNavTile extends StatelessWidget {
           onTap: onTap,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-            child: Row(
-              children: [
-                leading,
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w500,
-                      fontSize: 15,
-                      color: theme.colorScheme.onSurface,
-                    ),
-                  ),
-                ),
-                if (value != null && value!.isNotEmpty) ...[
-                  const SizedBox(width: 8),
-                  ConstrainedBox(
-                    constraints: BoxConstraints(maxWidth: valueMaxWidth),
+            child: LayoutBuilder(
+              builder: (context, constraints) => Row(
+                children: [
+                  leading,
+                  const SizedBox(width: 14),
+                  Expanded(
                     child: Text(
-                      value!,
+                      title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.right,
-                      style: theme.textTheme.bodySmall?.copyWith(
+                      style: theme.textTheme.bodyMedium?.copyWith(
                         fontWeight: FontWeight.w500,
-                        fontSize: 13,
-                        color: theme.colorScheme.onSurfaceVariant,
+                        fontSize: 15,
+                        color: theme.colorScheme.onSurface,
                       ),
                     ),
                   ),
-                ],
-                if (trailing != null) ...[const SizedBox(width: 8), trailing!],
-                const SizedBox(width: 4),
-                Icon(
-                  Icons.chevron_right_rounded,
-                  size: 20,
-                  color: theme.colorScheme.onSurfaceVariant.withValues(
-                    alpha: 0.5,
+                  if (value != null && value!.isNotEmpty) ...[
+                    const SizedBox(width: 8),
+                    _ValueSlot(
+                      rowWidth: constraints.maxWidth,
+                      maxWidth: valueMaxWidth,
+                      child: Text(
+                        value!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.right,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          fontWeight: FontWeight.w500,
+                          fontSize: 13,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ],
+                  if (trailing != null) ...[
+                    const SizedBox(width: 8),
+                    trailing!,
+                  ],
+                  const SizedBox(width: 4),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    size: 20,
+                    color: theme.colorScheme.onSurfaceVariant.withValues(
+                      alpha: 0.5,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
       ),
     );
+  }
+
+  @override
+  void debugFillProperties(DiagnosticPropertiesBuilder properties) {
+    super.debugFillProperties(properties);
+    properties
+      ..add(StringProperty('title', title))
+      ..add(StringProperty('value', value, defaultValue: null))
+      ..add(DoubleProperty('valueMaxWidth', valueMaxWidth))
+      ..add(ObjectFlagProperty<VoidCallback>.has('onTap', onTap));
   }
 }
 
@@ -383,6 +501,42 @@ class SettingsDivider extends StatelessWidget {
       indent: indent,
       endIndent: endIndent,
       color: theme.colorScheme.outlineVariant.withValues(alpha: 0.45),
+    );
+  }
+
+  @override
+  void debugFillProperties(DiagnosticPropertiesBuilder properties) {
+    super.debugFillProperties(properties);
+    properties
+      ..add(DoubleProperty('indent', indent))
+      ..add(DoubleProperty('endIndent', endIndent));
+  }
+}
+
+/// Holds a row's trailing value at its natural width, capped at [maxWidth] and
+/// at [rowShare] of the row, so the title (an `Expanded`) keeps the rest and
+/// trailing controls stay pinned to the edge. Long values ellipsize instead of
+/// overflowing at large text scales or on narrow screens.
+class _ValueSlot extends StatelessWidget {
+  final double rowWidth;
+  final double maxWidth;
+  final Widget child;
+
+  static const double rowShare = 0.45;
+
+  const _ValueSlot({
+    required this.rowWidth,
+    required this.child,
+    this.maxWidth = double.infinity,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        maxWidth: math.min(maxWidth, rowWidth * rowShare),
+      ),
+      child: child,
     );
   }
 }

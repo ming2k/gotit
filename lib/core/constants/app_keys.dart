@@ -37,15 +37,12 @@ abstract final class AppKeys {
   static const bookDetailResumeButton = Key('book_detail_resume_button');
   static const bookDetailMoreMenu = Key('book_detail_more_menu');
   static const bookDetailChaptersTree = Key('book_detail_chapters_tree');
-  static const bookDetailChaptersColumn = Key('book_detail_chapters_column');
   static ValueKey<String> bookDetailNodeTile(String nodeId) =>
-      ValueKey('book_detail_node_$nodeId');
+      ValueKey('book_detail_node_tile_$nodeId');
   static ValueKey<String> bookDetailNodeSubtree(String nodeId) =>
       ValueKey('book_detail_node_subtree_$nodeId');
   static ValueKey<String> bookDetailNodePracticeAll(String nodeId) =>
       ValueKey('book_detail_node_practice_all_$nodeId');
-  static ValueKey<String> bookDetailNodePracticeButton(String nodeId) =>
-      bookDetailNodePracticeAll(nodeId);
   static ValueKey<String> bookDetailNodeExpandIcon(String nodeId) =>
       ValueKey('book_detail_node_expand_icon_$nodeId');
 
@@ -55,6 +52,7 @@ abstract final class AppKeys {
   static const practiceMoreMenu = Key('practice_more_menu');
   static const practicePrevButton = Key('practice_prev_button');
   static const practiceNextButton = Key('practice_next_button');
+  static const practiceConfetti = Key('practice_confetti');
   static const practiceStarButton = Key('practice_star_button');
   static const practiceAskAiButton = Key('practice_ask_ai_button');
   static const practiceShowExplanationButton = Key(
@@ -65,7 +63,6 @@ abstract final class AppKeys {
       ValueKey('quiz_choice_$choiceKey');
   static const choiceSubmitButton = Key('choice_submit_button');
   static const flashcardCard = Key('flashcard_card');
-  static const flashcardRevealButton = Key('flashcard_reveal_button');
   static ValueKey<String> clozeInputField(int blankIndex) =>
       ValueKey('cloze_input_$blankIndex');
   static const clozeSubmitButton = Key('cloze_submit_button');
@@ -166,7 +163,6 @@ abstract final class AppKeys {
   static const switchAiIncludeExplanation = Key(
     'switch_ai_include_explanation',
   );
-  static const switchAiIncludeUserAnswer = Key('switch_ai_include_user_answer');
   static const aiReasoningSelector = Key('ai_reasoning_selector');
   static const aiApiKeyVisibilityToggle = Key('ai_api_key_visibility_toggle');
   static ValueKey<String> aiPickerOption(String id) =>

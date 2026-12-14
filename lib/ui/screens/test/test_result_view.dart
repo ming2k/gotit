@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:ezp/ezp.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -177,6 +178,15 @@ class TestResultView extends StatelessWidget {
     minimumSize: const Size.fromHeight(48),
     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
   );
+
+  @override
+  void debugFillProperties(DiagnosticPropertiesBuilder properties) {
+    super.debugFillProperties(properties);
+    properties
+      ..add(IntProperty('questionCount', questions.length))
+      ..add(IntProperty('answeredCount', answers.length))
+      ..add(IntProperty('elapsedSeconds', elapsedSeconds, unit: 's'));
+  }
 }
 
 class _Stat extends StatelessWidget {
@@ -336,6 +346,12 @@ class TestResultScreen extends StatefulWidget {
 
   @override
   State<TestResultScreen> createState() => _TestResultScreenState();
+
+  @override
+  void debugFillProperties(DiagnosticPropertiesBuilder properties) {
+    super.debugFillProperties(properties);
+    properties.add(IntProperty('sessionId', sessionId));
+  }
 }
 
 class _TestResultScreenState extends State<TestResultScreen> {

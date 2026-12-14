@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/constants/app_keys.dart';
@@ -46,6 +47,9 @@ class ConfirmationDialog extends StatelessWidget {
 
     return AlertDialog(
       key: AppKeys.confirmationDialog,
+      // Long titles or messages at large text scales scroll instead of
+      // overflowing the dialog.
+      scrollable: true,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       title: Text(
         title,
@@ -78,5 +82,21 @@ class ConfirmationDialog extends StatelessWidget {
         ),
       ],
     );
+  }
+
+  @override
+  void debugFillProperties(DiagnosticPropertiesBuilder properties) {
+    super.debugFillProperties(properties);
+    properties
+      ..add(StringProperty('title', title))
+      ..add(
+        FlagProperty(
+          'isDestructive',
+          value: isDestructive,
+          ifTrue: 'destructive',
+        ),
+      )
+      ..add(StringProperty('confirmText', confirmText, defaultValue: null))
+      ..add(StringProperty('cancelText', cancelText, defaultValue: null));
   }
 }

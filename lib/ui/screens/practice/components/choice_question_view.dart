@@ -1,3 +1,4 @@
+import 'package:ezp/ezp.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -33,6 +34,31 @@ class ChoiceQuestionView extends StatefulWidget {
 
   @override
   State<ChoiceQuestionView> createState() => _ChoiceQuestionViewState();
+
+  @override
+  void debugFillProperties(DiagnosticPropertiesBuilder properties) {
+    super.debugFillProperties(properties);
+    properties
+      ..add(IntProperty('questionId', question.id))
+      ..add(EnumProperty<QuestionType>('questionType', question.questionType))
+      ..add(
+        FlagProperty(
+          'multiSelect',
+          value: question.isMultiSelect,
+          ifTrue: 'multi-select',
+        ),
+      )
+      ..add(IterableProperty<String>('responses', responses))
+      ..add(
+        FlagProperty('showAnswer', value: showAnswer, ifTrue: 'answer shown'),
+      )
+      ..add(
+        ObjectFlagProperty<ValueChanged<List<String>>>.has(
+          'onSubmit',
+          onSubmit,
+        ),
+      );
+  }
 }
 
 class _ChoiceQuestionViewState extends State<ChoiceQuestionView> {

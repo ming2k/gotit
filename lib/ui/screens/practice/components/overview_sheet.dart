@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/constants/app_keys.dart';
@@ -52,69 +53,89 @@ class OverviewSheet extends StatelessWidget {
       maxChildSize: 0.9,
       expand: false,
       builder: (context, scrollController) {
-        return Column(
-          children: [
-            Container(
-              margin: const EdgeInsets.only(top: 8, bottom: 4),
-              width: 36,
-              height: 4,
-              decoration: BoxDecoration(
-                color: theme.colorScheme.onSurfaceVariant.withValues(
-                  alpha: 0.3,
-                ),
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        // One scroll view for the whole sheet: the header and legend scroll
+        // with the grid, so wrapped text at large scales can never overflow
+        // the sheet's initial height, and dragging works from any point.
+        return CustomScrollView(
+          controller: scrollController,
+          slivers: [
+            SliverToBoxAdapter(
+              child: Column(
                 children: [
-                  Text(
-                    context.l10n.questionOverview(totalQuestions),
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
+                  Container(
+                    margin: const EdgeInsets.only(top: 8, bottom: 4),
+                    width: 36,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.onSurfaceVariant.withValues(
+                        alpha: 0.3,
+                      ),
+                      borderRadius: BorderRadius.circular(2),
                     ),
                   ),
-                  IconButton(
-                    key: AppKeys.overviewCloseButton,
-                    icon: const Icon(Icons.close_rounded),
-                    onPressed: () => Navigator.of(context).pop(),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 8,
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            context.l10n.questionOverview(totalQuestions),
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          key: AppKeys.overviewCloseButton,
+                          icon: const Icon(Icons.close_rounded),
+                          onPressed: () => Navigator.of(context).pop(),
+                        ),
+                      ],
+                    ),
                   ),
+                  // Legend
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 4,
+                    ),
+                    // Wraps onto extra lines on narrow screens and at large text
+                    // scales instead of overflowing.
+                    child: Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 16,
+                      runSpacing: 6,
+                      children: [
+                        _legendItem(
+                          AppColors.successColor,
+                          context.l10n.correctCount(correctCount),
+                        ),
+                        _legendItem(
+                          AppColors.errorColor,
+                          context.l10n.wrongCount(wrongCount),
+                        ),
+                        _legendItem(
+                          AppColors.warningColor,
+                          context.l10n.starredCount(starredCount),
+                        ),
+                        _legendItem(
+                          theme.colorScheme.surfaceContainerHighest,
+                          context.l10n.pendingCount(unansweredCount),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  const Divider(height: 1),
                 ],
               ),
             ),
-            // Legend
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
-                children: [
-                  _legendItem(
-                    AppColors.successColor,
-                    context.l10n.correctCount(correctCount),
-                  ),
-                  _legendItem(
-                    AppColors.errorColor,
-                    context.l10n.wrongCount(wrongCount),
-                  ),
-                  _legendItem(
-                    AppColors.warningColor,
-                    context.l10n.starredCount(starredCount),
-                  ),
-                  _legendItem(
-                    theme.colorScheme.surfaceContainerHighest,
-                    context.l10n.pendingCount(unansweredCount),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 8),
-            const Divider(height: 1),
-            Expanded(
-              child: GridView.builder(
-                controller: scrollController,
-                padding: const EdgeInsets.all(16),
+            SliverPadding(
+              padding: const EdgeInsets.all(16),
+              sliver: SliverGrid.builder(
                 gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: 6,
                   crossAxisSpacing: 10,
@@ -163,14 +184,20 @@ class OverviewSheet extends StatelessWidget {
                             : null,
                       ),
                       alignment: Alignment.center,
-                      child: Text(
-                        '${index + 1}',
-                        style: TextStyle(
-                          color: textCol,
-                          fontWeight: isCurrent
-                              ? FontWeight.bold
-                              : FontWeight.w500,
-                          fontSize: 14,
+                      padding: const EdgeInsets.all(2),
+                      // Cells have a fixed size; large text scales shrink the
+                      // number to fit rather than painting past the cell.
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          '${index + 1}',
+                          style: TextStyle(
+                            color: textCol,
+                            fontWeight: isCurrent
+                                ? FontWeight.bold
+                                : FontWeight.w500,
+                            fontSize: 14,
+                          ),
                         ),
                       ),
                     ),
@@ -197,5 +224,13 @@ class OverviewSheet extends StatelessWidget {
         Text(label, style: const TextStyle(fontSize: 11)),
       ],
     );
+  }
+
+  @override
+  void debugFillProperties(DiagnosticPropertiesBuilder properties) {
+    super.debugFillProperties(properties);
+    properties
+      ..add(IntProperty('totalQuestions', totalQuestions))
+      ..add(IntProperty('currentIndex', currentIndex));
   }
 }

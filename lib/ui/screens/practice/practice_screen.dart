@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:confetti/confetti.dart';
 import 'package:ezp/ezp.dart';
 import 'package:flutter/services.dart';
@@ -76,6 +77,15 @@ class PracticeScreen extends StatefulWidget {
 
   @override
   State<PracticeScreen> createState() => _PracticeScreenState();
+
+  @override
+  void debugFillProperties(DiagnosticPropertiesBuilder properties) {
+    super.debugFillProperties(properties);
+    properties
+      ..add(IntProperty('bookId', bookId))
+      ..add(DiagnosticsProperty<PracticeScope>('scope', scope))
+      ..add(StringProperty('mode', mode));
+  }
 }
 
 class _PracticeScreenState extends State<PracticeScreen> {
@@ -390,7 +400,10 @@ class _PracticeScreenState extends State<PracticeScreen> {
 
         if (!mounted) return;
         final settings = context.read<SettingsRepository>();
-        if (settings.confettiEffect) {
+        // Honour the OS "reduce motion" setting (ADR-0010): the celebration
+        // is decorative, so it is skipped rather than slowed down.
+        if (settings.confettiEffect &&
+            !MediaQuery.disableAnimationsOf(context)) {
           _confettiController.play();
         }
 
@@ -691,15 +704,21 @@ class _PracticeScreenState extends State<PracticeScreen> {
               _buildBottomControls(),
             ],
           ),
-          // Confetti overlay
-          Align(
-            alignment: Alignment.topCenter,
-            child: ConfettiWidget(
-              confettiController: _confettiController,
-              blastDirectionality: BlastDirectionality.explosive,
-              shouldLoop: false,
-              numberOfParticles: 25,
-              gravity: 0.3,
+          // Decorative confetti overlay: never intercepts taps and is hidden
+          // from assistive technologies.
+          IgnorePointer(
+            child: ExcludeSemantics(
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: ConfettiWidget(
+                  key: AppKeys.practiceConfetti,
+                  confettiController: _confettiController,
+                  blastDirectionality: BlastDirectionality.explosive,
+                  shouldLoop: false,
+                  numberOfParticles: 25,
+                  gravity: 0.3,
+                ),
+              ),
             ),
           ),
         ],

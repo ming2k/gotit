@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/constants/app_keys.dart';
@@ -30,6 +31,18 @@ class ReviewScreen extends StatefulWidget {
 
   @override
   State<ReviewScreen> createState() => _ReviewScreenState();
+
+  @override
+  void debugFillProperties(DiagnosticPropertiesBuilder properties) {
+    super.debugFillProperties(properties);
+    properties.add(
+      FlagProperty(
+        'hasRefreshSignal',
+        value: refreshSignal != null,
+        ifTrue: 'refreshable',
+      ),
+    );
+  }
 }
 
 class _ReviewScreenState extends State<ReviewScreen> {

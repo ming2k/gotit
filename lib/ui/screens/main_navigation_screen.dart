@@ -47,6 +47,20 @@ class MainNavigationScreen extends StatefulWidget {
 
   @override
   State<MainNavigationScreen> createState() => _MainNavigationScreenState();
+
+  @override
+  void debugFillProperties(DiagnosticPropertiesBuilder properties) {
+    super.debugFillProperties(properties);
+    properties
+      ..add(EnumProperty<AppFlavor>('flavor', environment.flavor))
+      ..add(
+        FlagProperty(
+          'demoSeeding',
+          value: demoSeeder != null,
+          ifTrue: 'demo seeding',
+        ),
+      );
+  }
 }
 
 class _MainNavigationScreenState extends State<MainNavigationScreen> {

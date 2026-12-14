@@ -20,6 +20,7 @@ import 'package:gotit/l10n/l10n.dart';
 import 'package:gotit/platform/app_capabilities.dart';
 import 'package:gotit/platform/app_paths.dart';
 import 'package:gotit/platform/file_dialog.dart';
+import 'package:gotit/ui/screens/book_detail/book_detail_screen.dart';
 import 'package:gotit/ui/screens/practice/practice_screen.dart';
 import 'package:gotit/ui/screens/review/review_screen.dart';
 import 'package:gotit/ui/screens/test/test_hub_screen.dart';
@@ -30,11 +31,11 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import '../support/sqlite.dart';
+import '../support/test_app.dart';
+
 void main() {
-  setUpAll(() {
-    sqfliteFfiInit();
-    databaseFactory = databaseFactoryFfi;
-  });
+  setUpAll(useFfiSqlite);
 
   late Database db;
   late AppDatabase appDb;
@@ -115,7 +116,19 @@ void main() {
     ]);
   }
 
-  Future<void> pump(WidgetTester tester, Widget home) async {
+  Future<void> pump(
+    WidgetTester tester,
+    Widget home, {
+    double textScale = 1.0,
+    Locale? locale,
+    Size? surface,
+  }) async {
+    if (surface != null) {
+      tester.view
+        ..physicalSize = surface
+        ..devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+    }
     await tester.runAsync(() async {
       await tester.pumpWidget(
         MultiProvider(
@@ -132,6 +145,12 @@ void main() {
             localizationsDelegates: appLocalizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
             theme: AppTheme.lightTheme,
+            locale: locale,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: TextScaler.linear(textScale)),
+              child: child!,
+            ),
             home: home,
           ),
         ),
@@ -408,4 +427,29 @@ void main() {
       expect(find.text('No tests yet'), findsOneWidget);
     },
   );
+
+  group('screens lay out at large text on a compact phone (ADR-0010)', () {
+    for (final locale in const [Locale('en'), Locale('zh')]) {
+      final variant = '${locale.languageCode} @ ${maxSupportedTextScale}x';
+      final screens = <String, Widget Function()>{
+        'Review': reviewScreen,
+        'Test hub': testHubScreen,
+        'Practice': () => const PracticeScreen(bookId: 1),
+        'Book detail': () => const BookDetailScreen(bookId: 1),
+        'Test in progress': () => const TestScreen(bookId: 1, questionCount: 2),
+      };
+      for (final entry in screens.entries) {
+        testWidgets('${entry.key} ($variant)', (tester) async {
+          await tester.runAsync(seedBook);
+          await pump(
+            tester,
+            entry.value(),
+            textScale: maxSupportedTextScale,
+            locale: locale,
+            surface: compactPhoneSize,
+          );
+        });
+      }
+    }
+  });
 }

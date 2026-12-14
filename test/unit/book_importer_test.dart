@@ -7,6 +7,8 @@ import 'package:gotit/data/repositories/question_repository.dart';
 import 'package:gotit/domain/services/book_importer.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import '../support/sqlite.dart';
+
 Map<String, dynamic> _package({
   List<dynamic>? nodes,
   int version = 2,
@@ -36,10 +38,7 @@ Map<String, dynamic> _package({
 };
 
 void main() {
-  setUpAll(() {
-    sqfliteFfiInit();
-    databaseFactory = databaseFactoryFfi;
-  });
+  setUpAll(useFfiSqlite);
 
   group('BookImporter', () {
     late Database db;

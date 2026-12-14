@@ -20,11 +20,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'support/sqlite.dart';
+import 'support/test_app.dart';
+
 void main() {
-  setUpAll(() {
-    sqfliteFfiInit();
-    databaseFactory = databaseFactoryFfi;
-  });
+  setUpAll(useFfiSqlite);
 
   late Database db;
   late AppDatabase appDb;
@@ -66,13 +66,30 @@ void main() {
     await db.close();
   });
 
-  Future<void> pumpHomeScreen(WidgetTester tester) async {
+  Future<void> pumpHomeScreen(
+    WidgetTester tester, {
+    double textScale = 1.0,
+    Locale? locale,
+    Size? surface,
+  }) async {
+    if (surface != null) {
+      tester.view
+        ..physicalSize = surface
+        ..devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+    }
     await tester.runAsync(() async {
       await tester.pumpWidget(
         MaterialApp(
           localizationsDelegates: appLocalizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           theme: AppTheme.lightTheme,
+          locale: locale,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: TextScaler.linear(textScale)),
+            child: child!,
+          ),
           home: HomeScreen(
             bookRepository: bookRepo,
             sessionRepository: sessionRepo,
@@ -337,4 +354,43 @@ void main() {
       expect(bar.value, 0.75);
     },
   );
+
+  group('library lays out at large text on a compact phone (ADR-0010)', () {
+    for (final locale in const [Locale('en'), Locale('zh')]) {
+      final variant = '${locale.languageCode} @ ${maxSupportedTextScale}x';
+
+      testWidgets('empty library ($variant)', (tester) async {
+        await pumpHomeScreen(
+          tester,
+          textScale: maxSupportedTextScale,
+          locale: locale,
+          surface: compactPhoneSize,
+        );
+      });
+
+      testWidgets('bookshelf with a long title ($variant)', (tester) async {
+        await tester.runAsync(
+          () => bookRepo.insertBook(
+            Book(
+              id: 1,
+              contentHash: 'long',
+              sourceName: 'long',
+              name:
+                  'Advanced Organic Chemistry: Reaction Mechanisms and '
+                  'Stereochemistry for Graduate Examinations',
+              totalQuestions: 1234,
+              createdAt: DateTime.now().millisecondsSinceEpoch,
+              updatedAt: DateTime.now().millisecondsSinceEpoch,
+            ),
+          ),
+        );
+        await pumpHomeScreen(
+          tester,
+          textScale: maxSupportedTextScale,
+          locale: locale,
+          surface: compactPhoneSize,
+        );
+      });
+    }
+  });
 }

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -39,6 +40,18 @@ class TestHubScreen extends StatefulWidget {
 
   @override
   State<TestHubScreen> createState() => _TestHubScreenState();
+
+  @override
+  void debugFillProperties(DiagnosticPropertiesBuilder properties) {
+    super.debugFillProperties(properties);
+    properties.add(
+      FlagProperty(
+        'hasRefreshSignal',
+        value: refreshSignal != null,
+        ifTrue: 'refreshable',
+      ),
+    );
+  }
 }
 
 class _TestHubScreenState extends State<TestHubScreen> {

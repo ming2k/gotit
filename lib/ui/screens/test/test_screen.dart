@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:ezp/ezp.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -30,6 +31,9 @@ import '../practice/components/choice_question_view.dart';
 import '../practice/components/cloze_input_view.dart';
 import '../practice/practice_screen.dart';
 import 'test_result_view.dart';
+
+/// Largest text scale applied to compact app-bar chrome (timer, Submit).
+const double _chromeMaxTextScale = 1.5;
 
 class TestScreen extends StatefulWidget {
   final int bookId;
@@ -65,6 +69,15 @@ class TestScreen extends StatefulWidget {
 
   @override
   State<TestScreen> createState() => _TestScreenState();
+
+  @override
+  void debugFillProperties(DiagnosticPropertiesBuilder properties) {
+    super.debugFillProperties(properties);
+    properties
+      ..add(IntProperty('bookId', bookId))
+      ..add(StringProperty('nodeId', nodeId, defaultValue: null))
+      ..add(IntProperty('questionCount', questionCount, defaultValue: null));
+  }
 }
 
 class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
@@ -362,31 +375,40 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
           overflow: TextOverflow.ellipsis,
         ),
         actions: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            decoration: BoxDecoration(
-              color: theme.colorScheme.surfaceContainerHighest,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Text(
-              Formatters.formatSeconds(_elapsedSeconds),
-              style: theme.textTheme.labelLarge?.copyWith(
-                fontWeight: FontWeight.bold,
-                fontFeatures: const [FontFeature.tabularFigures()],
+          // App-bar chrome has a fixed width budget: cap its text scale so
+          // the timer and Submit stay visible on compact phones. Question
+          // content below still honours the learner's full text scale.
+          MediaQuery.withClampedTextScaling(
+            maxScaleFactor: _chromeMaxTextScale,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Text(
+                Formatters.formatSeconds(_elapsedSeconds),
+                style: theme.textTheme.labelLarge?.copyWith(
+                  fontWeight: FontWeight.bold,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
               ),
             ),
           ),
           const SizedBox(width: 4),
-          TextButton(
-            key: AppKeys.testSubmitTopButton,
-            onPressed: _isSubmitting ? null : _finishTest,
-            child: _isSubmitting
-                ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : Text(context.l10n.submit),
+          MediaQuery.withClampedTextScaling(
+            maxScaleFactor: _chromeMaxTextScale,
+            child: TextButton(
+              key: AppKeys.testSubmitTopButton,
+              onPressed: _isSubmitting ? null : _finishTest,
+              child: _isSubmitting
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : Text(context.l10n.submit),
+            ),
           ),
           const SizedBox(width: 8),
         ],
@@ -407,11 +429,16 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  const Spacer(),
-                  Text(
-                    context.l10n.questionAnsweredCount(_answers.length),
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      context.l10n.questionAnsweredCount(_answers.length),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.end,
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 2),

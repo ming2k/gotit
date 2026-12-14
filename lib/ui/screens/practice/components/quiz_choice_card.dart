@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:ezp/ezp.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -31,6 +32,28 @@ class QuizChoiceCard extends StatefulWidget {
 
   @override
   State<QuizChoiceCard> createState() => _QuizChoiceCardState();
+
+  @override
+  void debugFillProperties(DiagnosticPropertiesBuilder properties) {
+    super.debugFillProperties(properties);
+    properties
+      ..add(StringProperty('choiceKey', choice.key))
+      ..add(
+        FlagProperty('multiSelect', value: multiSelect, ifTrue: 'multi-select'),
+      )
+      ..add(FlagProperty('isSelected', value: isSelected, ifTrue: 'selected'))
+      ..add(
+        FlagProperty('showAnswer', value: showAnswer, ifTrue: 'answer shown'),
+      )
+      ..add(
+        FlagProperty(
+          'isCorrectChoice',
+          value: isCorrectChoice,
+          ifTrue: 'correct',
+        ),
+      )
+      ..add(ObjectFlagProperty<VoidCallback>.has('onTap', onTap));
+  }
 }
 
 class _QuizChoiceCardState extends State<QuizChoiceCard>

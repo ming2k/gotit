@@ -437,8 +437,10 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
 
   // ── Header ───────────────────────────────────────────────────────────────
 
-  /// One 48px bar: the drag handle floats over it, and title and model
-  /// share a single line so the conversation keeps the vertical space.
+  /// A compact bar (at least 48px, growing with the text scale): the drag
+  /// handle floats over it, and title and model share one line so the
+  /// conversation keeps the vertical space. Actions draw small but keep a
+  /// 48x48 touch target.
   Widget _buildHeader(BuildContext context) {
     final theme = Theme.of(context);
     final l10n = context.l10n;
@@ -450,8 +452,8 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
         ? AppColors.successColor
         : AppColors.warningColor;
 
-    return SizedBox(
-      height: 48,
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 48),
       child: Stack(
         children: [
           const Positioned(
@@ -463,7 +465,7 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
           Padding(
             padding: const EdgeInsets.fromLTRB(
               AppSpacing.large,
-              6,
+              0,
               AppSpacing.small,
               0,
             ),
@@ -471,14 +473,19 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
               children: [
                 const _TutorBadge(size: 22),
                 const SizedBox(width: AppSpacing.small),
-                Text(
-                  l10n.aiTutor,
-                  maxLines: 1,
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w600,
-                    fontSize: 15,
-                    letterSpacing: -0.2,
-                    height: 1.2,
+                // Title and model share the free width and ellipsize, so
+                // large text scales never push the actions off screen.
+                Flexible(
+                  child: Text(
+                    l10n.aiTutor,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 15,
+                      letterSpacing: -0.2,
+                      height: 1.2,
+                    ),
                   ),
                 ),
                 const SizedBox(width: AppSpacing.small),
@@ -531,7 +538,6 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
                         ? null
                         : () => _deleteSession(_currentSession!.id),
                   ),
-                const SizedBox(width: 2),
                 _CloseButton(
                   key: AppKeys.aiChatCloseButton,
                   tooltip: l10n.close,
@@ -808,14 +814,16 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
                   focusedBorder: InputBorder.none,
                   filled: false,
                   isCollapsed: true,
-                  // (46 button lane − 20 line) / 2 = 13 above and below.
-                  contentPadding: const EdgeInsets.fromLTRB(14, 13, 8, 13),
+                  // (48 button lane − 20 line) / 2 = 14 above and below; the
+                  // lane height is also the 48px minimum touch target.
+                  contentPadding: const EdgeInsets.fromLTRB(14, 14, 8, 14),
                 ),
                 onSubmitted: (_) => _sendMessage(),
               ),
             ),
             Padding(
-              padding: const EdgeInsets.all(6),
+              // 34px button + 7px each side = the 48px lane above.
+              padding: const EdgeInsets.all(7),
               child: _isLoading
                   ? _ComposerButton(
                       key: AppKeys.aiChatCancelButton,
@@ -936,7 +944,8 @@ class _HeaderAction extends StatelessWidget {
       style: IconButton.styleFrom(
         fixedSize: const Size(34, 34),
         minimumSize: const Size(34, 34),
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        // Draws at 34px but keeps the 48x48 minimum touch target.
+        tapTargetSize: MaterialTapTargetSize.padded,
         padding: EdgeInsets.zero,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       ),
@@ -966,7 +975,8 @@ class _CloseButton extends StatelessWidget {
         fixedSize: const Size(28, 28),
         minimumSize: const Size(28, 28),
         padding: EdgeInsets.zero,
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        // Draws at 28px but keeps the 48x48 minimum touch target.
+        tapTargetSize: MaterialTapTargetSize.padded,
         backgroundColor: scheme.surfaceContainerHigh,
         foregroundColor: scheme.onSurfaceVariant,
         shape: const CircleBorder(),

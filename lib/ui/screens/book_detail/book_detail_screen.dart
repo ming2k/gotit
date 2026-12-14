@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -33,6 +34,14 @@ class BookDetailScreen extends StatefulWidget {
 
   @override
   State<BookDetailScreen> createState() => _BookDetailScreenState();
+
+  @override
+  void debugFillProperties(DiagnosticPropertiesBuilder properties) {
+    super.debugFillProperties(properties);
+    properties
+      ..add(IntProperty('bookId', bookId))
+      ..add(ObjectFlagProperty<VoidCallback>.has('onUpdated', onUpdated));
+  }
 }
 
 class _BookDetailScreenState extends State<BookDetailScreen> {

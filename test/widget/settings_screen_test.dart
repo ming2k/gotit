@@ -19,11 +19,11 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import '../support/sqlite.dart';
+import '../support/test_app.dart';
+
 void main() {
-  setUpAll(() {
-    sqfliteFfiInit();
-    databaseFactory = databaseFactoryFfi;
-  });
+  setUpAll(useFfiSqlite);
 
   late SettingsRepository settingsRepo;
   late PackageService packageService;
@@ -63,6 +63,8 @@ void main() {
   Widget createSettingsScreen({
     AppEnvironment environment = const AppEnvironment.prod(),
     AppCapabilities capabilities = AppCapabilities.mobile,
+    double textScale = 1.0,
+    Locale? locale,
   }) {
     return MultiProvider(
       providers: [
@@ -78,6 +80,12 @@ void main() {
         key: ValueKey(environment.flavor),
         localizationsDelegates: appLocalizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
+        locale: locale,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(textScale)),
+          child: child!,
+        ),
         home: SettingsScreen(
           packageService: packageService,
           environment: environment,
@@ -92,6 +100,8 @@ void main() {
     Size size = const Size(800, 1600),
     AppEnvironment environment = const AppEnvironment.prod(),
     AppCapabilities capabilities = AppCapabilities.mobile,
+    double textScale = 1.0,
+    Locale? locale,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1.0;
@@ -102,6 +112,8 @@ void main() {
         createSettingsScreen(
           environment: environment,
           capabilities: capabilities,
+          textScale: textScale,
+          locale: locale,
         ),
       );
       await Future.delayed(const Duration(milliseconds: 100));
@@ -389,6 +401,46 @@ void main() {
     expect(find.text('SAMPLE DATA & QA'), findsOneWidget);
     expect(find.text('Import 7 Built-in Demo Banks'), findsOneWidget);
     expect(find.byKey(AppKeys.dataSeedDemoButton), findsOneWidget);
+  });
+
+  group('settings lay out at large text on a compact phone (ADR-0010)', () {
+    for (final locale in const [Locale('en'), Locale('zh')]) {
+      final variant = '${locale.languageCode} @ ${maxSupportedTextScale}x';
+
+      testWidgets('hub ($variant)', (tester) async {
+        await pumpSettings(
+          tester,
+          size: compactPhoneSize,
+          textScale: maxSupportedTextScale,
+          locale: locale,
+          environment: AppEnvironment.dev(
+            demoSeederFactory: (_) => _NoopDemoSeeder(),
+          ),
+        );
+      });
+
+      for (final key in [
+        AppKeys.settingsTileAppearance,
+        AppKeys.settingsTilePractice,
+        AppKeys.settingsTileAiTutor,
+        AppKeys.settingsTileData,
+      ]) {
+        testWidgets('${key.toString()} page ($variant)', (tester) async {
+          await pumpSettings(
+            tester,
+            size: compactPhoneSize,
+            textScale: maxSupportedTextScale,
+            locale: locale,
+            environment: AppEnvironment.dev(
+              demoSeederFactory: (_) => _NoopDemoSeeder(),
+            ),
+          );
+          await tester.ensureVisible(find.byKey(key));
+          await tester.tap(find.byKey(key));
+          await tester.pumpAndSettle();
+        });
+      }
+    }
   });
 }
 

@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/constants/app_keys.dart';
@@ -23,6 +24,15 @@ class FlashcardView extends StatefulWidget {
 
   @override
   State<FlashcardView> createState() => _FlashcardViewState();
+
+  @override
+  void debugFillProperties(DiagnosticPropertiesBuilder properties) {
+    super.debugFillProperties(properties);
+    properties
+      ..add(IntProperty('questionId', question.id))
+      ..add(FlagProperty('revealed', value: revealed, ifTrue: 'revealed'))
+      ..add(ObjectFlagProperty<VoidCallback>.has('onReveal', onReveal));
+  }
 }
 
 class _FlashcardViewState extends State<FlashcardView>
@@ -160,27 +170,30 @@ class _FlashcardViewState extends State<FlashcardView>
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
-                ),
-                decoration: BoxDecoration(
-                  color: isFront
-                      ? theme.colorScheme.primary.withValues(alpha: 0.12)
-                      : theme.colorScheme.tertiary.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  badgeText,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    fontWeight: FontWeight.bold,
+              Flexible(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
                     color: isFront
-                        ? theme.colorScheme.primary
-                        : theme.colorScheme.tertiary,
+                        ? theme.colorScheme.primary.withValues(alpha: 0.12)
+                        : theme.colorScheme.tertiary.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    badgeText,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      fontWeight: FontWeight.bold,
+                      color: isFront
+                          ? theme.colorScheme.primary
+                          : theme.colorScheme.tertiary,
+                    ),
                   ),
                 ),
               ),
+              const SizedBox(width: 8),
               Icon(
                 Icons.flip_rounded,
                 size: 20,

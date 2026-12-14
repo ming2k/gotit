@@ -17,6 +17,8 @@ import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../support/test_app.dart';
+
 /// In-memory stand-in so the drawer can be exercised without SQLite.
 class _MemoryChatRepository implements ChatRepository {
   final List<ChatSession> sessions = [];
@@ -103,12 +105,26 @@ void main() {
     WidgetTester tester, {
     required AiService service,
     _MemoryChatRepository? repo,
+    Locale locale = const Locale('en'),
+    double textScale = 1.0,
+    Size? surface,
   }) async {
+    if (surface != null) {
+      tester.view
+        ..physicalSize = surface
+        ..devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+    }
     await tester.pumpWidget(
       MaterialApp(
         localizationsDelegates: appLocalizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        locale: const Locale('en'),
+        locale: locale,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(textScale)),
+          child: child!,
+        ),
         home: Scaffold(
           body: Align(
             alignment: Alignment.bottomCenter,
@@ -379,5 +395,84 @@ void main() {
     expect(stopped.isInterrupted, isFalse);
     expect(find.byKey(AppKeys.aiChatRetryButton), findsNothing);
     unawaited(body.close());
+  });
+
+  group('large text on a compact phone (ADR-0010)', () {
+    for (final locale in const [Locale('en'), Locale('zh')]) {
+      final variant = '${locale.languageCode} @ ${maxSupportedTextScale}x';
+
+      testWidgets('empty session lays out ($variant)', (tester) async {
+        final service = AiService(await settings(apiKey: 'sk-test'));
+        await pumpDrawer(
+          tester,
+          service: service,
+          locale: locale,
+          textScale: maxSupportedTextScale,
+          surface: compactPhoneSize,
+        );
+        expect(find.byKey(AppKeys.aiChatEmptyState), findsOneWidget);
+      });
+
+      testWidgets('conversation lays out ($variant)', (tester) async {
+        final service = AiService(await settings(apiKey: 'sk-test'));
+        final repo = _MemoryChatRepository();
+        final session = await repo.createSession(_question.id, 'Explain');
+        await repo.saveMessage(
+          ChatMessage(
+            sessionId: session.id,
+            text: 'Why is this the answer, step by step, in detail?',
+            isUser: true,
+            timestamp: 1,
+          ),
+        );
+        await repo.saveMessage(
+          ChatMessage(
+            sessionId: session.id,
+            text:
+                '## Short answer\n\nBecause the premise holds.\n\n'
+                '- First, consider the definition carefully.\n'
+                '- Then apply it to every option in turn.',
+            isUser: false,
+            timestamp: 2,
+          ),
+        );
+        await pumpDrawer(
+          tester,
+          service: service,
+          repo: repo,
+          locale: locale,
+          textScale: maxSupportedTextScale,
+          surface: compactPhoneSize,
+        );
+        expect(find.textContaining('Because the premise'), findsOneWidget);
+      });
+
+      testWidgets('unconfigured tutor lays out ($variant)', (tester) async {
+        final service = AiService(await settings());
+        await pumpDrawer(
+          tester,
+          service: service,
+          locale: locale,
+          textScale: maxSupportedTextScale,
+          surface: compactPhoneSize,
+        );
+      });
+    }
+  });
+
+  testWidgets('drawer meets touch-target, labelling, and contrast guidelines', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    final service = AiService(await settings(apiKey: 'sk-test'));
+    final repo = _MemoryChatRepository();
+    await repo.createSession(_question.id, 'Explain');
+    await pumpDrawer(tester, service: service, repo: repo);
+
+    await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+    await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
+    await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+    await expectLater(tester, meetsGuideline(textContrastGuideline));
+    handle.dispose();
   });
 }

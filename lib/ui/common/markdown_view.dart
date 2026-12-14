@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_math_fork/flutter_math.dart';
 import 'package:material_ui/material_ui.dart';
@@ -294,5 +295,31 @@ class MarkdownView extends StatelessWidget {
       }
     }
     return const SizedBox.shrink();
+  }
+
+  @override
+  void debugFillProperties(DiagnosticPropertiesBuilder properties) {
+    super.debugFillProperties(properties);
+    properties
+      ..add(IntProperty('dataLength', data.length, unit: ' chars'))
+      ..add(FlagProperty('hasMath', value: data.contains(r'$'), ifTrue: 'math'))
+      ..add(
+        FlagProperty(
+          'selectable',
+          value: selectable,
+          ifFalse: 'not selectable',
+          defaultValue: true,
+        ),
+      )
+      ..add(
+        FlagProperty(
+          'dense',
+          value: dense,
+          ifTrue: 'dense',
+          defaultValue: false,
+        ),
+      )
+      ..add(StringProperty('imageBasePath', imageBasePath, defaultValue: null))
+      ..add(ColorProperty('color', color, defaultValue: null));
   }
 }

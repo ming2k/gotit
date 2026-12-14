@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 class MetricCard extends StatelessWidget {
@@ -79,5 +80,15 @@ class MetricCard extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  @override
+  void debugFillProperties(DiagnosticPropertiesBuilder properties) {
+    super.debugFillProperties(properties);
+    properties
+      ..add(StringProperty('label', label))
+      ..add(StringProperty('value', value))
+      ..add(StringProperty('subtext', subtext, defaultValue: null))
+      ..add(ColorProperty('valueColor', valueColor, defaultValue: null));
   }
 }

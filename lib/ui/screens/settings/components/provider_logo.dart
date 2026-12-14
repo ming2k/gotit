@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'settings_widgets.dart';
@@ -72,6 +73,14 @@ class ProviderLogo extends StatelessWidget {
         colorBlendMode: spec.monochrome ? BlendMode.srcIn : null,
       ),
     );
+  }
+
+  @override
+  void debugFillProperties(DiagnosticPropertiesBuilder properties) {
+    super.debugFillProperties(properties);
+    properties
+      ..add(StringProperty('providerId', providerId))
+      ..add(DoubleProperty('size', size));
   }
 }
 

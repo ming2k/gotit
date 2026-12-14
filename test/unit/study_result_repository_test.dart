@@ -9,11 +9,10 @@ import 'package:gotit/data/repositories/study_result_repository.dart';
 import 'package:gotit/data/repositories/study_session_repository.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import '../support/sqlite.dart';
+
 void main() {
-  setUpAll(() {
-    sqfliteFfiInit();
-    databaseFactory = databaseFactoryFfi;
-  });
+  setUpAll(useFfiSqlite);
 
   test(
     'persists completed test snapshot without mutating practice answers or SRS',

@@ -36,6 +36,20 @@ class SettingsScreen extends StatefulWidget {
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
+
+  @override
+  void debugFillProperties(DiagnosticPropertiesBuilder properties) {
+    super.debugFillProperties(properties);
+    properties
+      ..add(EnumProperty<AppFlavor>('flavor', environment.flavor))
+      ..add(
+        FlagProperty(
+          'demoSeeding',
+          value: demoSeeder != null,
+          ifTrue: 'demo seeding',
+        ),
+      );
+  }
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {

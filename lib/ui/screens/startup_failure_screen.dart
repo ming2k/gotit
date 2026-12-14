@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/constants/app_keys.dart';
@@ -35,6 +36,26 @@ class StartupFailureApp extends StatelessWidget {
       ),
     );
   }
+
+  @override
+  void debugFillProperties(DiagnosticPropertiesBuilder properties) {
+    super.debugFillProperties(properties);
+    properties
+      ..add(StringProperty('errorType', error.runtimeType.toString()))
+      ..add(
+        FlagProperty(
+          'exposeErrorDetails',
+          value: exposeErrorDetails,
+          ifTrue: 'exposes details',
+        ),
+      )
+      ..add(
+        ObjectFlagProperty<Future<void> Function()>.has(
+          'onContinueWithoutAi',
+          onContinueWithoutAi,
+        ),
+      );
+  }
 }
 
 class StartupFailureScreen extends StatefulWidget {
@@ -53,6 +74,26 @@ class StartupFailureScreen extends StatefulWidget {
 
   @override
   State<StartupFailureScreen> createState() => _StartupFailureScreenState();
+
+  @override
+  void debugFillProperties(DiagnosticPropertiesBuilder properties) {
+    super.debugFillProperties(properties);
+    properties
+      ..add(StringProperty('errorType', error.runtimeType.toString()))
+      ..add(
+        FlagProperty(
+          'exposeErrorDetails',
+          value: exposeErrorDetails,
+          ifTrue: 'exposes details',
+        ),
+      )
+      ..add(
+        ObjectFlagProperty<Future<void> Function()>.has(
+          'onContinueWithoutAi',
+          onContinueWithoutAi,
+        ),
+      );
+  }
 }
 
 class _StartupFailureScreenState extends State<StartupFailureScreen> {

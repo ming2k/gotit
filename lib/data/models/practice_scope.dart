@@ -38,6 +38,9 @@ final class BookScope extends PracticeScope {
 
   @override
   int get hashCode => (BookScope).hashCode;
+
+  @override
+  String toString() => 'BookScope()';
 }
 
 final class ChapterScope extends PracticeScope {
@@ -52,6 +55,9 @@ final class ChapterScope extends PracticeScope {
 
   @override
   int get hashCode => Object.hash(ChapterScope, nodeId);
+
+  @override
+  String toString() => 'ChapterScope($nodeId)';
 }
 
 final class ReviewScope extends PracticeScope {
@@ -67,6 +73,9 @@ final class ReviewScope extends PracticeScope {
 
   @override
   int get hashCode => Object.hash(ReviewScope, set);
+
+  @override
+  String toString() => 'ReviewScope(${set.name})';
 }
 
 /// An explicit list of question IDs, e.g. the wrong answers from one specific
@@ -86,4 +95,7 @@ final class QuestionIdsScope extends PracticeScope {
   @override
   int get hashCode =>
       Object.hash(QuestionIdsScope, Object.hashAll(questionIds));
+
+  @override
+  String toString() => 'QuestionIdsScope(${questionIds.length} questions)';
 }

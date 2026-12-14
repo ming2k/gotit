@@ -22,6 +22,23 @@ class ClozeInputView extends StatefulWidget {
 
   @override
   State<ClozeInputView> createState() => _ClozeInputViewState();
+
+  @override
+  void debugFillProperties(DiagnosticPropertiesBuilder properties) {
+    super.debugFillProperties(properties);
+    properties
+      ..add(IntProperty('questionId', question.id))
+      ..add(IntProperty('responseCount', responses.length))
+      ..add(
+        FlagProperty('showAnswer', value: showAnswer, ifTrue: 'answer shown'),
+      )
+      ..add(
+        ObjectFlagProperty<void Function(List<String>)>.has(
+          'onSubmit',
+          onSubmit,
+        ),
+      );
+  }
 }
 
 class _ClozeInputViewState extends State<ClozeInputView> {

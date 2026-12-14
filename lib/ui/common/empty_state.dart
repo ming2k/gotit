@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 class EmptyState extends StatelessWidget {
@@ -18,7 +19,7 @@ class EmptyState extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
-    return Center(
+    final content = Center(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 48),
         child: Column(
@@ -60,5 +61,31 @@ class EmptyState extends StatelessWidget {
         ),
       ),
     );
+
+    // Stay centred when the content fits, but scroll instead of overflowing
+    // when large text scales or short screens make it taller than the space.
+    // Inside an unbounded parent (a scroll view) lay out at natural height.
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (!constraints.hasBoundedHeight) return content;
+        return SingleChildScrollView(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: constraints.maxHeight),
+            child: content,
+          ),
+        );
+      },
+    );
+  }
+
+  @override
+  void debugFillProperties(DiagnosticPropertiesBuilder properties) {
+    super.debugFillProperties(properties);
+    properties
+      ..add(StringProperty('title', title))
+      ..add(DiagnosticsProperty<IconData>('icon', icon))
+      ..add(
+        FlagProperty('hasAction', value: action != null, ifTrue: 'has action'),
+      );
   }
 }

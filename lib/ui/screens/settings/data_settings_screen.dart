@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -32,6 +33,18 @@ class DataSettingsScreen extends StatefulWidget {
 
   @override
   State<DataSettingsScreen> createState() => _DataSettingsScreenState();
+
+  @override
+  void debugFillProperties(DiagnosticPropertiesBuilder properties) {
+    super.debugFillProperties(properties);
+    properties.add(
+      FlagProperty(
+        'demoSeeding',
+        value: demoSeeder != null,
+        ifTrue: 'demo seeding',
+      ),
+    );
+  }
 }
 
 class _DataSettingsScreenState extends State<DataSettingsScreen> {

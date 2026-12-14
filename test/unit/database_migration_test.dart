@@ -6,12 +6,10 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../fixtures/schema_v1.dart';
+import '../support/sqlite.dart';
 
 void main() {
-  setUpAll(() {
-    sqfliteFfiInit();
-    databaseFactory = databaseFactoryFfi;
-  });
+  setUpAll(useFfiSqlite);
 
   test('runs every migration in order and preserves existing rows', () async {
     final dir = await Directory.systemTemp.createTemp('gotit_migration_');
