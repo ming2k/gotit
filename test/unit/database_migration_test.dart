@@ -5,7 +5,7 @@ import 'package:gotit/data/database/app_database.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-import 'fixtures/schema_v1.dart';
+import '../fixtures/schema_v1.dart';
 
 void main() {
   setUpAll(() {
