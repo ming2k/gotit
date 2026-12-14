@@ -137,14 +137,21 @@ flutter test --coverage
 
 `test/` uses `sqflite_common_ffi`, so database tests run in memory on the workstation without an emulator or device. `lib/platform/app_services.dart` still selects the FFI factory on desktop kernels, but no supported build ships a desktop target; mobile uses the sqflite plugin.
 
-### 5.1 Device Runtime Check
+### 5.1 Device Integration Tests
+
+`integration_test/` runs on a real device, simulator, or emulator:
+
+| Test | Covers |
+| :--- | :--- |
+| `platform_boot_test.dart` | The real composition root opens an on-disk WAL database. |
+| `app_e2e_smoke_test.dart` | The real `GotItApp` with platform services in a throwaway data directory: import a demo bank, practice, Review, a full test, every Settings page. |
 
 ```bash
-# Real device/simulator run of the platform composition root
-flutter test integration_test/platform_boot_test.dart -d <device-id> --flavor dev
+# All integration tests (the dev flavor bundles the demo archives)
+flutter test integration_test --flavor dev -d <device-id>
 ```
 
-No CI job executes this integration test. Run it against a connected device when changing the composition root, path policy, or database factory.
+The **Integration** workflow (`.github/workflows/integration.yml`) runs them nightly and on demand on an Android API 34 emulator. Run them locally before merging changes to the composition root, path policy, database factory, navigation, or import pipeline.
 
 ---
 
@@ -152,13 +159,13 @@ No CI job executes this integration test. Run it against a connected device when
 
 - Add every schema change to `AppDatabase.migrations` and bump `AppDatabase.schemaVersion`.
 - Add a migration test that opens the previous schema, inserts representative rows, runs the migration, and asserts both structure and data.
-- Run `flutter test test/backup_service_test.dart` after changing any table, because the backup manifest embeds the schema version.
+- Run `flutter test test/unit/backup_service_test.dart` after changing any table, because the backup manifest embeds the schema version.
 - Never add migration logic to `onDowngrade`: downgrades must fail without deleting data.
 
 ```bash
-flutter test test/database_migration_test.dart
-flutter test test/backup_service_test.dart
-flutter test test/package_atomicity_test.dart
+flutter test test/unit/database_migration_test.dart
+flutter test test/unit/backup_service_test.dart
+flutter test test/unit/package_atomicity_test.dart
 ```
 
 ---

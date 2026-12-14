@@ -100,8 +100,9 @@ target, but no supported build selects them.
 
 - Desktop builds are not produced, tested, or distributed; there is no offline
   desktop packaging path.
-- `integration_test/platform_boot_test.dart` must be run against a connected
-  Android device or simulator; no CI job currently executes it.
+- `integration_test/` runs only on a device, simulator, or emulator. The
+  nightly **Integration** workflow covers Android (API 34 emulator); iOS is
+  verified manually per the [Manual Testing Guide](../dev/manual-testing.md).
 - Window chrome, resizing, and keyboard-shortcut behavior are outside the verified
   surface.
 

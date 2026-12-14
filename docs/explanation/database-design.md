@@ -19,7 +19,7 @@ The current schema is **version 2** (`AppDatabase.schemaVersion`). Version 1 was
 | 1 | [ADR-0006](../adr/0006-production-data-lifecycle-and-backup.md) | Production baseline |
 | 2 | [ADR-0017](../adr/0017-practice-centered-review-loop.md) | `starred_questions` replaces `user_answers.isMarked` and the collection tables; `user_answers.everWrong` and `study_sessions.collectionId` removed; one active session per book, mode, and chapter |
 
-Every migration is verified by `test/database_migration_test.dart`, which builds the previous schema from a frozen copy in `test/fixtures/` and checks that the upgraded database matches a clean install column for column, index for index, and foreign key for foreign key.
+Every migration is verified by `test/unit/database_migration_test.dart`, which builds the previous schema from a frozen copy in `test/fixtures/` and checks that the upgraded database matches a clean install column for column, index for index, and foreign key for foreign key.
 
 ---
 
@@ -172,7 +172,7 @@ Conversational history with the AI tutor. Sessions record settled scroll anchors
 
 ## Referential Integrity
 
-Every relationship is enforced at the database level (verified by `test/database_test.dart`):
+Every relationship is enforced at the database level (verified by `test/unit/database_test.dart`):
 
 - Deleting a **book** cascades to its nodes, questions, answers, SRS records, sessions, and stars.
 - Deleting a **node** cascades to its questions.
