@@ -303,13 +303,22 @@ enum AiProtocol {
         // text, reporting only progress.
         if (modelReasons) {
           final thinkingConfig = <String, dynamic>{'includeThoughts': true};
-          final budget = switch (reasoning) {
-            AiReasoning.auto => null,
-            AiReasoning.low => 1024,
-            AiReasoning.medium => 4096,
-            AiReasoning.high => 8192,
-          };
-          if (budget != null) thinkingConfig['thinkingBudget'] = budget;
+          final id = model.startsWith('models/') ? model.substring(7) : model;
+          if (id == 'gemini-helium' ||
+              id.startsWith('gemini-4-') ||
+              id.startsWith('gemini-3.')) {
+            if (!reasoning.isAuto) {
+              thinkingConfig['thinkingLevel'] = reasoning.id.toUpperCase();
+            }
+          } else {
+            final budget = switch (reasoning) {
+              AiReasoning.auto => null,
+              AiReasoning.low => 1024,
+              AiReasoning.medium => 4096,
+              AiReasoning.high => 8192,
+            };
+            if (budget != null) thinkingConfig['thinkingBudget'] = budget;
+          }
           map['generationConfig'] = {'thinkingConfig': thinkingConfig};
         }
 
@@ -788,23 +797,23 @@ class AiProviderCatalog {
       baseUrlHint: 'Official Google AI Studio endpoint (https://generativelanguage.googleapis.com). Supports native Gemini SSE and OpenAI-compatible endpoint (/v1beta/openai).',
       presetModels: [
         AiModelDef(
+          id: 'gemini-helium',
+          display: 'Gemini Helium',
+          isReasoning: true,
+        ),
+        AiModelDef(
           id: 'gemini-4-hydrogen',
-          display: 'Gemini 4 Hydrogen',
+          display: 'Gemini Hydrogen',
           isReasoning: true,
         ),
         AiModelDef(
           id: 'gemini-4-neon',
-          display: 'Gemini 4 Neon',
+          display: 'Gemini Neon',
           isReasoning: true,
         ),
         AiModelDef(
           id: 'gemini-4-carbon',
-          display: 'Gemini 4 Carbon',
-          isReasoning: true,
-        ),
-        AiModelDef(
-          id: 'gemini-4-argon',
-          display: 'Gemini 4 Argon',
+          display: 'Gemini Carbon',
           isReasoning: true,
         ),
         AiModelDef(
@@ -820,6 +829,12 @@ class AiProviderCatalog {
         AiModelDef(
           id: 'gemini-3.5-flash-lite',
           display: 'Gemini 3.5 Flash-Lite',
+          isReasoning: true,
+        ),
+        AiModelDef(
+          id: 'gemini-3.1-flash-lite',
+          display: 'Gemini 3.1 Flash-Lite',
+          isReasoning: true,
         ),
       ],
     ),
@@ -925,6 +940,7 @@ class AiProviderCatalog {
         RegExp(r'(^|[-/])o[134](-|$)').hasMatch(m) ||
         m.contains('gemini-2.5') ||
         m.contains('gemini-3') ||
+        m == 'gemini-helium' ||
         m.contains('gemini-4') ||
         m.contains('gpt-5') ||
         m.contains('gpt-6');

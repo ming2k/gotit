@@ -3,10 +3,12 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/theme/app_theme.dart';
+
 /// An iOS-inspired squircle icon container with a tinted semantic background.
 class SettingsIconBadge extends StatelessWidget {
   final IconData icon;
-  final Color color;
+  final Color? color;
   final Color? backgroundColor;
   final double size;
   final double iconSize;
@@ -14,7 +16,7 @@ class SettingsIconBadge extends StatelessWidget {
   const SettingsIconBadge({
     super.key,
     required this.icon,
-    required this.color,
+    this.color,
     this.backgroundColor,
     this.size = 32.0,
     this.iconSize = 18.0,
@@ -22,15 +24,16 @@ class SettingsIconBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tint = color ?? Theme.of(context).colorScheme.primary;
     return Container(
       width: size,
       height: size,
       decoration: BoxDecoration(
-        color: backgroundColor ?? color.withValues(alpha: 0.12),
+        color: backgroundColor ?? tint.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(8.5),
       ),
       alignment: Alignment.center,
-      child: Icon(icon, size: iconSize, color: color),
+      child: Icon(icon, size: iconSize, color: tint),
     );
   }
 
@@ -175,31 +178,14 @@ class SettingsCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-
-    final defaultBorder = BorderSide(
-      color: theme.colorScheme.outlineVariant.withValues(
-        alpha: isDark ? 0.4 : 0.6,
-      ),
-      width: 0.8,
-    );
-
+    final shape = AppShapes.cardShape(theme.colorScheme);
     return Container(
-      decoration: BoxDecoration(
+      decoration: ShapeDecoration(
         color:
             backgroundColor ??
-            (isDark ? theme.colorScheme.surface : Colors.white),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.fromBorderSide(borderSide ?? defaultBorder),
-        boxShadow: isDark
-            ? null
-            : [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.025),
-                  blurRadius: 8,
-                  offset: const Offset(0, 2),
-                ),
-              ],
+            theme.cardTheme.color ??
+            theme.colorScheme.surface,
+        shape: shape.copyWith(side: borderSide ?? shape.side),
       ),
       clipBehavior: Clip.antiAlias,
       child: Padding(padding: padding, child: child),

@@ -134,6 +134,21 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
     _ => context.l10n.allQuestions,
   };
 
+  Future<void> _resetAnswers() async {
+    final confirmed = await ConfirmationDialog.show(
+      context: context,
+      title: context.l10n.resetAllQuestionsTitle,
+      message: context.l10n.resetAllQuestionsMessage(_book!.displayName),
+      confirmText: context.l10n.reset,
+      isDestructive: true,
+    );
+    if (!confirmed || !mounted) return;
+    await _answerRepo.clearBookProgress(widget.bookId);
+    if (!mounted) return;
+    setState(() => _answers = {});
+    widget.onUpdated?.call();
+  }
+
   Future<void> _clearRecords() async {
     final confirmed = await ConfirmationDialog.show(
       context: context,
@@ -203,15 +218,25 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
           PopupMenuButton<String>(
             key: AppKeys.bookDetailMoreMenu,
             onSelected: (val) {
+              if (val == 'reset') _resetAnswers();
               if (val == 'clear') _clearRecords();
               if (val == 'delete') _deleteBook();
             },
             itemBuilder: (ctx) => [
               PopupMenuItem(
+                key: AppKeys.bookDetailResetAnswers,
+                value: 'reset',
+                enabled: _answers.isNotEmpty,
+                child: Text(context.l10n.resetAllQuestions),
+              ),
+              const PopupMenuDivider(),
+              PopupMenuItem(
+                key: AppKeys.bookDetailClearRecords,
                 value: 'clear',
                 child: Text(context.l10n.clearRecords),
               ),
               PopupMenuItem(
+                key: AppKeys.bookDetailDeleteBook,
                 value: 'delete',
                 child: Text(
                   context.l10n.deleteBook,

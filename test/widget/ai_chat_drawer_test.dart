@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:ezp/ezp.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gotit/core/constants/app_keys.dart';
+import 'package:gotit/core/theme/app_theme.dart';
 import 'package:gotit/data/models/chat_message.dart';
 import 'package:gotit/data/models/question.dart';
 import 'package:gotit/data/repositories/chat_repository.dart';
@@ -108,6 +109,7 @@ void main() {
     Locale locale = const Locale('en'),
     double textScale = 1.0,
     Size? surface,
+    bool dark = false,
   }) async {
     if (surface != null) {
       tester.view
@@ -117,6 +119,7 @@ void main() {
     }
     await tester.pumpWidget(
       MaterialApp(
+        theme: dark ? AppTheme.darkTheme : AppTheme.lightTheme,
         localizationsDelegates: appLocalizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         locale: locale,
@@ -152,6 +155,53 @@ void main() {
       ),
       findsOneWidget,
     );
+  });
+
+  testWidgets('switching chats restores each unsent draft', (tester) async {
+    final repo = _MemoryChatRepository();
+    final original = await repo.createSession(_question.id);
+    await pumpDrawer(
+      tester,
+      service: AiService(await settings(apiKey: 'k')),
+      repo: repo,
+    );
+    final input = find.byKey(AppKeys.aiChatInputField);
+    await tester.enterText(input, 'First draft');
+    await tester.tap(find.byKey(AppKeys.aiChatNewSessionButton));
+    await tester.pumpAndSettle();
+    expect(find.text('First draft'), findsNothing);
+    await tester.enterText(input, 'Second draft');
+    await tester.tap(find.byKey(AppKeys.aiChatSessionTab(original.id)));
+    await tester.pumpAndSettle();
+    expect(find.text('First draft'), findsOneWidget);
+    await tester.tap(
+      find.byKey(AppKeys.aiChatSessionTab(repo.sessions.first.id)),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Second draft'), findsOneWidget);
+    expect(repo.messages, isEmpty);
+  });
+
+  testWidgets('deleting a session requires confirmation', (tester) async {
+    final repo = _MemoryChatRepository();
+    final original = await repo.createSession(_question.id);
+    await pumpDrawer(
+      tester,
+      service: AiService(await settings(apiKey: 'k')),
+      repo: repo,
+    );
+    for (final confirm in [false, true]) {
+      await tester.tap(find.byKey(AppKeys.aiChatClearButton));
+      await tester.pumpAndSettle();
+      expect(repo.sessions.single.id, original.id);
+      await tester.tap(
+        find.byKey(
+          confirm ? AppKeys.dialogConfirmButton : AppKeys.dialogCancelButton,
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+    expect(repo.sessions.single.id, isNot(original.id));
   });
 
   testWidgets('header flags a missing configuration', (tester) async {
@@ -411,6 +461,36 @@ void main() {
           surface: compactPhoneSize,
         );
         expect(find.byKey(AppKeys.aiChatEmptyState), findsOneWidget);
+      });
+
+      testWidgets('keyboard leaves room for chat and large text ($variant)', (
+        tester,
+      ) async {
+        final repo = _MemoryChatRepository();
+        await repo.createSession(_question.id, 'First');
+        await repo.createSession(_question.id, 'Second');
+        await pumpDrawer(
+          tester,
+          service: AiService(await settings(apiKey: 'k')),
+          repo: repo,
+          locale: locale,
+          textScale: maxSupportedTextScale,
+          surface: compactPhoneSize,
+          dark: true,
+        );
+        tester.view.viewInsets = const FakeViewPadding(bottom: 260);
+        await tester.enterText(
+          find.byKey(AppKeys.aiChatInputField),
+          'One\nTwo\nThree\nFour\nFive',
+        );
+        await tester.pumpAndSettle();
+        final send = tester.getRect(find.byKey(AppKeys.aiChatSendButton));
+        expect(send.bottom, lessThanOrEqualTo(compactPhoneSize.height - 260));
+        expect(send.shortestSide, greaterThanOrEqualTo(48));
+        expect(
+          tester.getSize(find.byKey(AppKeys.aiChatEmptyState)).height,
+          greaterThan(40),
+        );
       });
 
       testWidgets('conversation lays out ($variant)', (tester) async {

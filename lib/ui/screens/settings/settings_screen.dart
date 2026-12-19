@@ -134,7 +134,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         key: AppKeys.settingsTileAppearance,
                         leading: const SettingsIconBadge(
                           icon: Icons.palette_rounded,
-                          color: Color(0xFF5856D6),
                         ),
                         title: context.l10n.appearance,
                         value: _themeModeLabel(context, settings.themeMode),
@@ -146,7 +145,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         key: AppKeys.settingsTilePractice,
                         leading: const SettingsIconBadge(
                           icon: Icons.edit_note_rounded,
-                          color: Color(0xFFFF9500),
                         ),
                         title: context.l10n.practiceFeedback,
                         onTap: () =>
@@ -163,9 +161,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 child: SettingsCard(
                   child: SettingsNavTile(
                     key: AppKeys.settingsTileAiTutor,
-                    leading: SettingsIconBadge(
+                    leading: const SettingsIconBadge(
                       icon: Icons.auto_awesome_rounded,
-                      color: theme.colorScheme.primary,
                     ),
                     title: context.l10n.aiTutor,
                     value: aiProvider.name,
@@ -183,7 +180,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     key: AppKeys.settingsTileData,
                     leading: const SettingsIconBadge(
                       icon: Icons.folder_zip_rounded,
-                      color: Color(0xFF0D9488),
                     ),
                     title: context.l10n.dataStorage,
                     value: _bankCount > 0

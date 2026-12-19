@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/theme/app_theme.dart';
+
 class MnemoraCard extends StatelessWidget {
   final Widget child;
   final VoidCallback? onTap;
@@ -32,13 +34,8 @@ class MnemoraCard extends StatelessWidget {
         padding: margin,
         child: Material(
           color: cardColor,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-            side: BorderSide(
-              color: theme.colorScheme.outlineVariant.withValues(alpha: 0.7),
-              width: 0.8,
-            ),
-          ),
+          shape:
+              theme.cardTheme.shape ?? AppShapes.cardShape(theme.colorScheme),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: onTap,

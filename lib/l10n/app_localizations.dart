@@ -570,7 +570,7 @@ abstract class AppLocalizations {
   /// No description provided for @clearRecordsMessage.
   ///
   /// In en, this message translates to:
-  /// **'Clear all answers, practice positions, test history, and SRS schedules for this book? Starred questions are kept. This cannot be undone.'**
+  /// **'Clear all answers, practice positions, test history, AI chats and SRS schedules for this book? Starred questions are kept. This cannot be undone.'**
   String get clearRecordsMessage;
 
   /// No description provided for @clearRecords.
@@ -636,20 +636,20 @@ abstract class AppLocalizations {
   /// No description provided for @resetAllQuestions.
   ///
   /// In en, this message translates to:
-  /// **'Reset all questions'**
+  /// **'Reset all practice answers'**
   String get resetAllQuestions;
 
   /// No description provided for @resetAllQuestionsTitle.
   ///
   /// In en, this message translates to:
-  /// **'Reset All Questions'**
+  /// **'Reset all practice answers?'**
   String get resetAllQuestionsTitle;
 
   /// No description provided for @resetAllQuestionsMessage.
   ///
   /// In en, this message translates to:
-  /// **'Are you sure you want to clear your answers for all questions in this session?'**
-  String get resetAllQuestionsMessage;
+  /// **'Clear every practice answer in “{name}”? Practice positions, stars, tests, review schedules and AI chats will be kept. This cannot be undone.'**
+  String resetAllQuestionsMessage(String name);
 
   /// No description provided for @showExplanationAnalysis.
   ///
@@ -770,6 +770,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'New Session'**
   String get newSession;
+
+  /// No description provided for @deleteSessionMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'All messages in this chat will be permanently deleted.'**
+  String get deleteSessionMessage;
 
   /// No description provided for @deleteCurrentSession.
   ///

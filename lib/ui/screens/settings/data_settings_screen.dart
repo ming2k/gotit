@@ -443,10 +443,7 @@ class _DataSettingsScreenState extends State<DataSettingsScreen> {
                 children: [
                   Row(
                     children: [
-                      const SettingsIconBadge(
-                        icon: Icons.folder_zip_rounded,
-                        color: Color(0xFF0D9488),
-                      ),
+                      const SettingsIconBadge(icon: Icons.folder_zip_rounded),
                       const SizedBox(width: 14),
                       Expanded(
                         child: Text(

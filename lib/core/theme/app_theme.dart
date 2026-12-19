@@ -2,6 +2,23 @@ import 'package:material_ui/material_ui.dart';
 
 import 'app_colors.dart';
 
+abstract final class AppShapes {
+  static const control = BorderRadius.all(Radius.circular(12));
+  static const card = BorderRadius.all(Radius.circular(16));
+  static const sheet = BorderRadius.vertical(top: Radius.circular(20));
+
+  static RoundedRectangleBorder cardShape(ColorScheme scheme) =>
+      RoundedRectangleBorder(
+        borderRadius: card,
+        side: BorderSide(color: scheme.outlineVariant, width: 0.8),
+      );
+}
+
+extension AppSurfaces on ColorScheme {
+  Color get inset =>
+      brightness == Brightness.dark ? surfaceContainerHigh : surfaceContainer;
+}
+
 class AppTheme {
   AppTheme._();
 
@@ -26,6 +43,7 @@ class AppTheme {
       onErrorContainer: const Color(0xFF8A120D),
       surface: Colors.white,
       onSurface: const Color(0xFF1D1D1F),
+      onSurfaceVariant: const Color(0xFF595D66),
       surfaceContainerLowest: Colors.white,
       surfaceContainerLow: const Color(0xFFF9F9FB),
       surfaceContainer: const Color(0xFFF2F2F7),
@@ -35,41 +53,7 @@ class AppTheme {
       outlineVariant: const Color(0xFFE5E5EA),
     );
 
-    return ThemeData(
-      useMaterial3: true,
-      colorScheme: colorScheme,
-      scaffoldBackgroundColor: const Color(0xFFF5F5F7),
-      cardTheme: CardThemeData(
-        color: Colors.white,
-        elevation: 0,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: const BorderSide(color: Color(0xFFE5E5EA), width: 0.8),
-        ),
-      ),
-      appBarTheme: const AppBarTheme(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        centerTitle: false,
-        titleTextStyle: TextStyle(
-          color: Color(0xFF1D1D1F),
-          fontSize: 20,
-          fontWeight: FontWeight.bold,
-        ),
-        iconTheme: IconThemeData(color: Color(0xFF1D1D1F)),
-      ),
-      navigationBarTheme: _navigationBarTheme(
-        backgroundColor: Colors.white,
-        selectedColor: AppColors.seedColor,
-        unselectedColor: const Color(0xFF8E8E93),
-      ),
-      dividerTheme: const DividerThemeData(
-        color: Color(0xFFE5E5EA),
-        thickness: 0.8,
-        space: 1,
-      ),
-    );
+    return _build(colorScheme, const Color(0xFFF5F5F7));
   }
 
   static ThemeData get darkTheme {
@@ -93,6 +77,7 @@ class AppTheme {
       onErrorContainer: const Color(0xFFFFE9E8),
       surface: const Color(0xFF1C1C1E),
       onSurface: const Color(0xFFF2F2F7),
+      onSurfaceVariant: const Color(0xFFB9BEC8),
       surfaceContainerLowest: const Color(0xFF121212),
       surfaceContainerLow: const Color(0xFF18181A),
       surfaceContainer: const Color(0xFF1C1C1E),
@@ -102,37 +87,71 @@ class AppTheme {
       outlineVariant: const Color(0xFF3A3A3C),
     );
 
+    return _build(colorScheme, const Color(0xFF000000));
+  }
+
+  static ThemeData _build(ColorScheme scheme, Color background) {
+    const control = RoundedRectangleBorder(borderRadius: AppShapes.control);
+    const field = OutlineInputBorder(
+      borderRadius: AppShapes.control,
+      borderSide: BorderSide.none,
+    );
     return ThemeData(
       useMaterial3: true,
-      colorScheme: colorScheme,
-      scaffoldBackgroundColor: const Color(0xFF000000),
+      colorScheme: scheme,
+      scaffoldBackgroundColor: background,
       cardTheme: CardThemeData(
-        color: const Color(0xFF1C1C1E),
+        color: scheme.surface,
         elevation: 0,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: const BorderSide(color: Color(0xFF3A3A3C), width: 0.8),
+        shape: AppShapes.cardShape(scheme),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          shape: control,
+          minimumSize: const Size(64, 48),
         ),
       ),
-      appBarTheme: const AppBarTheme(
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          shape: control,
+          minimumSize: const Size(64, 48),
+        ),
+      ),
+      inputDecorationTheme: InputDecorationThemeData(
+        filled: true,
+        fillColor: scheme.inset,
+        border: field,
+        focusedBorder: field.copyWith(
+          borderSide: BorderSide(color: scheme.primary, width: 1.5),
+        ),
+      ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: scheme.surface,
+        shape: const RoundedRectangleBorder(borderRadius: AppShapes.sheet),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: scheme.surface,
+        shape: const RoundedRectangleBorder(borderRadius: AppShapes.card),
+      ),
+      appBarTheme: AppBarTheme(
         backgroundColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
         titleTextStyle: TextStyle(
-          color: Color(0xFFF2F2F7),
+          color: scheme.onSurface,
           fontSize: 20,
           fontWeight: FontWeight.bold,
         ),
-        iconTheme: IconThemeData(color: Color(0xFFF2F2F7)),
+        iconTheme: IconThemeData(color: scheme.onSurface),
       ),
       navigationBarTheme: _navigationBarTheme(
-        backgroundColor: const Color(0xFF121212),
-        selectedColor: const Color(0xFF0A84FF),
-        unselectedColor: const Color(0xFF8E8E93),
+        backgroundColor: scheme.surfaceContainerLowest,
+        selectedColor: scheme.primary,
+        unselectedColor: scheme.onSurfaceVariant,
       ),
-      dividerTheme: const DividerThemeData(
-        color: Color(0xFF3A3A3C),
+      dividerTheme: DividerThemeData(
+        color: scheme.outlineVariant,
         thickness: 0.8,
         space: 1,
       ),

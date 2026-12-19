@@ -290,39 +290,115 @@ void main() {
     expect(rows.first['currentIndex'], 1);
   });
 
-  testWidgets('Reset all in a chapter clears only that chapter', (
-    tester,
-  ) async {
+  Future<void> seedAnsweredBook() async {
+    await seedBook();
+    for (final id in [1, 2]) {
+      await answerRepo.saveUserAnswer(
+        1,
+        id,
+        const UserAnswer(responses: ['A'], isCorrect: true, answeredAt: 0),
+      );
+    }
+    await reviewRepo.setStarred(1, 2, true);
+  }
+
+  testWidgets(
+    'Reset stays on the current question and preserves its neighbours',
+    (tester) async {
+      await tester.runAsync(seedAnsweredBook);
+      await pump(
+        tester,
+        const PracticeScreen(bookId: 1, scope: ChapterScope('n1')),
+      );
+      await tapAndWait(tester, find.byKey(AppKeys.practiceNextButton));
+      expect(find.byType(PopupMenuButton<String>), findsNothing);
+      await tapAndWait(tester, find.byKey(AppKeys.practiceResetButton));
+      expect(find.text('2 / 2'), findsOneWidget);
+      expect(find.byKey(AppKeys.confirmationDialog), findsNothing);
+      final left = await tester.runAsync(() => answerRepo.getUserAnswers(1));
+      expect(left!.keys, [1]);
+      expect(await tester.runAsync(() => reviewRepo.getStarredIds(1)), {2});
+      await tapAndWait(tester, find.byKey(AppKeys.quizChoiceCard('B')));
+      final updated = await tester.runAsync(() => answerRepo.getUserAnswer(2));
+      expect(updated!.responses, ['B']);
+    },
+  );
+
+  testWidgets('Reset clears unsubmitted multiple selections', (tester) async {
     await tester.runAsync(() async {
       await seedBook();
-      await db.insert('nodes', {
-        'id': 'n2',
-        'bookId': 1,
-        'title': 'Bonds',
-        'sortOrder': 1,
-        'depth': 0,
-      });
-      await db.update('questions', {'nodeId': 'n2'}, where: 'id = 2');
-      for (final id in [1, 2]) {
-        await answerRepo.saveUserAnswer(
-          1,
-          id,
-          const UserAnswer(responses: ['A'], isCorrect: true, answeredAt: 0),
-        );
-      }
+      await db.update('questions', {'answer': '["A","B"]'}, where: 'id = 1');
     });
+    await pump(tester, const PracticeScreen(bookId: 1));
+    final submit = find.byKey(AppKeys.choiceSubmitButton);
+    await tester.tap(find.byKey(AppKeys.quizChoiceCard('A')));
+    await tester.pump();
+    expect(tester.widget<FilledButton>(submit).onPressed, isNotNull);
+    await tester.tap(find.byKey(AppKeys.practiceResetButton));
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilledButton>(submit).onPressed, isNull);
+  });
+
+  testWidgets('Preview has no answer reset action', (tester) async {
+    await tester.runAsync(seedAnsweredBook);
     await pump(
       tester,
-      const PracticeScreen(bookId: 1, scope: ChapterScope('n1')),
+      const PracticeScreen(bookId: 1, mode: StudySessionRepository.modePreview),
     );
-
-    await tapAndWait(tester, find.byKey(AppKeys.practiceMoreMenu));
-    await tapAndWait(tester, find.text('Reset all questions'));
-    await tapAndWait(tester, find.byKey(AppKeys.dialogConfirmButton));
-
-    final left = await tester.runAsync(() => answerRepo.getUserAnswers(1));
-    expect(left!.keys, [2]);
+    expect(find.byKey(AppKeys.practiceOverviewButton), findsOneWidget);
+    expect(find.byKey(AppKeys.practiceResetButton), findsNothing);
   });
+
+  testWidgets(
+    'Book reset requires confirmation and preserves stars and other banks',
+    (tester) async {
+      await tester.runAsync(() async {
+        await seedAnsweredBook();
+        await bookRepo.insertBook(
+          const Book(
+            id: 2,
+            contentHash: 'bio',
+            sourceName: 'bio.ezp',
+            name: 'Biology',
+            totalQuestions: 1,
+            totalNodes: 0,
+            createdAt: 0,
+            updatedAt: 0,
+          ),
+        );
+        await QuestionRepository(appDb).insertQuestions([
+          const Question(id: 3, bookId: 2, content: 'Bio Q1'),
+        ]);
+        await answerRepo.saveUserAnswer(
+          2,
+          3,
+          const UserAnswer(responses: ['A'], isCorrect: true, answeredAt: 0),
+        );
+      });
+      await pump(tester, const BookDetailScreen(bookId: 1));
+      for (final confirm in [false, true]) {
+        await tapAndWait(tester, find.byKey(AppKeys.bookDetailMoreMenu));
+        await tapAndWait(tester, find.byKey(AppKeys.bookDetailResetAnswers));
+        expect(find.byKey(AppKeys.confirmationDialog), findsOneWidget);
+        expect(await tester.runAsync(() => count('user_answers')), 3);
+        await tapAndWait(
+          tester,
+          find.byKey(
+            confirm ? AppKeys.dialogConfirmButton : AppKeys.dialogCancelButton,
+          ),
+        );
+      }
+      expect(
+        await tester.runAsync(() => answerRepo.getUserAnswers(1)),
+        isEmpty,
+      );
+      expect(
+        await tester.runAsync(() => answerRepo.getUserAnswer(3)),
+        isNotNull,
+      );
+      expect(await tester.runAsync(() => reviewRepo.getStarredIds(1)), {2});
+    },
+  );
 
   testWidgets(
     'TestHub launches isolated tests, tracks history, practices exact test mistakes, and deletes records',
@@ -431,6 +507,21 @@ void main() {
   group('screens lay out at large text on a compact phone (ADR-0010)', () {
     for (final locale in const [Locale('en'), Locale('zh')]) {
       final variant = '${locale.languageCode} @ ${maxSupportedTextScale}x';
+      testWidgets('Book reset dialog ($variant)', (tester) async {
+        await tester.runAsync(seedAnsweredBook);
+        await pump(
+          tester,
+          const BookDetailScreen(bookId: 1),
+          textScale: maxSupportedTextScale,
+          locale: locale,
+          surface: compactPhoneSize,
+        );
+        await tester.tap(find.byKey(AppKeys.bookDetailMoreMenu));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(AppKeys.bookDetailResetAnswers));
+        await tester.pumpAndSettle();
+        expect(find.byKey(AppKeys.dialogCancelButton), findsOneWidget);
+      });
       final screens = <String, Widget Function()>{
         'Review': reviewScreen,
         'Test hub': testHubScreen,

@@ -127,9 +127,41 @@ void main() {
           'google-ai-studio',
           'gemini-3.5-flash-lite',
         ),
-        [AiReasoning.auto],
+        AiReasoning.values,
       );
     });
+
+    test(
+      'AI Studio chat presets use thinking levels for Gemini 3 and later',
+      () {
+        const provider = 'google-ai-studio';
+        final presets = AiProviderCatalog.presetModelsFor(provider);
+        expect(AiProviderCatalog.defaultModelFor(provider), 'gemini-helium');
+        expect(
+          presets.map((model) => model.id),
+          isNot(contains('gemini-4-argon')),
+        );
+        for (final model in presets) {
+          expect(model.isReasoning, isTrue);
+          for (final level in AiReasoning.values) {
+            final body = jsonDecode(
+              AiProtocol.gemini.buildStreamRequestBody(
+                model: 'models/${model.id}',
+                systemPrompt: '',
+                context: '',
+                history: const [],
+                reasoning: level,
+                modelReasons: true,
+              ),
+            );
+            expect(body['generationConfig']['thinkingConfig'], {
+              'includeThoughts': true,
+              if (!level.isAuto) 'thinkingLevel': level.id.toUpperCase(),
+            });
+          }
+        }
+      },
+    );
 
     test('Custom model ids use a token-aware heuristic', () {
       expect(AiProviderCatalog.supportsReasoning('custom', 'o3-mini'), isTrue);

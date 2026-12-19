@@ -299,8 +299,8 @@ void main() {
     tester,
   ) async {
     await pumpSettings(tester, size: const Size(800, 3200));
-    await settingsRepo.switchProvider('google-ai-studio');
-    await settingsRepo.setAiModel('gemini-3.5-flash-lite');
+    await settingsRepo.switchProvider('custom');
+    await settingsRepo.setAiModel('gpt-4o');
 
     await openSettingsPage(tester, 'AI Tutor');
 
@@ -326,6 +326,21 @@ void main() {
       ),
       findsOneWidget,
     );
+  });
+
+  testWidgets('AI Studio lets an existing user select Helium', (tester) async {
+    await pumpSettings(tester, size: const Size(800, 3200));
+    await settingsRepo.switchProvider('google-ai-studio');
+    await settingsRepo.setAiModel('gemini-4-hydrogen');
+    await openSettingsPage(tester, 'AI Tutor');
+    expect(find.text('Gemini Hydrogen'), findsOneWidget);
+    await tester.tap(find.byKey(AppKeys.aiModelDropdown));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(AppKeys.aiPickerOption('gemini-helium')));
+    await tester.pumpAndSettle();
+    expect(settingsRepo.aiModel, 'gemini-helium');
+    expect(find.text('Gemini Helium'), findsOneWidget);
+    expect(find.byKey(AppKeys.aiReasoningSelector), findsOneWidget);
   });
 
   testWidgets('AI Tutor model picker reveals custom model field', (

@@ -340,7 +340,7 @@ void main() {
 
       expect(find.byKey(AppKeys.practiceChaptersButton), findsOneWidget);
       expect(find.byKey(AppKeys.practiceOverviewButton), findsOneWidget);
-      expect(find.byKey(AppKeys.practiceMoreMenu), findsOneWidget);
+      expect(find.byKey(AppKeys.practiceResetButton), findsOneWidget);
       expect(find.byKey(AppKeys.practiceStarButton), findsOneWidget);
       expect(find.byKey(AppKeys.practicePrevButton), findsOneWidget);
       expect(find.byKey(AppKeys.practiceNextButton), findsOneWidget);

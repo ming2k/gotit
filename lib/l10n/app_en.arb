@@ -190,7 +190,7 @@
   },
   "practiceAllChapter": "Practice All Chapter Questions",
   "clearStudyRecords": "Clear Study Records",
-  "clearRecordsMessage": "Clear all answers, practice positions, test history, and SRS schedules for this book? Starred questions are kept. This cannot be undone.",
+  "clearRecordsMessage": "Clear all answers, practice positions, test history, AI chats and SRS schedules for this book? Starred questions are kept. This cannot be undone.",
   "clearRecords": "Clear Records",
   "deleteBook": "Delete Book",
   "deleteBookAllData": "Are you sure you want to delete \"{name}\"? All data will be permanently deleted.",
@@ -215,9 +215,16 @@
   "chapters": "Chapters",
   "overview": "Overview",
   "resetThisQuestion": "Reset this question",
-  "resetAllQuestions": "Reset all questions",
-  "resetAllQuestionsTitle": "Reset All Questions",
-  "resetAllQuestionsMessage": "Are you sure you want to clear your answers for all questions in this session?",
+  "resetAllQuestions": "Reset all practice answers",
+  "resetAllQuestionsTitle": "Reset all practice answers?",
+  "resetAllQuestionsMessage": "Clear every practice answer in “{name}”? Practice positions, stars, tests, review schedules and AI chats will be kept. This cannot be undone.",
+  "@resetAllQuestionsMessage": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "showExplanationAnalysis": "Show Explanation & Analysis",
   "aiTutor": "AI Tutor",
   "questionOverview": "Question Overview ({total})",
@@ -287,6 +294,7 @@
   },
   "askAboutQuestion": "Ask about this question...",
   "newSession": "New Session",
+  "deleteSessionMessage": "All messages in this chat will be permanently deleted.",
   "deleteCurrentSession": "Delete Current Session",
   "session": "Session {index}",
   "@session": {

@@ -40,7 +40,6 @@ class ProviderLogo extends StatelessWidget {
     if (spec == null) {
       return SettingsIconBadge(
         icon: Icons.hub_rounded,
-        color: const Color(0xFF007AFF),
         size: size,
         iconSize: size * 0.5625,
       );

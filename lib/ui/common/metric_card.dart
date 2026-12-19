@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/theme/app_theme.dart';
+
 class MetricCard extends StatelessWidget {
   final String label;
   final String value;
@@ -25,13 +27,9 @@ class MetricCard extends StatelessWidget {
 
     return Container(
       padding: padding,
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
-          width: 0.8,
-        ),
+      decoration: ShapeDecoration(
+        color: theme.colorScheme.surface,
+        shape: AppShapes.cardShape(theme.colorScheme),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

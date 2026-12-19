@@ -81,16 +81,6 @@ class UserAnswerRepository {
     );
   }
 
-  /// Clears the answers of exactly [questionIds], e.g. one practice run.
-  Future<void> clearAnswers(Iterable<int> questionIds) async {
-    final db = await _db.database;
-    final batch = db.batch();
-    for (final id in questionIds) {
-      batch.delete('user_answers', where: 'questionId = ?', whereArgs: [id]);
-    }
-    await batch.commit(noResult: true);
-  }
-
   Future<void> clearBookProgress(int bookId) async {
     final db = await _db.database;
     await db.delete('user_answers', where: 'bookId = ?', whereArgs: [bookId]);

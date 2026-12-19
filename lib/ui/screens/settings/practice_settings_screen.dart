@@ -31,7 +31,6 @@ class PracticeSettingsScreen extends StatelessWidget {
                   key: AppKeys.switchAutoAdvance,
                   leading: const SettingsIconBadge(
                     icon: Icons.skip_next_rounded,
-                    color: Color(0xFFFF9500),
                   ),
                   title: context.l10n.autoAdvance,
                   value: settings.autoAdvance,
@@ -42,7 +41,6 @@ class PracticeSettingsScreen extends StatelessWidget {
                   key: AppKeys.switchShowAnalysis,
                   leading: const SettingsIconBadge(
                     icon: Icons.lightbulb_rounded,
-                    color: Color(0xFF0D9488),
                   ),
                   title: context.l10n.showExplanations,
                   value: settings.showAnalysis,
@@ -53,7 +51,6 @@ class PracticeSettingsScreen extends StatelessWidget {
                   key: AppKeys.switchShowProgress,
                   leading: const SettingsIconBadge(
                     icon: Icons.linear_scale_rounded,
-                    color: Color(0xFF007AFF),
                   ),
                   title: context.l10n.progressBar,
                   value: settings.showPracticeProgress,
@@ -64,7 +61,6 @@ class PracticeSettingsScreen extends StatelessWidget {
                   key: AppKeys.switchSoundEffects,
                   leading: const SettingsIconBadge(
                     icon: Icons.volume_up_rounded,
-                    color: Color(0xFF5856D6),
                   ),
                   title: context.l10n.soundEffects,
                   value: settings.soundEffects,
@@ -75,7 +71,6 @@ class PracticeSettingsScreen extends StatelessWidget {
                   key: AppKeys.switchContinuousFeedback,
                   leading: const SettingsIconBadge(
                     icon: Icons.music_note_rounded,
-                    color: Color(0xFFAF52DE),
                   ),
                   title: context.l10n.ascendingPitch,
                   value: settings.continuousFeedback,
@@ -88,7 +83,6 @@ class PracticeSettingsScreen extends StatelessWidget {
                     key: AppKeys.switchHapticFeedback,
                     leading: const SettingsIconBadge(
                       icon: Icons.vibration_rounded,
-                      color: Color(0xFFFF2D55),
                     ),
                     title: context.l10n.hapticFeedback,
                     value: settings.hapticFeedback,
@@ -100,7 +94,6 @@ class PracticeSettingsScreen extends StatelessWidget {
                   key: AppKeys.switchConfettiEffect,
                   leading: const SettingsIconBadge(
                     icon: Icons.celebration_rounded,
-                    color: Color(0xFF34C759),
                   ),
                   title: context.l10n.confettiCelebration,
                   value: settings.confettiEffect,

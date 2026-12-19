@@ -5,13 +5,14 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/constants/app_keys.dart';
-import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/app_tokens.dart';
 import '../../../../data/models/chat_message.dart';
 import '../../../../data/models/question.dart';
 import '../../../../data/repositories/chat_repository.dart';
 import '../../../../domain/services/ai_service.dart';
 import '../../../../domain/services/ai_provider_catalog.dart';
+import '../../../common/confirmation_dialog.dart';
 import '../../../common/markdown_view.dart';
 import '../../settings/ai_tutor_settings_screen.dart';
 import '../../../../l10n/l10n.dart';
@@ -45,6 +46,7 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
   final TextEditingController _textController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
 
+  final _drafts = <int, String>{};
   List<ChatSession> _sessions = [];
   ChatSession? _currentSession;
   List<ChatMessage> _messages = [];
@@ -133,8 +135,9 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
 
   Future<void> _loadHistory(int sessionId) async {
     final history = await widget.chatRepository.getChatHistory(sessionId);
-    if (!mounted) return;
+    if (!mounted || _currentSession?.id != sessionId) return;
     setState(() {
+      _isDetachedFromBottom = false;
       _messages = history;
       _streamingDelta = '';
     });
@@ -165,13 +168,23 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
     });
   }
 
+  void _switchDraft(int nextId) {
+    final previous = _currentSession;
+    if (previous != null && _textController.text.isNotEmpty) {
+      _drafts[previous.id] = _textController.text;
+    }
+    _textController.text = _drafts.remove(nextId) ?? '';
+  }
+
   Future<void> _createSession() async {
     final newSession = await widget.chatRepository.createSession(
       widget.question.id,
       context.l10n.chat(_sessions.length + 1),
     );
     if (!mounted) return;
+    _switchDraft(newSession.id);
     setState(() {
+      _isDetachedFromBottom = false;
       _sessions.insert(0, newSession);
       _currentSession = newSession;
       _messages = [];
@@ -180,12 +193,23 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
   }
 
   Future<void> _deleteSession(int sessionId) async {
+    final l10n = context.l10n;
+    final confirmed = await ConfirmationDialog.show(
+      context: context,
+      title: l10n.deleteCurrentSession,
+      message: l10n.deleteSessionMessage,
+      confirmText: l10n.delete,
+      isDestructive: true,
+    );
+    if (!mounted || !confirmed) return;
     await widget.chatRepository.deleteSession(sessionId);
     if (!mounted) return;
+    _textController.clear();
     final remaining = _sessions.where((s) => s.id != sessionId).toList();
     if (remaining.isEmpty) {
       await _loadSessions();
     } else {
+      _switchDraft(remaining.first.id);
       setState(() {
         _sessions = remaining;
         _currentSession = remaining.first;
@@ -210,7 +234,7 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
     if (text.isEmpty || _isLoading || session == null) return;
     if (!widget.aiService.isConfigured) return;
 
-    _textController.clear();
+    if (textToSend == null) _textController.clear();
     final userMsg = await widget.chatRepository.saveMessage(
       ChatMessage(
         sessionId: session.id,
@@ -219,7 +243,7 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
         timestamp: DateTime.now().millisecondsSinceEpoch,
       ),
     );
-    if (!mounted) return;
+    if (!mounted || _currentSession?.id != session.id) return;
     setState(() => _messages.add(userMsg));
     _startTurn(session.id);
   }
@@ -235,7 +259,7 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
     for (final m in stale) {
       if (m.id > 0) await widget.chatRepository.deleteMessage(m.id);
     }
-    if (!mounted) return;
+    if (!mounted || _currentSession?.id != session.id) return;
     setState(() => _messages.removeRange(lastUser + 1, _messages.length));
     _startTurn(session.id);
   }
@@ -378,6 +402,7 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
 
   void _selectSession(ChatSession session) {
     if (session.id == _currentSession?.id) return;
+    _switchDraft(session.id);
     setState(() => _currentSession = session);
     _loadHistory(session.id);
   }
@@ -388,12 +413,29 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
     final l10n = context.l10n;
     final q = widget.question;
     return [
-      _Suggestion('explain', l10n.aiPromptExplain),
-      if (q.hasAnswer) _Suggestion('why_answer', l10n.aiPromptWhyAnswer),
+      _Suggestion('explain', l10n.aiPromptExplain, Icons.menu_book_rounded),
+      if (q.hasAnswer)
+        _Suggestion(
+          'why_answer',
+          l10n.aiPromptWhyAnswer,
+          Icons.help_outline_rounded,
+        ),
       if (q.isChoiceBased)
-        _Suggestion('wrong_options', l10n.aiPromptWrongOptions),
-      _Suggestion('step_by_step', l10n.aiPromptStepByStep),
-      _Suggestion('key_concept', l10n.aiPromptKeyConcept),
+        _Suggestion(
+          'wrong_options',
+          l10n.aiPromptWrongOptions,
+          Icons.rule_rounded,
+        ),
+      _Suggestion(
+        'step_by_step',
+        l10n.aiPromptStepByStep,
+        Icons.format_list_numbered_rounded,
+      ),
+      _Suggestion(
+        'key_concept',
+        l10n.aiPromptKeyConcept,
+        Icons.lightbulb_outline_rounded,
+      ),
     ];
   }
 
@@ -411,25 +453,38 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
       key: AppKeys.aiChatDrawer,
       color: theme.colorScheme.surface,
       clipBehavior: Clip.antiAlias,
-      borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+      borderRadius: AppShapes.sheet,
       child: SizedBox(
-        height: media.size.height * AppSize.sheetMaxHeightFraction,
-        child: Column(
-          children: [
-            _buildHeader(context),
-            if (_sessions.length > 1) _buildSessionTabs(context),
-            Divider(
-              height: 0.5,
-              thickness: 0.5,
-              color: theme.colorScheme.outlineVariant,
-            ),
-            Expanded(
-              child: showEmptyState
-                  ? _buildEmptyState(context)
-                  : _buildConversation(context),
-            ),
-            _buildComposer(context),
-          ],
+        height: math.min(
+          media.size.height - media.viewPadding.top,
+          media.size.height * AppSize.sheetMaxHeightFraction +
+              media.viewInsets.bottom,
+        ),
+        child: Padding(
+          padding: EdgeInsets.only(
+            bottom: math.max(media.viewInsets.bottom, media.padding.bottom),
+          ),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final height = constraints.maxHeight;
+              final lineHeight = media.textScaler.scale(20);
+              final maxLines = (height * 0.22 / lineHeight).floor().clamp(1, 5);
+              return Column(
+                children: [
+                  if (height >= 120 + lineHeight * 2) _buildHeader(context),
+                  if (_sessions.length > 1 && height >= 200 + lineHeight * 3)
+                    _buildSessionTabs(context),
+                  const Divider(),
+                  Expanded(
+                    child: showEmptyState
+                        ? _buildEmptyState(context)
+                        : _buildConversation(context),
+                  ),
+                  _buildComposer(context, maxLines),
+                ],
+              );
+            },
+          ),
         ),
       ),
     );
@@ -437,114 +492,98 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
 
   // ── Header ───────────────────────────────────────────────────────────────
 
-  /// A compact bar (at least 48px, growing with the text scale): the drag
-  /// handle floats over it, and title and model share one line so the
-  /// conversation keeps the vertical space. Actions draw small but keep a
-  /// 48x48 touch target.
   Widget _buildHeader(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final l10n = context.l10n;
     final configured = widget.aiService.isConfigured;
     final modelLabel = configured
         ? widget.aiService.modelDisplayName
         : l10n.aiModelNotConfigured;
-    final statusColor = configured
-        ? AppColors.successColor
-        : AppColors.warningColor;
-
-    return ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 48),
-      child: Stack(
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
+      child: Column(
         children: [
-          const Positioned(
-            top: 6,
-            left: 0,
-            right: 0,
-            child: Center(child: _DragHandle()),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.large,
-              0,
-              AppSpacing.small,
-              0,
-            ),
-            child: Row(
-              children: [
-                const _TutorBadge(size: 22),
-                const SizedBox(width: AppSpacing.small),
-                // Title and model share the free width and ellipsize, so
-                // large text scales never push the actions off screen.
-                Flexible(
-                  child: Text(
-                    l10n.aiTutor,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w600,
-                      fontSize: 15,
-                      letterSpacing: -0.2,
-                      height: 1.2,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.small),
-                Expanded(
+          const _DragHandle(),
+          const SizedBox(height: AppSpacing.xsmall),
+          Row(
+            children: [
+              Expanded(
+                child: InkWell(
+                  key: AppKeys.aiChatModelLabel,
+                  onTap: _isLoading ? null : _openSettings,
+                  borderRadius: AppShapes.control,
                   child: Tooltip(
                     message: configured
                         ? '${widget.aiService.providerDisplayName} · $modelLabel'
                         : modelLabel,
-                    child: Row(
-                      key: AppKeys.aiChatModelLabel,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 5,
-                          height: 5,
-                          decoration: BoxDecoration(
-                            color: statusColor,
-                            shape: BoxShape.circle,
-                          ),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 48),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.small,
                         ),
-                        const SizedBox(width: 5),
-                        Flexible(
-                          child: Text(
-                            modelLabel,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
-                              fontSize: 12,
-                              height: 1.2,
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              l10n.aiTutor,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w600,
+                                height: 1.25,
+                              ),
                             ),
-                          ),
+                            Row(
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    modelLabel,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: scheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: AppSpacing.xsmall),
+                                Icon(
+                                  Icons.expand_more_rounded,
+                                  size: 16,
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ],
+                            ),
+                          ],
                         ),
-                      ],
+                      ),
                     ),
                   ),
                 ),
+              ),
+              _HeaderAction(
+                key: AppKeys.aiChatNewSessionButton,
+                icon: Icons.add_comment_outlined,
+                tooltip: l10n.newSession,
+                onPressed: _isLoading ? null : _createSession,
+              ),
+              if (_currentSession != null)
                 _HeaderAction(
-                  key: AppKeys.aiChatNewSessionButton,
-                  icon: Icons.add_comment_outlined,
-                  tooltip: l10n.newSession,
-                  onPressed: _isLoading ? null : _createSession,
+                  key: AppKeys.aiChatClearButton,
+                  icon: Icons.delete_outline_rounded,
+                  tooltip: l10n.deleteCurrentSession,
+                  onPressed: _isLoading
+                      ? null
+                      : () => _deleteSession(_currentSession!.id),
                 ),
-                if (_currentSession != null)
-                  _HeaderAction(
-                    key: AppKeys.aiChatClearButton,
-                    icon: Icons.delete_outline_rounded,
-                    tooltip: l10n.deleteCurrentSession,
-                    onPressed: _isLoading
-                        ? null
-                        : () => _deleteSession(_currentSession!.id),
-                  ),
-                _CloseButton(
-                  key: AppKeys.aiChatCloseButton,
-                  tooltip: l10n.close,
-                  onPressed: () => Navigator.of(context).pop(),
-                ),
-              ],
-            ),
+              _CloseButton(
+                key: AppKeys.aiChatCloseButton,
+                tooltip: l10n.close,
+                onPressed: () => Navigator.of(context).pop(),
+              ),
+            ],
           ),
         ],
       ),
@@ -555,7 +594,7 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.small),
       child: SizedBox(
-        height: 28,
+        height: 48,
         child: ListView.separated(
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.large),
           scrollDirection: Axis.horizontal,
@@ -587,6 +626,7 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
     return LayoutBuilder(
       builder: (context, constraints) => SingleChildScrollView(
         key: AppKeys.aiChatEmptyState,
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         padding: const EdgeInsets.fromLTRB(
           AppSpacing.large,
           AppSpacing.xlarge,
@@ -595,7 +635,10 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
         ),
         child: ConstrainedBox(
           constraints: BoxConstraints(
-            minHeight: constraints.maxHeight - AppSpacing.xlarge * 2,
+            minHeight: math.max(
+              0,
+              constraints.maxHeight - AppSpacing.xlarge * 2,
+            ),
           ),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -626,27 +669,55 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
                   child: FilledButton(
                     key: AppKeys.aiChatOpenSettingsButton,
                     onPressed: _openSettings,
-                    style: FilledButton.styleFrom(
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
                     child: Text(l10n.aiOpenSettings),
                   ),
                 )
               else
-                Wrap(
-                  alignment: WrapAlignment.center,
-                  spacing: AppSpacing.small,
-                  runSpacing: AppSpacing.small,
-                  children: [
-                    for (final s in suggestions)
-                      _SuggestionChip(
-                        key: AppKeys.aiChatSuggestion(s.id),
-                        label: s.prompt,
-                        onTap: () => _sendMessage(s.prompt),
-                      ),
-                  ],
+                Material(
+                  color: theme.colorScheme.surface,
+                  shape: AppShapes.cardShape(theme.colorScheme),
+                  clipBehavior: Clip.antiAlias,
+                  child: Column(
+                    children: [
+                      for (final suggestion in suggestions) ...[
+                        if (suggestion != suggestions.first)
+                          const Divider(indent: 48),
+                        InkWell(
+                          key: AppKeys.aiChatSuggestion(suggestion.id),
+                          onTap: () => _sendMessage(suggestion.prompt),
+                          child: Container(
+                            constraints: const BoxConstraints(minHeight: 48),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.large,
+                              vertical: AppSpacing.small,
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  suggestion.icon,
+                                  size: 20,
+                                  color: theme.colorScheme.primary,
+                                ),
+                                const SizedBox(width: AppSpacing.medium),
+                                Expanded(
+                                  child: Text(
+                                    suggestion.prompt,
+                                    style: theme.textTheme.bodyMedium,
+                                  ),
+                                ),
+                                const SizedBox(width: AppSpacing.small),
+                                Icon(
+                                  Icons.north_east_rounded,
+                                  size: 16,
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
                 ),
             ],
           ),
@@ -678,6 +749,7 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
             return false;
           },
           child: ListView.builder(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             controller: _scrollController,
             padding: const EdgeInsets.fromLTRB(
               AppSpacing.medium,
@@ -693,6 +765,7 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
                 final followsSameSide =
                     !isFirst && _messages[index - 1].isUser == m.isUser;
                 return Padding(
+                  key: AppKeys.aiChatMessage(m.id),
                   padding: EdgeInsets.only(
                     top: isFirst
                         ? 0
@@ -759,27 +832,23 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
 
   // ── Composer ─────────────────────────────────────────────────────────────
 
-  Widget _buildComposer(BuildContext context) {
+  Widget _buildComposer(BuildContext context, int maxLines) {
     final theme = Theme.of(context);
-    final media = MediaQuery.of(context);
     final l10n = context.l10n;
     final inputStyle = (theme.textTheme.bodyLarge ?? const TextStyle())
-        .copyWith(fontSize: 15, height: 20 / 15);
-    final bottomInset = media.viewInsets.bottom > 0
-        ? media.viewInsets.bottom
-        : media.padding.bottom;
+        .copyWith(height: 1.25);
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(
+      padding: const EdgeInsets.fromLTRB(
         AppSpacing.medium,
         AppSpacing.xsmall,
         AppSpacing.medium,
-        bottomInset + AppSpacing.medium,
+        AppSpacing.medium,
       ),
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: _fillColor(theme),
-          borderRadius: BorderRadius.circular(14),
+          color: theme.colorScheme.inset,
+          borderRadius: AppShapes.card,
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.end,
@@ -790,7 +859,7 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
                 controller: _textController,
                 enabled: widget.aiService.isConfigured,
                 minLines: 1,
-                maxLines: 5,
+                maxLines: maxLines,
                 textInputAction: TextInputAction.send,
                 textCapitalization: TextCapitalization.sentences,
                 style: inputStyle,
@@ -821,39 +890,35 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
                 onSubmitted: (_) => _sendMessage(),
               ),
             ),
-            Padding(
-              // 34px button + 7px each side = the 48px lane above.
-              padding: const EdgeInsets.all(7),
-              child: _isLoading
-                  ? _ComposerButton(
-                      key: AppKeys.aiChatCancelButton,
-                      icon: Icons.stop_rounded,
-                      tooltip: l10n.stopGenerating,
-                      background: theme.colorScheme.onSurface,
-                      foreground: theme.colorScheme.surface,
-                      onPressed: _cancelStream,
-                    )
-                  : ValueListenableBuilder<TextEditingValue>(
-                      valueListenable: _textController,
-                      builder: (context, value, _) {
-                        final canSend = value.text.trim().isNotEmpty;
-                        return _ComposerButton(
-                          key: AppKeys.aiChatSendButton,
-                          icon: Icons.arrow_upward_rounded,
-                          tooltip: l10n.send,
-                          background: canSend
-                              ? theme.colorScheme.primary
-                              : theme.colorScheme.surfaceContainerHighest,
-                          foreground: canSend
-                              ? theme.colorScheme.onPrimary
-                              : theme.colorScheme.onSurfaceVariant.withValues(
-                                  alpha: AppAlpha.deemphasized,
-                                ),
-                          onPressed: canSend ? () => _sendMessage() : null,
-                        );
-                      },
-                    ),
-            ),
+            _isLoading
+                ? _ComposerButton(
+                    key: AppKeys.aiChatCancelButton,
+                    icon: Icons.stop_rounded,
+                    tooltip: l10n.stopGenerating,
+                    background: theme.colorScheme.onSurface,
+                    foreground: theme.colorScheme.surface,
+                    onPressed: _cancelStream,
+                  )
+                : ValueListenableBuilder<TextEditingValue>(
+                    valueListenable: _textController,
+                    builder: (context, value, _) {
+                      final canSend = value.text.trim().isNotEmpty;
+                      return _ComposerButton(
+                        key: AppKeys.aiChatSendButton,
+                        icon: Icons.arrow_upward_rounded,
+                        tooltip: l10n.send,
+                        background: canSend
+                            ? theme.colorScheme.primary
+                            : theme.colorScheme.surfaceContainerHighest,
+                        foreground: canSend
+                            ? theme.colorScheme.onPrimary
+                            : theme.colorScheme.onSurfaceVariant.withValues(
+                                alpha: AppAlpha.deemphasized,
+                              ),
+                        onPressed: canSend ? () => _sendMessage() : null,
+                      );
+                    },
+                  ),
           ],
         ),
       ),
@@ -861,19 +926,15 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
   }
 }
 
-/// Neutral fill for inset controls (composer, idle tabs). The dark scheme's
-/// `surfaceContainer` equals `surface`, so step up one tone there.
-Color _fillColor(ThemeData theme) => theme.brightness == Brightness.dark
-    ? theme.colorScheme.surfaceContainerHigh
-    : theme.colorScheme.surfaceContainer;
-
 // ── Building blocks ────────────────────────────────────────────────────────
 
 class _Suggestion {
   final String id;
   final String prompt;
 
-  const _Suggestion(this.id, this.prompt);
+  final IconData icon;
+
+  const _Suggestion(this.id, this.prompt, this.icon);
 }
 
 class _DragHandle extends StatelessWidget {
@@ -901,21 +962,17 @@ class _TutorBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final primary = Theme.of(context).colorScheme.primary;
+    final scheme = Theme.of(context).colorScheme;
     return Container(
       width: size,
       height: size,
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [primary, primary.withValues(alpha: 0.75)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(size * 0.28),
+        color: scheme.primaryContainer,
+        borderRadius: AppShapes.card,
       ),
       child: Icon(
         Icons.auto_awesome_rounded,
-        color: Colors.white,
+        color: scheme.onPrimaryContainer,
         size: size * 0.5,
       ),
     );
@@ -1005,11 +1062,11 @@ class _SessionTab extends StatelessWidget {
       selected: selected,
       button: true,
       child: Material(
-        color: selected ? scheme.primaryContainer : _fillColor(theme),
-        borderRadius: BorderRadius.circular(8),
+        color: selected ? scheme.primaryContainer : theme.colorScheme.inset,
+        borderRadius: AppShapes.control,
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: AppShapes.control,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.medium),
             child: Center(
@@ -1022,46 +1079,6 @@ class _SessionTab extends StatelessWidget {
                       ? scheme.onPrimaryContainer
                       : scheme.onSurfaceVariant,
                 ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// A starter prompt: a soft, borderless tile holding only its words, so the
-/// empty state reads as an invitation rather than a settings list.
-class _SuggestionChip extends StatelessWidget {
-  final String label;
-  final VoidCallback onTap;
-
-  const _SuggestionChip({super.key, required this.label, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final radius = BorderRadius.circular(12);
-
-    return Semantics(
-      button: true,
-      child: Material(
-        color: _fillColor(theme),
-        borderRadius: radius,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: radius,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            child: Text(
-              label,
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
-                height: 1.3,
-                color: theme.colorScheme.onSurface,
               ),
             ),
           ),
@@ -1088,12 +1105,13 @@ class _UserMessage extends StatelessWidget {
           constraints: BoxConstraints(maxWidth: constraints.maxWidth * 0.85),
           padding: _bubblePadding,
           decoration: BoxDecoration(
-            color: scheme.primary,
+            color: scheme.primaryContainer,
             borderRadius: _bubbleRadius(isUser: true),
           ),
           child: SelectableText(
             text,
-            style: _messageStyle(theme).copyWith(color: scheme.onPrimary),
+            style: _messageStyle(theme)
+                .copyWith(color: scheme.onPrimaryContainer),
           ),
         ),
       ),
@@ -1101,8 +1119,7 @@ class _UserMessage extends StatelessWidget {
   }
 }
 
-/// Tutor replies sit in a neutral bubble that mirrors the user's, but may run
-/// wider so lists, tables, and formulas still have room.
+/// Give explanations the full reading width for lists, tables and formulas.
 class _AssistantMessage extends StatelessWidget {
   final String text;
   final bool isStreaming;
@@ -1160,24 +1177,22 @@ class _AssistantMessage extends StatelessWidget {
       );
     }
 
-    return _AssistantBubble(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          MarkdownView(data: text, dense: true, style: _messageStyle(theme)),
-          if (isStreaming)
-            const Padding(
-              padding: EdgeInsets.only(top: 6, bottom: 2),
-              child: _StreamingCaret(),
-            ),
-        ],
-      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        MarkdownView(data: text, dense: true, style: _messageStyle(theme)),
+        if (isStreaming)
+          const Padding(
+            padding: EdgeInsets.only(top: 6, bottom: 2),
+            child: _StreamingCaret(),
+          ),
+      ],
     );
   }
 }
 
-/// Shared shape for everything the tutor says, including the pending turn.
+/// Inset status panel for pending turns and errors.
 class _AssistantBubble extends StatelessWidget {
   final Widget child;
   final Color? color;
@@ -1194,7 +1209,7 @@ class _AssistantBubble extends StatelessWidget {
           constraints: BoxConstraints(maxWidth: constraints.maxWidth * 0.94),
           padding: _bubblePadding,
           decoration: BoxDecoration(
-            color: color ?? _fillColor(theme),
+            color: color ?? theme.colorScheme.inset,
             borderRadius: _bubbleRadius(isUser: false),
           ),
           child: child,
@@ -1220,8 +1235,7 @@ BorderRadius _bubbleRadius({required bool isUser}) {
 /// One type ramp for both sides of the conversation.
 TextStyle _messageStyle(ThemeData theme) =>
     (theme.textTheme.bodyLarge ?? const TextStyle()).copyWith(
-      fontSize: 15,
-      height: 1.42,
+      height: 1.5,
       letterSpacing: 0.1,
       color: theme.colorScheme.onSurface,
     );
@@ -1242,23 +1256,25 @@ class _TurnStatus extends StatelessWidget {
         children: [
           const _ThinkingSpark(),
           const SizedBox(width: AppSpacing.small),
-          AnimatedSwitcher(
-            duration: const Duration(milliseconds: 220),
-            transitionBuilder: (child, animation) => FadeTransition(
-              opacity: animation,
-              child: SizeTransition(
-                sizeFactor: animation,
-                axis: Axis.horizontal,
-                alignment: Alignment.centerLeft,
-                child: child,
+          Flexible(
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 220),
+              transitionBuilder: (child, animation) => FadeTransition(
+                opacity: animation,
+                child: SizeTransition(
+                  sizeFactor: animation,
+                  axis: Axis.horizontal,
+                  alignment: Alignment.centerLeft,
+                  child: child,
+                ),
               ),
-            ),
-            child: _Shimmer(
-              key: ValueKey(label),
-              child: Text(
-                label,
-                style: _messageStyle(theme)
-                    .copyWith(fontWeight: FontWeight.w500),
+              child: _Shimmer(
+                key: ValueKey(label),
+                child: Text(
+                  label,
+                  style: _messageStyle(theme)
+                      .copyWith(fontWeight: FontWeight.w500),
+                ),
               ),
             ),
           ),
@@ -1283,10 +1299,8 @@ class _RetryButton extends StatelessWidget {
       label: Text(label),
       style: TextButton.styleFrom(
         foregroundColor: scheme.error,
-        visualDensity: VisualDensity.compact,
         padding: const EdgeInsets.symmetric(horizontal: 10),
-        minimumSize: const Size(0, 32),
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        minimumSize: const Size(48, 48),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
         textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
       ),
@@ -1441,8 +1455,8 @@ class _JumpToLatestButton extends StatelessWidget {
           customBorder: const CircleBorder(),
           onTap: onPressed,
           child: SizedBox(
-            width: 36,
-            height: 36,
+            width: 48,
+            height: 48,
             child: Icon(
               Icons.arrow_downward_rounded,
               size: 18,
@@ -1481,9 +1495,7 @@ class _ComposerButton extends StatelessWidget {
         fixedSize: const Size(34, 34),
         minimumSize: const Size(34, 34),
         padding: EdgeInsets.zero,
-        // The 6px composer gutter already makes a 46px hit lane; the default
-        // padded 48px target would lift the glyph off the text's centre line.
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        tapTargetSize: MaterialTapTargetSize.padded,
         backgroundColor: background,
         foregroundColor: foreground,
         disabledBackgroundColor: background,

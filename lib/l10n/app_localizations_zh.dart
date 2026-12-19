@@ -276,7 +276,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get clearRecordsMessage =>
-      '确定清除该题库的全部答题记录、练习进度、测试历史与 SRS 计划吗？收藏的题目会保留。此操作无法撤销。';
+      '确定清除该题库的全部答题记录、练习进度、测试历史、AI 对话与 SRS 计划吗？收藏的题目会保留。此操作无法撤销。';
 
   @override
   String get clearRecords => '清除记录';
@@ -313,13 +313,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get resetThisQuestion => '重置本题';
 
   @override
-  String get resetAllQuestions => '重置全部题目';
+  String get resetAllQuestions => '重置全库作答';
 
   @override
-  String get resetAllQuestionsTitle => '重置全部题目';
+  String get resetAllQuestionsTitle => '重置全库作答？';
 
   @override
-  String get resetAllQuestionsMessage => '确定清除本次会话中所有题目的作答吗？';
+  String resetAllQuestionsMessage(String name) {
+    return '将清除“$name”中所有题目的练习作答，保留练习位置、收藏、测试记录、复习计划和 AI 对话。此操作无法撤销。';
+  }
 
   @override
   String get showExplanationAnalysis => '显示解析与分析';
@@ -394,6 +396,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get newSession => '新建会话';
+
+  @override
+  String get deleteSessionMessage => '此会话中的所有消息将被永久删除。';
 
   @override
   String get deleteCurrentSession => '删除当前会话';

@@ -36,6 +36,9 @@ abstract final class AppKeys {
   static const bookDetailPreviewButton = Key('book_detail_preview_button');
   static const bookDetailResumeButton = Key('book_detail_resume_button');
   static const bookDetailMoreMenu = Key('book_detail_more_menu');
+  static const bookDetailResetAnswers = Key('book_detail_reset_answers');
+  static const bookDetailClearRecords = Key('book_detail_clear_records');
+  static const bookDetailDeleteBook = Key('book_detail_delete_book');
   static const bookDetailChaptersTree = Key('book_detail_chapters_tree');
   static ValueKey<String> bookDetailNodeTile(String nodeId) =>
       ValueKey('book_detail_node_tile_$nodeId');
@@ -49,7 +52,9 @@ abstract final class AppKeys {
   // ── Practice Screen ──────────────────────────────────────────────────────
   static const practiceChaptersButton = Key('practice_chapters_button');
   static const practiceOverviewButton = Key('practice_overview_button');
-  static const practiceMoreMenu = Key('practice_more_menu');
+  static const practiceResetButton = Key('practice_reset_button');
+  static ValueKey<String> practicePage(String id) =>
+      ValueKey('practice_page_$id');
   static const practicePrevButton = Key('practice_prev_button');
   static const practiceNextButton = Key('practice_next_button');
   static const practiceConfetti = Key('practice_confetti');
@@ -78,6 +83,8 @@ abstract final class AppKeys {
     'ai_chat_scroll_to_bottom_button',
   );
   static const aiChatNewSessionButton = Key('ai_chat_new_session_button');
+  static ValueKey<String> aiChatMessage(int messageId) =>
+      ValueKey('ai_chat_message_$messageId');
   static const aiChatModelLabel = Key('ai_chat_model_label');
   static const aiChatEmptyState = Key('ai_chat_empty_state');
   static const aiChatTurnStatus = Key('ai_chat_turn_status');

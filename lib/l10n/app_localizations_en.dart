@@ -279,7 +279,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get clearRecordsMessage =>
-      'Clear all answers, practice positions, test history, and SRS schedules for this book? Starred questions are kept. This cannot be undone.';
+      'Clear all answers, practice positions, test history, AI chats and SRS schedules for this book? Starred questions are kept. This cannot be undone.';
 
   @override
   String get clearRecords => 'Clear Records';
@@ -316,14 +316,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get resetThisQuestion => 'Reset this question';
 
   @override
-  String get resetAllQuestions => 'Reset all questions';
+  String get resetAllQuestions => 'Reset all practice answers';
 
   @override
-  String get resetAllQuestionsTitle => 'Reset All Questions';
+  String get resetAllQuestionsTitle => 'Reset all practice answers?';
 
   @override
-  String get resetAllQuestionsMessage =>
-      'Are you sure you want to clear your answers for all questions in this session?';
+  String resetAllQuestionsMessage(String name) {
+    return 'Clear every practice answer in “$name”? Practice positions, stars, tests, review schedules and AI chats will be kept. This cannot be undone.';
+  }
 
   @override
   String get showExplanationAnalysis => 'Show Explanation & Analysis';
@@ -398,6 +399,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get newSession => 'New Session';
+
+  @override
+  String get deleteSessionMessage =>
+      'All messages in this chat will be permanently deleted.';
 
   @override
   String get deleteCurrentSession => 'Delete Current Session';

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/constants/app_keys.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../data/repositories/settings_repository.dart';
 import '../../../domain/services/ai_provider_catalog.dart';
 import '../../../domain/services/ai_service.dart';
@@ -111,7 +112,7 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        shape: RoundedRectangleBorder(borderRadius: AppShapes.control),
         content: Text(context.l10n.systemPromptRestored),
         duration: const Duration(seconds: 2),
       ),
@@ -256,7 +257,6 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
                     key: AppKeys.aiProtocolDropdown,
                     leading: const SettingsIconBadge(
                       icon: Icons.settings_ethernet_rounded,
-                      color: Color(0xFF5856D6),
                     ),
                     title: context.l10n.aiProtocolLabel,
                     value: settings.aiProtocol.shortName,
@@ -336,7 +336,6 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
                   key: AppKeys.aiModelDropdown,
                   leading: const SettingsIconBadge(
                     icon: Icons.auto_awesome_rounded,
-                    color: Color(0xFFFF9500),
                   ),
                   title: context.l10n.aiModelLabel,
                   value: modelLabel,
@@ -421,7 +420,6 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
                   key: AppKeys.switchAiIncludeStem,
                   leading: const SettingsIconBadge(
                     icon: Icons.help_outline_rounded,
-                    color: Color(0xFF007AFF),
                   ),
                   title: context.l10n.questionStem,
                   value: settings.aiContextIncludeStem,
@@ -432,7 +430,6 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
                   key: AppKeys.switchAiIncludeOptions,
                   leading: const SettingsIconBadge(
                     icon: Icons.format_list_bulleted_rounded,
-                    color: Color(0xFF30B0C7),
                   ),
                   title: context.l10n.answerChoices,
                   value: settings.aiContextIncludeOptions,
@@ -443,7 +440,6 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
                   key: AppKeys.switchAiIncludeAnswer,
                   leading: const SettingsIconBadge(
                     icon: Icons.check_circle_outline_rounded,
-                    color: Color(0xFF34C759),
                   ),
                   title: context.l10n.correctAnswerLabel,
                   value: settings.aiContextIncludeAnswer,
@@ -454,7 +450,6 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
                   key: AppKeys.switchAiIncludeExplanation,
                   leading: const SettingsIconBadge(
                     icon: Icons.menu_book_rounded,
-                    color: Color(0xFFAF52DE),
                   ),
                   title: context.l10n.officialExplanation,
                   value: settings.aiContextIncludeExplanation,
@@ -544,9 +539,7 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
       showDragHandle: true,
       backgroundColor: theme.colorScheme.surface,
       constraints: const BoxConstraints(maxWidth: 680),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
+      shape: const RoundedRectangleBorder(borderRadius: AppShapes.sheet),
       builder: (sheetContext) {
         final maxHeight = MediaQuery.sizeOf(sheetContext).height * 0.7;
         return SafeArea(
@@ -618,10 +611,7 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
         children: [
           Row(
             children: [
-              const SettingsIconBadge(
-                icon: Icons.psychology_rounded,
-                color: Color(0xFF8B5CF6),
-              ),
+              const SettingsIconBadge(icon: Icons.psychology_rounded),
               const SizedBox(width: 12),
               Text(
                 context.l10n.reasoning,
@@ -666,7 +656,9 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
     final result = _connectionTestResult;
     final resultColor = result == null
         ? null
-        : (result.success ? const Color(0xFF34C759) : theme.colorScheme.error);
+        : (result.success
+              ? theme.colorScheme.tertiary
+              : theme.colorScheme.error);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -690,9 +682,7 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
           ),
           style: FilledButton.styleFrom(
             padding: const EdgeInsets.symmetric(vertical: 12),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
+            shape: RoundedRectangleBorder(borderRadius: AppShapes.control),
           ),
         ),
         if (result != null && resultColor != null) ...[
@@ -701,7 +691,7 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             decoration: BoxDecoration(
               color: resultColor.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: AppShapes.control,
             ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -740,32 +730,14 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
     String? hintText,
     Widget? suffixIcon,
   }) {
-    final isDark = theme.brightness == Brightness.dark;
-    final radius = BorderRadius.circular(10);
     return InputDecoration(
       hintText: hintText,
       hintStyle: TextStyle(
-        color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
+        color: theme.colorScheme.onSurfaceVariant,
         fontSize: 14,
       ),
       isDense: true,
-      filled: true,
-      fillColor: isDark
-          ? theme.colorScheme.surfaceContainerHigh
-          : theme.colorScheme.surfaceContainer,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-      border: OutlineInputBorder(
-        borderRadius: radius,
-        borderSide: BorderSide.none,
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: radius,
-        borderSide: BorderSide.none,
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: radius,
-        borderSide: BorderSide(color: theme.colorScheme.primary, width: 1.5),
-      ),
+      contentPadding: const EdgeInsets.all(12),
       suffixIcon: suffixIcon,
     );
   }
@@ -860,10 +832,10 @@ class _SheetOptionTile extends StatelessWidget {
         color: isSelected
             ? primary.withValues(alpha: 0.08)
             : Colors.transparent,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: AppShapes.control,
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: AppShapes.control,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
             child: Row(

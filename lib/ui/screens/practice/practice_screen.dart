@@ -33,7 +33,6 @@ import '../../../l10n/l10n.dart';
 import '../../../platform/app_capabilities.dart';
 import '../../../platform/app_paths.dart';
 import '../../../platform/file_dialog.dart';
-import '../../common/confirmation_dialog.dart';
 import '../../common/dopamine_progress_bar.dart';
 import '../../common/empty_state.dart';
 import '../../common/error_state.dart';
@@ -110,6 +109,8 @@ class _PracticeScreenState extends State<PracticeScreen> {
   List<Question> _questions = [];
   Map<int, UserAnswer> _userAnswers = {};
   Set<int> _starred = {};
+  // Rebuild only the reset page, including any unsubmitted choices or text.
+  final _resetCounts = <int, int>{};
 
   late PracticeScope _scope = widget.scope;
   int _currentIndex = 0;
@@ -442,35 +443,19 @@ class _PracticeScreenState extends State<PracticeScreen> {
   }
 
   Future<void> _resetCurrentQuestion() async {
-    if (_currentIndex >= _questions.length) return;
-    final q = _questions[_currentIndex];
-    setState(() {
-      _userAnswers.remove(q.id);
-    });
-    await _answerRepo.clearAnswer(q.id);
-  }
-
-  Future<void> _resetAllQuestions() async {
-    final confirmed = await ConfirmationDialog.show(
-      context: context,
-      title: context.l10n.resetAllQuestionsTitle,
-      message: context.l10n.resetAllQuestionsMessage,
-      confirmText: context.l10n.reset,
-      isDestructive: true,
-    );
-
-    if (confirmed) {
-      // Only this run's questions: resetting a chapter or a review set must
-      // not wipe the rest of the book.
-      final ids = [for (final q in _questions) q.id];
-      setState(() {
-        _userAnswers.removeWhere((id, _) => ids.contains(id));
-        _currentIndex = 0;
-      });
-      await _answerRepo.clearAnswers(ids);
-      unawaited(_saveSessionProgress(0));
-      _goToQuestion(0);
+    if (isPreview || _isSubmitting || _currentIndex >= _questions.length) {
+      return;
     }
+    final id = _questions[_currentIndex].id;
+    _autoAdvanceTimer?.cancel();
+    _confettiController.stop();
+    final hadAnswer = _userAnswers.containsKey(id);
+    setState(() {
+      _manualExplanationRequested = false;
+      _userAnswers.remove(id);
+      _resetCounts[id] = (_resetCounts[id] ?? 0) + 1;
+    });
+    if (hadAnswer) await _answerRepo.clearAnswer(id);
   }
 
   QuestionStatus _getQuestionStatus(int index) {
@@ -592,23 +577,14 @@ class _PracticeScreenState extends State<PracticeScreen> {
             tooltip: context.l10n.overview,
             onPressed: _openOverview,
           ),
-          PopupMenuButton<String>(
-            key: AppKeys.practiceMoreMenu,
-            onSelected: (val) {
-              if (val == 'reset_one') _resetCurrentQuestion();
-              if (val == 'reset_all') _resetAllQuestions();
-            },
-            itemBuilder: (_) => [
-              PopupMenuItem(
-                value: 'reset_one',
-                child: Text(context.l10n.resetThisQuestion),
-              ),
-              PopupMenuItem(
-                value: 'reset_all',
-                child: Text(context.l10n.resetAllQuestions),
-              ),
-            ],
-          ),
+          if (!isPreview)
+            IconButton(
+              key: AppKeys.practiceResetButton,
+              icon: const Icon(Icons.refresh_rounded),
+              color: theme.colorScheme.primary,
+              tooltip: context.l10n.resetThisQuestion,
+              onPressed: _isSubmitting ? null : _resetCurrentQuestion,
+            ),
         ],
       ),
       body: Stack(
@@ -638,6 +614,9 @@ class _PracticeScreenState extends State<PracticeScreen> {
                         : q.content;
 
                     return SingleChildScrollView(
+                      key: AppKeys.practicePage(
+                        '${q.id}_${_resetCounts[q.id] ?? 0}',
+                      ),
                       padding: const EdgeInsets.symmetric(
                         horizontal: 16,
                         vertical: 12,
