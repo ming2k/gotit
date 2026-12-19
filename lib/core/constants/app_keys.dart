@@ -87,6 +87,7 @@ abstract final class AppKeys {
       ValueKey('ai_chat_message_$messageId');
   static const aiChatModelLabel = Key('ai_chat_model_label');
   static const aiChatEmptyState = Key('ai_chat_empty_state');
+  static const aiChatLiveReply = Key('ai_chat_live_reply');
   static const aiChatTurnStatus = Key('ai_chat_turn_status');
   static const aiChatRetryButton = Key('ai_chat_retry_button');
   static const aiChatOpenSettingsButton = Key('ai_chat_open_settings_button');

@@ -10,6 +10,14 @@
       "args": ["--flavor", "dev"]
     },
     {
+      "name": "GotIt Dev (Offline AI Stream)",
+      "request": "launch",
+      "type": "dart",
+      "program": "lib/main_dev.dart",
+      "flutterMode": "debug",
+      "toolArgs": ["--flavor", "dev", "--dart-define=MOCK_AI_STREAM=true"]
+    },
+    {
       "name": "GotIt Dev (Release)",
       "request": "launch",
       "type": "dart",

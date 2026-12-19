@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -8,26 +7,16 @@ import '../../../../core/constants/app_keys.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/app_tokens.dart';
 import '../../../../data/models/chat_message.dart';
-import '../../../../data/models/question.dart';
-import '../../../../data/repositories/chat_repository.dart';
-import '../../../../domain/services/ai_service.dart';
-import '../../../../domain/services/ai_provider_catalog.dart';
+import '../../../../l10n/l10n.dart';
 import '../../../common/confirmation_dialog.dart';
 import '../../../common/markdown_view.dart';
 import '../../settings/ai_tutor_settings_screen.dart';
-import '../../../../l10n/l10n.dart';
+import '../ai_chat_controller.dart';
 
 class AiChatDrawer extends StatefulWidget {
-  final Question question;
-  final ChatRepository chatRepository;
-  final AiService aiService;
+  final AiChatController controller;
 
-  const AiChatDrawer({
-    super.key,
-    required this.question,
-    required this.chatRepository,
-    required this.aiService,
-  });
+  const AiChatDrawer({super.key, required this.controller});
 
   @override
   State<AiChatDrawer> createState() => _AiChatDrawerState();
@@ -35,12 +24,9 @@ class AiChatDrawer extends StatefulWidget {
   @override
   void debugFillProperties(DiagnosticPropertiesBuilder properties) {
     super.debugFillProperties(properties);
-    properties.add(IntProperty('questionId', question.id));
+    properties.add(IntProperty('questionId', controller.question.id));
   }
 }
-
-/// Where the in-flight tutor turn is. `idle` means no request is running.
-enum _TurnPhase { idle, connecting, reasoning, writing }
 
 class _AiChatDrawerState extends State<AiChatDrawer> {
   final TextEditingController _textController = TextEditingController();
@@ -49,45 +35,29 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
   final _drafts = <int, String>{};
   List<ChatSession> _sessions = [];
   ChatSession? _currentSession;
-  List<ChatMessage> _messages = [];
   bool _isDetachedFromBottom = false;
+  bool _historyReady = false;
+  AiChatController get _chat => widget.controller;
+  List<ChatMessage> get _messages => _chat.messages;
+  String get _streamingDelta => _chat.delta;
+  bool get _isLoading => _chat.busy;
 
-  // ── In-flight turn ──
-  _TurnPhase _phase = _TurnPhase.idle;
-  StreamSubscription<AiStreamEvent>? _streamSub;
-
-  /// Session the in-flight turn belongs to; replies are saved there even if
-  /// the visible session were to change.
-  int? _turnSessionId;
-  final StringBuffer _turnBuffer = StringBuffer();
-  String _streamingDelta = '';
-
-  bool get _isLoading => _phase != _TurnPhase.idle;
-
-  /// Cached for stream callbacks and [dispose], which may run when the
-  /// context can no longer look up inherited widgets.
-  late AppLocalizations _l10n;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _l10n = context.l10n;
+  void _onTurnChanged() {
+    setState(() {});
+    _scrollToBottom();
   }
 
   @override
   void initState() {
     super.initState();
+    _chat.addListener(_onTurnChanged);
     _scrollController.addListener(_onScroll);
     _loadSessions();
   }
 
   @override
   void dispose() {
-    // Closing the drawer mid-answer keeps what arrived, marked as stopped.
-    if (_isLoading) {
-      _streamSub?.cancel();
-      _persistStopped();
-    }
+    _chat.removeListener(_onTurnChanged);
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
     _textController.dispose();
@@ -108,14 +78,12 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
   }
 
   Future<void> _loadSessions() async {
-    final sessions = await widget.chatRepository.getChatSessions(
-      widget.question.id,
-    );
+    final sessions = await _chat.repository.getChatSessions(_chat.question.id);
     if (!mounted) return;
 
     if (sessions.isEmpty) {
-      final initialSession = await widget.chatRepository.createSession(
-        widget.question.id,
+      final initialSession = await _chat.repository.createSession(
+        _chat.question.id,
         context.l10n.questionExplanation,
       );
       if (!mounted) return;
@@ -125,21 +93,25 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
       });
       _loadHistory(initialSession.id);
     } else {
+      final selected = sessions.firstWhere(
+        (s) => s.id == _chat.sessionId,
+        orElse: () => sessions.first,
+      );
       setState(() {
         _sessions = sessions;
-        _currentSession = sessions.first;
+        _currentSession = selected;
       });
-      _loadHistory(sessions.first.id);
+      _loadHistory(selected.id);
     }
   }
 
   Future<void> _loadHistory(int sessionId) async {
-    final history = await widget.chatRepository.getChatHistory(sessionId);
+    _historyReady = false;
+    await _chat.select(sessionId);
     if (!mounted || _currentSession?.id != sessionId) return;
     setState(() {
       _isDetachedFromBottom = false;
-      _messages = history;
-      _streamingDelta = '';
+      _historyReady = true;
     });
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -177,8 +149,8 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
   }
 
   Future<void> _createSession() async {
-    final newSession = await widget.chatRepository.createSession(
-      widget.question.id,
+    final newSession = await _chat.repository.createSession(
+      _chat.question.id,
       context.l10n.chat(_sessions.length + 1),
     );
     if (!mounted) return;
@@ -187,9 +159,8 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
       _isDetachedFromBottom = false;
       _sessions.insert(0, newSession);
       _currentSession = newSession;
-      _messages = [];
-      _streamingDelta = '';
     });
+    await _loadHistory(newSession.id);
   }
 
   Future<void> _deleteSession(int sessionId) async {
@@ -202,7 +173,7 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
       isDestructive: true,
     );
     if (!mounted || !confirmed) return;
-    await widget.chatRepository.deleteSession(sessionId);
+    await _chat.repository.deleteSession(sessionId);
     if (!mounted) return;
     _textController.clear();
     final remaining = _sessions.where((s) => s.id != sessionId).toList();
@@ -218,179 +189,22 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
     }
   }
 
-  String _aiErrorMessage(Object error) {
-    final l10n = _l10n;
-    return switch (error) {
-      AiConfigurationException() => l10n.aiKeyMissing,
-      AiTimeoutException() => l10n.aiTimeout,
-      AiRequestException(:final message) => l10n.aiRequestFailedDetail(message),
-      _ => l10n.aiError('$error'),
-    };
-  }
-
-  Future<void> _sendMessage([String? textToSend]) async {
+  void _sendMessage([String? textToSend]) {
     final text = textToSend ?? _textController.text.trim();
-    final session = _currentSession;
-    if (text.isEmpty || _isLoading || session == null) return;
-    if (!widget.aiService.isConfigured) return;
-
+    if (text.isEmpty ||
+        !_historyReady ||
+        _isLoading ||
+        !_chat.service.isConfigured) {
+      return;
+    }
     if (textToSend == null) _textController.clear();
-    final userMsg = await widget.chatRepository.saveMessage(
-      ChatMessage(
-        sessionId: session.id,
-        text: text,
-        isUser: true,
-        timestamp: DateTime.now().millisecondsSinceEpoch,
-      ),
-    );
-    if (!mounted || _currentSession?.id != session.id) return;
-    setState(() => _messages.add(userMsg));
-    _startTurn(session.id);
+    _isDetachedFromBottom = false;
+    _chat.send(context.l10n, text: text);
   }
 
-  /// Removes everything after the last user message (a partial answer and
-  /// its error) and asks again.
-  Future<void> _retry() async {
-    final session = _currentSession;
-    if (_isLoading || session == null) return;
-    final lastUser = _messages.lastIndexWhere((m) => m.isUser);
-    if (lastUser < 0) return;
-    final stale = _messages.sublist(lastUser + 1);
-    for (final m in stale) {
-      if (m.id > 0) await widget.chatRepository.deleteMessage(m.id);
-    }
-    if (!mounted || _currentSession?.id != session.id) return;
-    setState(() => _messages.removeRange(lastUser + 1, _messages.length));
-    _startTurn(session.id);
-  }
-
-  void _startTurn(int sessionId) {
-    _turnSessionId = sessionId;
-    _turnBuffer.clear();
-    setState(() {
-      _phase = _TurnPhase.connecting;
-      _streamingDelta = '';
-      _isDetachedFromBottom = false;
-    });
-    _scrollToBottom();
-
-    _streamSub = widget.aiService
-        .streamChatEvents(
-          question: widget.question,
-          history: List.of(_messages),
-        )
-        .listen(
-          _onStreamEvent,
-          onError: (Object error) => _finishTurn(error: _aiErrorMessage(error)),
-          onDone: () => _finishTurn(
-            error: _turnBuffer.isEmpty ? _l10n.aiEmptyResponse : null,
-          ),
-          cancelOnError: true,
-        );
-  }
-
-  void _onStreamEvent(AiStreamEvent event) {
-    if (!mounted) return;
-    switch (event) {
-      case AiResponseStarted():
-        setState(() {
-          _phase = widget.aiService.modelReasons
-              ? _TurnPhase.reasoning
-              : _TurnPhase.writing;
-        });
-      case AiReasoningProgress():
-        if (_phase != _TurnPhase.reasoning && _turnBuffer.isEmpty) {
-          setState(() => _phase = _TurnPhase.reasoning);
-        }
-      case AiTextDelta(:final text):
-        _turnBuffer.write(text);
-        setState(() {
-          _phase = _TurnPhase.writing;
-          _streamingDelta = _turnBuffer.toString();
-        });
-        _scrollToBottom();
-      case AiStreamFailure():
-        // AiService converts failures into errors before they reach here.
-        break;
-    }
-  }
-
-  /// Persists the outcome of the in-flight turn. A partial answer is always
-  /// kept; an [error] is saved after it as an interrupted message that the
-  /// UI offers to retry and the service never sends back to the model.
-  Future<void> _finishTurn({String? error}) async {
-    final sessionId = _turnSessionId;
-    if (sessionId == null) return;
-    final partial = _turnBuffer.toString();
-    _turnSessionId = null;
-    _streamSub = null;
-
-    final saved = <ChatMessage>[];
-    final now = DateTime.now().millisecondsSinceEpoch;
-    if (partial.isNotEmpty) {
-      saved.add(
-        await widget.chatRepository.saveMessage(
-          ChatMessage(
-            sessionId: sessionId,
-            text: partial,
-            isUser: false,
-            timestamp: now,
-          ),
-        ),
-      );
-    }
-    if (error != null) {
-      saved.add(
-        await widget.chatRepository.saveMessage(
-          ChatMessage(
-            sessionId: sessionId,
-            text: error,
-            isUser: false,
-            timestamp: now + 1,
-            isInterrupted: true,
-          ),
-        ),
-      );
-    }
-    if (!mounted) return;
-    setState(() {
-      if (_currentSession?.id == sessionId) _messages.addAll(saved);
-      _streamingDelta = '';
-      _phase = _TurnPhase.idle;
-    });
-    _scrollToBottom();
-  }
-
-  /// Saves whatever arrived before a user stop as a normal reply (it is a
-  /// valid, if incomplete, answer), so the next turn can build on it.
-  Future<ChatMessage?> _persistStopped() async {
-    final sessionId = _turnSessionId;
-    final partial = _turnBuffer.toString();
-    _turnSessionId = null;
-    if (sessionId == null || partial.isEmpty) return null;
-    return widget.chatRepository.saveMessage(
-      ChatMessage(
-        sessionId: sessionId,
-        text: _l10n.stoppedSuffix(partial),
-        isUser: false,
-        timestamp: DateTime.now().millisecondsSinceEpoch,
-      ),
-    );
-  }
-
-  Future<void> _cancelStream() async {
-    // Not awaited: the UI returns to idle at once; the service tears the
-    // request down in the background.
-    unawaited(_streamSub?.cancel());
-    _streamSub = null;
-    final sessionId = _turnSessionId;
-    final msg = await _persistStopped();
-    if (!mounted) return;
-    setState(() {
-      if (msg != null && _currentSession?.id == sessionId) _messages.add(msg);
-      _streamingDelta = '';
-      _phase = _TurnPhase.idle;
-    });
+  void _retry() {
+    _isDetachedFromBottom = false;
+    _chat.send(context.l10n);
   }
 
   Future<void> _openSettings() async {
@@ -411,7 +225,7 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
   /// apply to the current question (no stored answer, no options) are hidden.
   List<_Suggestion> _suggestions(BuildContext context) {
     final l10n = context.l10n;
-    final q = widget.question;
+    final q = _chat.question;
     return [
       _Suggestion('explain', l10n.aiPromptExplain, Icons.menu_book_rounded),
       if (q.hasAnswer)
@@ -444,7 +258,7 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
     final theme = Theme.of(context);
     final media = MediaQuery.of(context);
     final showEmptyState =
-        _currentSession != null &&
+        _historyReady &&
         _messages.isEmpty &&
         _streamingDelta.isEmpty &&
         !_isLoading;
@@ -496,9 +310,9 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final l10n = context.l10n;
-    final configured = widget.aiService.isConfigured;
+    final configured = _chat.service.isConfigured;
     final modelLabel = configured
-        ? widget.aiService.modelDisplayName
+        ? _chat.service.modelDisplayName
         : l10n.aiModelNotConfigured;
     return Padding(
       padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
@@ -515,7 +329,7 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
                   borderRadius: AppShapes.control,
                   child: Tooltip(
                     message: configured
-                        ? '${widget.aiService.providerDisplayName} · $modelLabel'
+                        ? '${_chat.service.providerDisplayName} · $modelLabel'
                         : modelLabel,
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(minHeight: 48),
@@ -621,7 +435,7 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
     final theme = Theme.of(context);
     final l10n = context.l10n;
     final suggestions = _suggestions(context);
-    final configured = widget.aiService.isConfigured;
+    final configured = _chat.service.isConfigured;
 
     return LayoutBuilder(
       builder: (context, constraints) => SingleChildScrollView(
@@ -738,7 +552,7 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
         NotificationListener<ScrollEndNotification>(
           onNotification: (notification) {
             if (_currentSession != null && _scrollController.hasClients) {
-              widget.chatRepository.updateScrollPosition(
+              _chat.repository.updateScrollPosition(
                 _currentSession!.id,
                 ChatScrollPosition(
                   offset: _scrollController.offset.toInt(),
@@ -792,13 +606,14 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
                 );
               }
               return Padding(
+                key: showStatus ? null : AppKeys.aiChatLiveReply,
                 padding: EdgeInsets.only(top: isFirst ? 0 : AppSpacing.medium),
                 child: showStatus
                     ? _TurnStatus(
                         key: AppKeys.aiChatTurnStatus,
-                        label: switch (_phase) {
-                          _TurnPhase.reasoning => l10n.aiReasoningInProgress,
-                          _TurnPhase.writing => l10n.aiWriting,
+                        label: switch (_chat.phase) {
+                          TurnPhase.reasoning => l10n.aiReasoningInProgress,
+                          TurnPhase.writing => l10n.aiWriting,
                           _ => l10n.aiConnecting,
                         },
                       )
@@ -857,7 +672,7 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
               child: TextField(
                 key: AppKeys.aiChatInputField,
                 controller: _textController,
-                enabled: widget.aiService.isConfigured,
+                enabled: _chat.service.isConfigured,
                 minLines: 1,
                 maxLines: maxLines,
                 textInputAction: TextInputAction.send,
@@ -897,12 +712,13 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
                     tooltip: l10n.stopGenerating,
                     background: theme.colorScheme.onSurface,
                     foreground: theme.colorScheme.surface,
-                    onPressed: _cancelStream,
+                    onPressed: _chat.stop,
                   )
                 : ValueListenableBuilder<TextEditingValue>(
                     valueListenable: _textController,
                     builder: (context, value, _) {
-                      final canSend = value.text.trim().isNotEmpty;
+                      final canSend =
+                          _historyReady && value.text.trim().isNotEmpty;
                       return _ComposerButton(
                         key: AppKeys.aiChatSendButton,
                         icon: Icons.arrow_upward_rounded,
@@ -1098,28 +914,16 @@ class _UserMessage extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
 
-    return LayoutBuilder(
-      builder: (context, constraints) => Align(
-        alignment: Alignment.centerRight,
-        child: Container(
-          constraints: BoxConstraints(maxWidth: constraints.maxWidth * 0.85),
-          padding: _bubblePadding,
-          decoration: BoxDecoration(
-            color: scheme.primaryContainer,
-            borderRadius: _bubbleRadius(isUser: true),
-          ),
-          child: SelectableText(
-            text,
-            style: _messageStyle(theme)
-                .copyWith(color: scheme.onPrimaryContainer),
-          ),
-        ),
+    return _MessageBubble(
+      isUser: true,
+      child: SelectableText(
+        text,
+        style: _messageStyle(theme).copyWith(color: scheme.onPrimaryContainer),
       ),
     );
   }
 }
 
-/// Give explanations the full reading width for lists, tables and formulas.
 class _AssistantMessage extends StatelessWidget {
   final String text;
   final bool isStreaming;
@@ -1139,7 +943,7 @@ class _AssistantMessage extends StatelessWidget {
     final scheme = theme.colorScheme;
 
     if (isInterrupted) {
-      return _AssistantBubble(
+      return _MessageBubble(
         color: scheme.error.withValues(alpha: AppAlpha.statusContainer),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1177,40 +981,46 @@ class _AssistantMessage extends StatelessWidget {
       );
     }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        MarkdownView(data: text, dense: true, style: _messageStyle(theme)),
-        if (isStreaming)
-          const Padding(
-            padding: EdgeInsets.only(top: 6, bottom: 2),
-            child: _StreamingCaret(),
-          ),
-      ],
+    return _MessageBubble(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          MarkdownView(data: text, dense: true, style: _messageStyle(theme)),
+          if (isStreaming)
+            const Padding(
+              padding: EdgeInsets.only(top: 6, bottom: 2),
+              child: _StreamingCaret(),
+            ),
+        ],
+      ),
     );
   }
 }
 
-/// Inset status panel for pending turns and errors.
-class _AssistantBubble extends StatelessWidget {
+class _MessageBubble extends StatelessWidget {
   final Widget child;
   final Color? color;
 
-  const _AssistantBubble({required this.child, this.color});
+  final bool isUser;
+  const _MessageBubble({required this.child, this.color, this.isUser = false});
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return LayoutBuilder(
       builder: (context, constraints) => Align(
-        alignment: Alignment.centerLeft,
+        alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
         child: Container(
-          constraints: BoxConstraints(maxWidth: constraints.maxWidth * 0.94),
+          constraints: BoxConstraints(maxWidth: constraints.maxWidth * 0.85),
           padding: _bubblePadding,
           decoration: BoxDecoration(
-            color: color ?? theme.colorScheme.inset,
-            borderRadius: _bubbleRadius(isUser: false),
+            color:
+                color ??
+                (isUser
+                    ? theme.colorScheme.primaryContainer
+                    : theme.colorScheme.inset),
+            borderRadius: _bubbleRadius(isUser: isUser),
           ),
           child: child,
         ),
@@ -1250,7 +1060,7 @@ class _TurnStatus extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return _AssistantBubble(
+    return _MessageBubble(
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [

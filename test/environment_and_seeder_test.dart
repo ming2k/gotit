@@ -163,6 +163,7 @@ void main() {
       expect(env.appTitle, 'GotIt');
       expect(env.exposeErrorDetails, isFalse);
       expect(env.demoSeederFactory, isNull);
+      expect(env.practiceTutorFactory, isNull);
       expect(env.supportsDemoData, isFalse);
     });
 

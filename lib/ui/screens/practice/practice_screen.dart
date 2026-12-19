@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/config/app_environment.dart';
 import '../../../core/constants/app_keys.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../data/database/app_database.dart';
@@ -37,6 +38,7 @@ import '../../common/dopamine_progress_bar.dart';
 import '../../common/empty_state.dart';
 import '../../common/error_state.dart';
 import '../../common/markdown_view.dart';
+import 'ai_chat_controller.dart';
 import 'components/ai_chat_drawer.dart';
 import 'components/choice_question_view.dart';
 import 'components/cloze_input_view.dart';
@@ -102,6 +104,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
   late ConfettiController _confettiController;
   late PageController _pageController;
   late final AiService _aiService;
+  final _chats = <int, AiChatController>{};
   Timer? _autoAdvanceTimer;
 
   Book? _book;
@@ -135,7 +138,12 @@ class _PracticeScreenState extends State<PracticeScreen> {
     _sessionRepo = StudySessionRepository(database);
     _srsRepo = SrsRepository(database);
     _answerRepo = UserAnswerRepository(database);
-    _chatRepo = ChatRepository(database);
+    final settings = context.read<SettingsRepository>();
+    final tutor = context.read<AppEnvironment?>()?.practiceTutorFactory?.call(
+      settings,
+    );
+    _chatRepo = tutor?.repository ?? ChatRepository(database);
+    _aiService = tutor?.service ?? AiService(settings);
     _packageService = PackageService(
       paths: paths,
       database: database,
@@ -146,13 +154,11 @@ class _PracticeScreenState extends State<PracticeScreen> {
     );
     _pageController = PageController();
     _feedbackService = widget.feedbackService ?? FeedbackService();
-    _aiService = AiService(context.read<SettingsRepository>());
     if (context.read<AppCapabilities>().desktopWindow) {
       HardwareKeyboard.instance.addHandler(_handleDesktopShortcut);
     }
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final settings = context.read<SettingsRepository>();
       _feedbackService.soundEnabled = settings.soundEffects;
       _feedbackService.hapticEnabled = settings.hapticFeedback;
       _feedbackService.continuousFeedback = settings.continuousFeedback;
@@ -168,6 +174,9 @@ class _PracticeScreenState extends State<PracticeScreen> {
     _confettiController.dispose();
     _pageController.dispose();
     _feedbackService.dispose();
+    for (final chat in _chats.values) {
+      chat.dispose();
+    }
     _aiService.dispose();
     super.dispose();
   }
@@ -475,15 +484,16 @@ class _PracticeScreenState extends State<PracticeScreen> {
     if (_questions.isEmpty || _currentIndex >= _questions.length) return;
     final q = _questions[_currentIndex];
 
+    final chat = _chats.putIfAbsent(
+      q.id,
+      () => AiChatController(q, _chatRepo, _aiService),
+    );
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => AiChatDrawer(
-        question: q,
-        chatRepository: _chatRepo,
-        aiService: _aiService,
-      ),
+      builder: (_) => AiChatDrawer(controller: chat),
     );
   }
 

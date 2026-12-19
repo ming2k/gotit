@@ -2,16 +2,18 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:ezp/ezp.dart';
+import 'package:flutter_math_fork/flutter_math.dart' show Math;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gotit/core/constants/app_keys.dart';
 import 'package:gotit/core/theme/app_theme.dart';
 import 'package:gotit/data/models/chat_message.dart';
 import 'package:gotit/data/models/question.dart';
-import 'package:gotit/data/repositories/chat_repository.dart';
 import 'package:gotit/data/repositories/settings_repository.dart';
 import 'package:gotit/data/security/secret_store.dart';
+import 'package:gotit/dev/simulated_tutor.dart';
 import 'package:gotit/domain/services/ai_service.dart';
 import 'package:gotit/l10n/l10n.dart';
+import 'package:gotit/ui/screens/practice/ai_chat_controller.dart';
 import 'package:gotit/ui/screens/practice/components/ai_chat_drawer.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -19,62 +21,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/test_app.dart';
-
-/// In-memory stand-in so the drawer can be exercised without SQLite.
-class _MemoryChatRepository implements ChatRepository {
-  final List<ChatSession> sessions = [];
-  final List<ChatMessage> messages = [];
-  int _nextId = 1;
-
-  @override
-  Future<List<ChatSession>> getChatSessions(int questionId) async =>
-      sessions.where((s) => s.questionId == questionId).toList();
-
-  @override
-  Future<ChatSession> createSession(
-    int questionId, [
-    String title = 'New Chat',
-  ]) async {
-    final s = ChatSession(
-      id: _nextId++,
-      questionId: questionId,
-      title: title,
-      createdAt: 0,
-    );
-    sessions.insert(0, s);
-    return s;
-  }
-
-  @override
-  Future<void> deleteSession(int sessionId) async {
-    sessions.removeWhere((s) => s.id == sessionId);
-    messages.removeWhere((m) => m.sessionId == sessionId);
-  }
-
-  @override
-  Future<void> updateScrollPosition(
-    int sessionId,
-    ChatScrollPosition position,
-  ) async {}
-
-  @override
-  Future<List<ChatMessage>> getChatHistory(int sessionId) async =>
-      messages.where((m) => m.sessionId == sessionId).toList();
-
-  @override
-  Future<ChatMessage> saveMessage(ChatMessage message) async {
-    final saved = message.copyWith(id: _nextId++);
-    messages.add(saved);
-    return saved;
-  }
-
-  @override
-  Future<void> deleteMessage(int messageId) async =>
-      messages.removeWhere((m) => m.id == messageId);
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
 
 const _question = Question(
   id: 7,
@@ -105,7 +51,8 @@ void main() {
   Future<void> pumpDrawer(
     WidgetTester tester, {
     required AiService service,
-    _MemoryChatRepository? repo,
+    MemoryChatRepository? repo,
+    AiChatController? controller,
     Locale locale = const Locale('en'),
     double textScale = 1.0,
     Size? surface,
@@ -132,16 +79,53 @@ void main() {
           body: Align(
             alignment: Alignment.bottomCenter,
             child: AiChatDrawer(
-              question: _question,
-              chatRepository: repo ?? _MemoryChatRepository(),
-              aiService: service,
+              controller:
+                  controller ??
+                  AiChatController(
+                    _question,
+                    repo ?? MemoryChatRepository(),
+                    service,
+                  ),
             ),
           ),
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    if (controller?.busy ?? false) {
+      await tester.pump();
+    } else {
+      await tester.pumpAndSettle();
+    }
   }
+
+  testWidgets('offline tutor streams a sample without a key', (tester) async {
+    final config = await settings();
+    expect(config.aiApiKey, isEmpty);
+    final service = SimulatedTutor(config);
+    addTearDown(service.dispose);
+    final repo = MemoryChatRepository();
+    final chat = AiChatController(_question, repo, service);
+    addTearDown(chat.dispose);
+    await pumpDrawer(tester, service: service, controller: chat);
+    expect(find.text('模拟流 · Offline'), findsOneWidget);
+    await tester.tap(find.byKey(AppKeys.aiChatSuggestion('explain')));
+    await tester.pump();
+    expect(find.text('Connecting…'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 800));
+    expect(find.text('Reasoning…'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 3));
+    expect(find.byKey(AppKeys.aiChatLiveReply), findsOneWidget);
+    final partial = chat.delta;
+    expect(partial, contains('离线模拟'));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(chat.delta.length, greaterThan(partial.length));
+    await tester.pump(const Duration(seconds: 20));
+    await tester.pumpAndSettle();
+    expect(chat.busy, isFalse);
+    expect(repo.messages.last.text, contains('本轮模拟已完成'));
+    expect(repo.messages.last.isInterrupted, isFalse);
+    expect(config.aiApiKey, isEmpty);
+  });
 
   testWidgets('header shows the active model under the title', (tester) async {
     final service = AiService(await settings(apiKey: 'sk-test'));
@@ -158,7 +142,7 @@ void main() {
   });
 
   testWidgets('switching chats restores each unsent draft', (tester) async {
-    final repo = _MemoryChatRepository();
+    final repo = MemoryChatRepository();
     final original = await repo.createSession(_question.id);
     await pumpDrawer(
       tester,
@@ -183,7 +167,7 @@ void main() {
   });
 
   testWidgets('deleting a session requires confirmation', (tester) async {
-    final repo = _MemoryChatRepository();
+    final repo = MemoryChatRepository();
     final original = await repo.createSession(_question.id);
     await pumpDrawer(
       tester,
@@ -277,7 +261,7 @@ void main() {
       client: client,
     );
     addTearDown(service.dispose);
-    final repo = _MemoryChatRepository();
+    final repo = MemoryChatRepository();
     await pumpDrawer(tester, service: service, repo: repo);
 
     await tester.tap(find.byKey(AppKeys.aiChatSuggestion('explain')));
@@ -343,7 +327,7 @@ void main() {
       client: client,
     );
     addTearDown(service.dispose);
-    final repo = _MemoryChatRepository();
+    final repo = MemoryChatRepository();
     await pumpDrawer(tester, service: service, repo: repo);
 
     await tester.tap(find.byKey(AppKeys.aiChatSuggestion('explain')));
@@ -383,7 +367,7 @@ void main() {
       client: client,
     );
     addTearDown(service.dispose);
-    final repo = _MemoryChatRepository();
+    final repo = MemoryChatRepository();
     await pumpDrawer(tester, service: service, repo: repo);
 
     await tester.tap(find.byKey(AppKeys.aiChatSuggestion('explain')));
@@ -405,7 +389,7 @@ void main() {
     await repoSettings.setAiModel('gemini-3.8-flash'); // a reasoning preset
     final service = AiService(repoSettings, client: client);
     addTearDown(service.dispose);
-    final repo = _MemoryChatRepository();
+    final repo = MemoryChatRepository();
     await pumpDrawer(tester, service: service, repo: repo);
 
     Finder status(String label) => find.descendant(
@@ -447,6 +431,148 @@ void main() {
     unawaited(body.close());
   });
 
+  testWidgets('stop during the user write prevents a late request', (
+    tester,
+  ) async {
+    var requests = 0;
+    final service = AiService(
+      await settings(apiKey: 'sk-test'),
+      client: MockClient((_) async {
+        requests++;
+        return http.Response('data: [DONE]\n\n', 200);
+      }),
+    );
+    addTearDown(service.dispose);
+    final chat = AiChatController(_question, MemoryChatRepository(), service);
+    addTearDown(chat.dispose);
+    await pumpDrawer(tester, service: service, controller: chat);
+    final l10n = tester.element(find.byKey(AppKeys.aiChatDrawer)).l10n;
+    final sending = chat.send(l10n, text: 'Hello');
+    await chat.stop();
+    await sending;
+    await tester.pumpAndSettle();
+    expect(chat.busy, isFalse);
+    expect(chat.messages.single.text, 'Hello');
+    expect(requests, 0);
+  });
+
+  testWidgets(
+    'turns survive sheet dismissal and complete on their own questions',
+    (tester) async {
+      final first = StreamController<List<int>>();
+      final second = StreamController<List<int>>();
+      var requests = 0;
+      final service = AiService(
+        await settings(apiKey: 'sk-test'),
+        client: MockClient.streaming(
+          (request, _) async => http.StreamedResponse(
+            requests++ == 0 ? first.stream : second.stream,
+            200,
+          ),
+        ),
+      );
+      addTearDown(service.dispose);
+      final repo = MemoryChatRepository();
+      final a = AiChatController(_question, repo, service);
+      final b = AiChatController(_question.copyWith(id: 8), repo, service);
+      addTearDown(a.dispose);
+      addTearDown(b.dispose);
+      await pumpDrawer(tester, service: service, controller: a);
+      await tester.tap(find.byKey(AppKeys.aiChatSuggestion('explain')));
+      await tester.pumpWidget(const SizedBox.shrink());
+      first.add(utf8.encode(sse('第一')));
+      await pumpUntil(tester, () => a.delta == '第一');
+      await pumpDrawer(tester, service: service, controller: b);
+      expect(find.textContaining('第一'), findsNothing);
+      await tester.tap(find.byKey(AppKeys.aiChatSuggestion('explain')));
+      await tester.pumpWidget(const SizedBox.shrink());
+      await pumpDrawer(tester, service: service, controller: a);
+      expect(find.byKey(AppKeys.aiChatLiveReply), findsOneWidget);
+      expect(find.textContaining('第一'), findsOneWidget);
+      expect(find.byKey(AppKeys.aiChatCancelButton), findsOneWidget);
+      second.add(utf8.encode(sse('第二题')));
+      unawaited(second.close());
+      await pumpUntil(tester, () => !b.busy);
+      expect(find.textContaining('第二题'), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+      first.add(utf8.encode(sse('题')));
+      unawaited(first.close());
+      await pumpUntil(tester, () => !a.busy);
+      await pumpDrawer(tester, service: service, controller: a);
+      expect(find.textContaining('第一题'), findsOneWidget);
+      expect(requests, 2);
+      expect((await repo.getChatHistory(a.sessionId!)).map((m) => m.text), [
+        'Explain this question',
+        '第一题',
+      ]);
+      expect((await repo.getChatHistory(b.sessionId!)).map((m) => m.text), [
+        'Explain this question',
+        '第二题',
+      ]);
+    },
+  );
+
+  testWidgets('leaving practice saves a stopped partial only once', (
+    tester,
+  ) async {
+    final body = StreamController<List<int>>();
+    final service = AiService(
+      await settings(apiKey: 'sk-test'),
+      client: MockClient.streaming(
+        (request, _) async => http.StreamedResponse(body.stream, 200),
+      ),
+    );
+    addTearDown(service.dispose);
+    final repo = MemoryChatRepository();
+    final chat = AiChatController(_question, repo, service);
+    await pumpDrawer(tester, service: service, controller: chat);
+    await tester.tap(find.byKey(AppKeys.aiChatSuggestion('explain')));
+    body.add(utf8.encode(sse('Partial')));
+    await pumpUntil(tester, () => chat.delta == 'Partial');
+    await tester.pumpWidget(const SizedBox.shrink());
+    chat.dispose();
+    body.add(utf8.encode(sse('late')));
+    unawaited(body.close());
+    await tester.pumpAndSettle();
+    expect(repo.messages.map((m) => m.text), [
+      'Explain this question',
+      'Partial (Stopped)',
+    ]);
+  });
+
+  testWidgets(
+    'Chinese emphasis, line breaks, code and math coexist in a reply',
+    (tester) async {
+      final service = AiService(await settings(apiKey: 'sk-test'));
+      final repo = MemoryChatRepository();
+      final session = await repo.createSession(_question.id);
+      await repo.saveMessage(
+        ChatMessage(
+          sessionId: session.id,
+          isUser: false,
+          timestamp: 1,
+          text:
+              '答案是**「偶数」**因为\n四可以被二整除。\n\n'
+              r'- **公式：**这里有 $2+2$。'
+              '\n\n'
+              '`**「示例」**`',
+        ),
+      );
+      await pumpDrawer(
+        tester,
+        service: service,
+        repo: repo,
+        locale: const Locale('zh'),
+        textScale: 2,
+        surface: compactPhoneSize,
+      );
+      expect(find.textContaining('答案是「偶数」因为\n四可以'), findsOneWidget);
+      expect(find.textContaining('公式：这里有'), findsOneWidget);
+      expect(find.byType(Math), findsOneWidget);
+      expect(find.textContaining('**「示例」**'), findsOneWidget);
+    },
+  );
+
   group('large text on a compact phone (ADR-0010)', () {
     for (final locale in const [Locale('en'), Locale('zh')]) {
       final variant = '${locale.languageCode} @ ${maxSupportedTextScale}x';
@@ -466,7 +592,7 @@ void main() {
       testWidgets('keyboard leaves room for chat and large text ($variant)', (
         tester,
       ) async {
-        final repo = _MemoryChatRepository();
+        final repo = MemoryChatRepository();
         await repo.createSession(_question.id, 'First');
         await repo.createSession(_question.id, 'Second');
         await pumpDrawer(
@@ -495,7 +621,7 @@ void main() {
 
       testWidgets('conversation lays out ($variant)', (tester) async {
         final service = AiService(await settings(apiKey: 'sk-test'));
-        final repo = _MemoryChatRepository();
+        final repo = MemoryChatRepository();
         final session = await repo.createSession(_question.id, 'Explain');
         await repo.saveMessage(
           ChatMessage(
@@ -545,7 +671,7 @@ void main() {
   ) async {
     final handle = tester.ensureSemantics();
     final service = AiService(await settings(apiKey: 'sk-test'));
-    final repo = _MemoryChatRepository();
+    final repo = MemoryChatRepository();
     await repo.createSession(_question.id, 'Explain');
     await pumpDrawer(tester, service: service, repo: repo);
 

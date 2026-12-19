@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_math_fork/flutter_math.dart';
+import 'package:markdown/markdown.dart' as md;
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
@@ -80,7 +81,7 @@ class MarkdownView extends StatelessWidget {
   final Color? color;
   final bool selectable;
 
-  /// Conversational layout: tighter line height and block spacing, and
+  /// Conversational layout with tighter block spacing and
   /// headings scaled down to sit inside a chat bubble.
   final bool dense;
 
@@ -94,7 +95,7 @@ class MarkdownView extends StatelessWidget {
     this.dense = false,
   });
 
-  double get _lineHeight => dense ? 1.42 : 1.5;
+  double get _lineHeight => dense ? (style?.height ?? 1.5) : 1.5;
 
   MarkdownStyleSheet _denseOverrides(
     MarkdownStyleSheet sheet,
@@ -128,9 +129,14 @@ class MarkdownView extends StatelessWidget {
     final baseStyle = style ?? theme.textTheme.bodyLarge ?? const TextStyle();
     final textColor = color ?? baseStyle.color ?? theme.colorScheme.onSurface;
 
-    if (!data.contains(r'$')) {
+    if (dense || !data.contains(r'$')) {
       return MarkdownBody(
         data: data,
+        softLineBreak: dense,
+        inlineSyntaxes: dense
+            ? [_ChineseStrongSyntax(), _ChatMathSyntax()]
+            : null,
+        builders: {if (dense) 'math': _ChatMathBuilder()},
         selectable: selectable,
         imageBuilder: _buildImage,
         styleSheet: _denseOverrides(
@@ -166,7 +172,7 @@ class MarkdownView extends StatelessWidget {
     for (final line in lines) {
       final trimmed = line.trim();
       if (trimmed.isEmpty) {
-        widgets.add(SizedBox(height: dense ? 6 : 8));
+        widgets.add(const SizedBox(height: 8));
         continue;
       }
 
@@ -196,10 +202,7 @@ class MarkdownView extends StatelessWidget {
       if (trimmed.contains(r'$')) {
         final spans = _parseLatexSpans(
           trimmed,
-          baseStyle.copyWith(
-            color: textColor,
-            height: dense ? _lineHeight : baseStyle.height,
-          ),
+          baseStyle.copyWith(color: textColor),
         );
         widgets.add(
           Padding(
@@ -215,16 +218,12 @@ class MarkdownView extends StatelessWidget {
             data: line,
             selectable: selectable,
             imageBuilder: _buildImage,
-            styleSheet: _denseOverrides(
-              _styleSheetFromTheme(theme).copyWith(
-                p: baseStyle.copyWith(
-                  color: textColor,
-                  fontSize: baseStyle.fontSize ?? 16,
-                  height: _lineHeight,
-                ),
+            styleSheet: _styleSheetFromTheme(theme).copyWith(
+              p: baseStyle.copyWith(
+                color: textColor,
+                fontSize: baseStyle.fontSize ?? 16,
+                height: _lineHeight,
               ),
-              baseStyle,
-              textColor,
             ),
           ),
         );
@@ -321,5 +320,62 @@ class MarkdownView extends StatelessWidget {
       )
       ..add(StringProperty('imageBasePath', imageBasePath, defaultValue: null))
       ..add(ColorProperty('color', color, defaultValue: null));
+  }
+}
+
+// CommonMark can leave the delimiters visible in Chinese prose such as
+// 答案是**「偶数」**因为… . Match these boundaries within Markdown only,
+// so code spans and fenced examples remain literal.
+class _ChineseStrongSyntax extends md.InlineSyntax {
+  _ChineseStrongSyntax()
+    : super(
+        r'(?<=[\u3400-\u9fff])\*\*([「『“《（【][^*\n]+?)\*\*'
+        r'|\*\*([^*\n]+?[」』”》）】。，！？：；])\*\*(?=[\u3400-\u9fff])',
+        startCharacter: 42,
+      );
+
+  @override
+  bool onMatch(md.InlineParser parser, Match match) {
+    final content = match[1] ?? match[2]!;
+    parser.addNode(md.Element('strong', parser.document.parseInline(content)));
+    return true;
+  }
+}
+
+class _ChatMathSyntax extends md.InlineSyntax {
+  _ChatMathSyntax()
+    : super(r'\$\$([\s\S]+?)\$\$|\$([^\n$]+?)\$', startCharacter: 36);
+
+  @override
+  bool onMatch(md.InlineParser parser, Match match) {
+    parser.addNode(md.Element.text('math', match[0]!));
+    return true;
+  }
+}
+
+class _ChatMathBuilder extends MarkdownElementBuilder {
+  @override
+  Widget visitElementAfterWithContext(
+    BuildContext context,
+    md.Element element,
+    TextStyle? preferredStyle,
+    TextStyle? parentStyle,
+  ) {
+    final raw = element.textContent;
+    final display = raw.startsWith(r'$$');
+    final n = display ? 2 : 1;
+    final formula = SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Math.tex(
+        raw.substring(n, raw.length - n).trim(),
+        mathStyle: display ? MathStyle.display : MathStyle.text,
+        textStyle: parentStyle,
+        onErrorFallback: (_) => Text(raw, style: parentStyle),
+      ),
+    );
+    if (display) return Center(child: formula);
+    return Text.rich(
+      WidgetSpan(alignment: PlaceholderAlignment.middle, child: formula),
+    );
   }
 }

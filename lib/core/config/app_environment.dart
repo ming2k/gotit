@@ -1,5 +1,8 @@
 import 'package:flutter/foundation.dart';
 
+import '../../data/repositories/chat_repository.dart';
+import '../../data/repositories/settings_repository.dart';
+import '../../domain/services/ai_service.dart';
 import '../../domain/services/package_service.dart';
 import '../errors/crash_reporter.dart';
 import '../../platform/app_services.dart';
@@ -36,18 +39,25 @@ abstract interface class DemoSeedPort {
   Future<int> seedDemoPackages({DemoSeedProgressCallback? onProgress});
 }
 
+typedef PracticeTutorFactory =
+    ({AiService service, ChatRepository repository}) Function(
+      SettingsRepository settings,
+    );
+
 /// Immutable runtime configuration injected by the flavor entrypoint.
 class AppEnvironment {
   final AppFlavor flavor;
   final String appTitle;
   final bool exposeErrorDetails;
   final DemoSeederFactory? demoSeederFactory;
+  final PracticeTutorFactory? practiceTutorFactory;
 
   const AppEnvironment._({
     required this.flavor,
     required this.appTitle,
     required this.exposeErrorDetails,
     this.demoSeederFactory,
+    this.practiceTutorFactory,
   });
 
   /// Pure production configuration without demo data or debug error leaks.
@@ -60,13 +70,16 @@ class AppEnvironment {
       );
 
   /// Development configuration with isolated app ID and sample data tooling.
-  const AppEnvironment.dev({required DemoSeederFactory demoSeederFactory})
-    : this._(
-        flavor: AppFlavor.dev,
-        appTitle: 'GotIt Dev',
-        exposeErrorDetails: true,
-        demoSeederFactory: demoSeederFactory,
-      );
+  const AppEnvironment.dev({
+    required DemoSeederFactory demoSeederFactory,
+    PracticeTutorFactory? practiceTutorFactory,
+  }) : this._(
+         flavor: AppFlavor.dev,
+         appTitle: 'GotIt Dev',
+         exposeErrorDetails: true,
+         demoSeederFactory: demoSeederFactory,
+         practiceTutorFactory: practiceTutorFactory,
+       );
 
   bool get isDev => flavor.isDev;
   bool get isProd => flavor.isProd;
