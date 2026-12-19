@@ -4,7 +4,7 @@ All notable changes to GotIt are documented in this file. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 semantic versioning.
 
-## [Unreleased]
+## [1.1.1] - 2026-12-19
 
 ### Added
 
@@ -17,6 +17,7 @@ semantic versioning.
   Reasoning, and Writing states.
 - Test tab: a question map for jumping between questions, swipe-to-delete in
   test history, and a delete action on the result screen.
+- Book-level reset answers action with confirmation on the Book Detail screen.
 - Widget diagnostics for the Flutter Inspector on every configurable widget,
   without learner content ([Widget Inspector guide](docs/dev/widget-inspector.md)).
 - Release gate `tool/check_release_readiness.sh` and Sentry symbol upload
@@ -26,9 +27,15 @@ semantic versioning.
 
 ### Changed
 
+- Unified light and dark theme builders with shared `AppShapes` surfaces.
 - AI Tutor drawer redesign: a compact header that grows with text size,
-  bubbles for both sides, tighter text, and a new waiting state. The copy
-  button was removed because replies are selectable.
+  bubbles for both sides, tighter text, drafts, delete confirmation, updated
+  empty/suggestion states, and a new waiting state. The copy button was removed
+  because replies are selectable.
+- Replaced the in-practice reset-all menu with a per-question reset that
+  preserves progress elsewhere in the book.
+- Updated AI provider presets and Gemini `thinkingLevel` request payloads for
+  newer Gemini reasoning models.
 - Import errors now name the exact question for missing `type`, cloze
   `answer`, flashcard `front`/`back`, and passage `questions` fields.
 - Tests are organised into `test/unit`, `test/widget`, `test/flows`, and
