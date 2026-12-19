@@ -4,6 +4,28 @@ All notable changes to GotIt are documented in this file. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 semantic versioning.
 
+## [1.1.2] - 2026-12-19
+
+### Added
+
+- Offline simulated AI tutor (`--dart-define=MOCK_AI_STREAM=true` in the
+  `dev` flavor) with an in-memory chat repository and a matching VS Code
+  launch configuration.
+
+### Changed
+
+- Extracted `AiChatController` per question on the practice screen so in-flight
+  AI tutor streams continue across drawer close/reopen and question switches,
+  and stop with any partial reply saved once when leaving practice.
+- Unified user, assistant, and status message bubbles in the AI Tutor drawer
+  and gated the send button until session history has loaded.
+
+### Fixed
+
+- AI Tutor markdown rendering now supports soft line breaks, inline and display
+  LaTeX math inside Markdown blocks, and Chinese bold emphasis around CJK
+  punctuation while leaving code spans literal.
+
 ## [1.1.1] - 2026-12-19
 
 ### Added
