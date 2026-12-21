@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/constants/app_keys.dart';
-import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../data/database/app_database.dart';
 import '../../../data/models/book.dart';
@@ -14,11 +14,14 @@ import '../../../data/repositories/book_repository.dart';
 import '../../../data/repositories/node_repository.dart';
 import '../../../data/repositories/settings_repository.dart';
 import '../../../data/repositories/study_session_repository.dart';
+import '../../../domain/services/package_service.dart';
+import '../../../platform/app_paths.dart';
 import '../../../l10n/l10n.dart';
 import '../../common/confirmation_dialog.dart';
 import '../../common/empty_state.dart';
 import '../../common/error_state.dart';
 import '../../common/mnemora_card.dart';
+import '../../common/study_controls.dart';
 import 'test_result_view.dart';
 import 'test_screen.dart';
 
@@ -69,6 +72,7 @@ class _TestHubScreenState extends State<TestHubScreen> {
 
   bool _isLoading = true;
   bool _failed = false;
+  int _loadGeneration = 0;
 
   @override
   void initState() {
@@ -86,6 +90,7 @@ class _TestHubScreenState extends State<TestHubScreen> {
   }
 
   Future<void> _load() async {
+    final generation = ++_loadGeneration;
     if (_failed) {
       setState(() {
         _isLoading = true;
@@ -107,7 +112,9 @@ class _TestHubScreenState extends State<TestHubScreen> {
       }
 
       List<(Node, int)> flatNodes = const [];
-      String? nextNodeId = _selectedNodeId;
+      String? nextNodeId = nextBookId == _selectedBookId
+          ? _selectedNodeId
+          : null;
       if (nextBookId != null) {
         final tree = await _nodeRepository.getNodes(nextBookId);
         flatNodes = _flattenNodes(tree);
@@ -119,7 +126,7 @@ class _TestHubScreenState extends State<TestHubScreen> {
         nextNodeId = null;
       }
 
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration) return;
       setState(() {
         _books = books;
         _bookMap = bookMap;
@@ -130,7 +137,7 @@ class _TestHubScreenState extends State<TestHubScreen> {
         _isLoading = false;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration) return;
       setState(() {
         _isLoading = false;
         _failed = true;
@@ -138,15 +145,21 @@ class _TestHubScreenState extends State<TestHubScreen> {
     }
   }
 
-  Future<void> _onBookChanged(int? bookId) async {
-    if (bookId == null || bookId == _selectedBookId) return;
-    final tree = await _nodeRepository.getNodes(bookId);
-    if (!mounted) return;
-    setState(() {
-      _selectedBookId = bookId;
-      _flatNodes = _flattenNodes(tree);
-      _selectedNodeId = null;
-    });
+  Future<void> _onBookChanged(int bookId) async {
+    if (bookId == _selectedBookId) return;
+    final generation = ++_loadGeneration;
+    try {
+      final tree = await _nodeRepository.getNodes(bookId);
+      if (!mounted || generation != _loadGeneration) return;
+      setState(() {
+        _selectedBookId = bookId;
+        _flatNodes = _flattenNodes(tree);
+        _selectedNodeId = null;
+      });
+    } catch (_) {
+      if (!mounted || generation != _loadGeneration) return;
+      setState(() => _failed = true);
+    }
   }
 
   List<(Node, int)> _flattenNodes(List<Node> nodes, [int depth = 0]) {
@@ -188,7 +201,12 @@ class _TestHubScreenState extends State<TestHubScreen> {
           if (s.id != session.id) s,
       ];
     });
+    final packages = PackageService(
+      paths: context.read<AppPaths>(),
+      database: context.read<AppDatabase>(),
+    );
     await widget.sessionRepository.deleteSession(session.id);
+    await packages.deletePackage(session.testPackageHash ?? '');
     if (mounted) _load();
   }
 
@@ -210,7 +228,7 @@ class _TestHubScreenState extends State<TestHubScreen> {
   }
 
   Widget _buildBody(BuildContext context) {
-    if (_books.isEmpty) {
+    if (_books.isEmpty && _history.isEmpty) {
       return ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         children: [
@@ -226,179 +244,189 @@ class _TestHubScreenState extends State<TestHubScreen> {
       );
     }
 
-    return ListView(
+    return ListView.builder(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.all(_gutter),
-      children: [
-        _buildComposer(context),
-        const SizedBox(height: 28),
-        _buildHistoryHeader(context),
-        const SizedBox(height: 10),
-        if (_history.isEmpty)
-          _buildHistoryEmpty(context)
-        else
-          for (final (index, session) in _history.indexed) ...[
-            if (index > 0) const SizedBox(height: 8),
-            _buildHistoryTile(context, session),
-          ],
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      itemCount: 2 + (_history.isEmpty ? 1 : _history.length),
+      itemBuilder: (context, index) {
+        if (index == 0) {
+          return _books.isEmpty
+              ? const SizedBox.shrink()
+              : _buildComposer(context);
+        }
+        if (index == 1) {
+          return Padding(
+            padding: const EdgeInsets.only(top: 28, bottom: 10),
+            child: StudyHeading(
+              context.l10n.testHistory,
+              count: _history.length,
+            ),
+          );
+        }
+        if (_history.isEmpty) return _buildHistoryEmpty(context);
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: _buildHistoryTile(context, _history[index - 2]),
+        );
+      },
+    );
+  }
+
+  Future<void> _chooseBook() async {
+    final choice = await showStudyPicker<int>(
+      context,
+      title: context.l10n.questionBank,
+      selected: _selectedBookId,
+      options: [
+        for (final book in _books)
+          StudyOption(
+            key: AppKeys.testBookOption(book.id),
+            value: book.id,
+            label: book.displayName,
+          ),
       ],
+    );
+    if (!mounted || choice == null || !_bookMap.containsKey(choice.value)) {
+      return;
+    }
+    await _onBookChanged(choice.value);
+  }
+
+  Future<void> _chooseScope() async {
+    final bookId = _selectedBookId;
+    final choice = await showStudyPicker<String?>(
+      context,
+      title: context.l10n.testScope,
+      selected: _selectedNodeId,
+      options: [
+        StudyOption(
+          key: AppKeys.testWholeBookOption,
+          value: null,
+          label: context.l10n.wholeBook,
+        ),
+        for (final (node, depth) in _flatNodes)
+          StudyOption(
+            key: AppKeys.testScopeOption(node.id),
+            value: node.id,
+            label: node.displayTitle,
+            depth: depth,
+          ),
+      ],
+    );
+    if (!mounted || choice == null || bookId != _selectedBookId) return;
+    setState(() => _selectedNodeId = choice.value);
+  }
+
+  Widget _picker({required bool book, required String value}) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return InkWell(
+      key: book ? AppKeys.testHubBookPicker : AppKeys.testHubScopePicker,
+      onTap: book ? _chooseBook : _chooseScope,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        child: Row(
+          children: [
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                color: scheme.primaryContainer,
+                borderRadius: AppShapes.control,
+              ),
+              child: Icon(
+                book ? Icons.menu_book_rounded : Icons.account_tree_outlined,
+                color: scheme.onPrimaryContainer,
+                size: 21,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    book ? context.l10n.questionBank : context.l10n.testScope,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    value,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Icon(Icons.chevron_right_rounded, color: scheme.onSurfaceVariant),
+          ],
+        ),
+      ),
     );
   }
 
   Widget _buildComposer(BuildContext context) {
-    final theme = Theme.of(context);
     final settings = context.watch<SettingsRepository>();
-    final selectedCount = settings.testQuestionCount;
-    final fieldDecoration = InputDecoration(
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-    );
-
-    return MnemoraCard(
-      margin: EdgeInsets.zero,
-      padding: const EdgeInsets.all(_gutter),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            context.l10n.newTest,
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          const SizedBox(height: 16),
-          DropdownButtonFormField<int>(
-            key: AppKeys.testHubBookPicker,
-            initialValue: _selectedBookId,
-            isExpanded: true,
-            decoration: fieldDecoration.copyWith(
-              labelText: context.l10n.questionBank,
-            ),
-            items: [
-              for (final book in _books)
-                DropdownMenuItem<int>(
-                  value: book.id,
-                  child: Text(
-                    book.displayName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-            ],
-            onChanged: _onBookChanged,
-          ),
-          if (_flatNodes.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            // A form field keeps its own value; re-key per book so switching
-            // books resets the scope instead of holding a foreign node id.
-            KeyedSubtree(
-              key: ValueKey(_selectedBookId),
-              child: DropdownButtonFormField<String?>(
-                key: AppKeys.testHubScopePicker,
-                initialValue: _selectedNodeId,
-                isExpanded: true,
-                decoration: fieldDecoration.copyWith(
-                  labelText: context.l10n.testScope,
-                ),
-                items: [
-                  DropdownMenuItem<String?>(
-                    value: null,
-                    child: Text(context.l10n.wholeBook),
-                  ),
-                  for (final (node, depth) in _flatNodes)
-                    DropdownMenuItem<String?>(
-                      value: node.id,
-                      child: Padding(
-                        padding: EdgeInsets.only(left: depth * 12.0),
-                        child: Text(
-                          node.displayTitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ),
-                ],
-                selectedItemBuilder: (context) => [
-                  Text(context.l10n.wholeBook),
-                  for (final (node, _) in _flatNodes)
-                    Text(
-                      node.displayTitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                ],
-                onChanged: (value) => setState(() => _selectedNodeId = value),
+    final count = _questionCounts.contains(settings.testQuestionCount)
+        ? settings.testQuestionCount
+        : _questionCounts.first;
+    final scope = _flatNodes
+        .where((e) => e.$1.id == _selectedNodeId)
+        .firstOrNull;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        StudyHeading(context.l10n.newTest),
+        const SizedBox(height: 10),
+        MnemoraCard(
+          margin: EdgeInsets.zero,
+          padding: EdgeInsets.zero,
+          child: Column(
+            children: [
+              _picker(
+                book: true,
+                value: _bookMap[_selectedBookId]!.displayName,
               ),
-            ),
+              if (_flatNodes.isNotEmpty) ...[
+                const Divider(height: 1, indent: 66),
+                _picker(
+                  book: false,
+                  value: scope?.$1.displayTitle ?? context.l10n.wholeBook,
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 20),
+        StudyHeading(context.l10n.testQuestionCount),
+        const SizedBox(height: 10),
+        StudyChoices<int>(
+          selected: count,
+          options: [
+            for (final n in _questionCounts)
+              StudyOption(
+                key: AppKeys.questionCountButton(n),
+                value: n,
+                label: '$n',
+              ),
           ],
-          const SizedBox(height: 20),
-          Text(
-            context.l10n.testQuestionCount,
-            style: theme.textTheme.labelLarge?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: 8),
-          SegmentedButton<int>(
-            showSelectedIcon: false,
-            segments: [
-              for (final count in _questionCounts)
-                ButtonSegment<int>(
-                  value: count,
-                  label: Text(
-                    '$count',
-                    key: AppKeys.questionCountButton(count),
-                  ),
-                ),
-            ],
-            selected: {
-              _questionCounts.contains(selectedCount)
-                  ? selectedCount
-                  : _questionCounts.first,
-            },
-            onSelectionChanged: (selection) =>
-                settings.setTestQuestionCount(selection.first),
-          ),
-          const SizedBox(height: 20),
-          FilledButton(
-            key: AppKeys.testHubStartButton,
-            style: FilledButton.styleFrom(
-              minimumSize: const Size.fromHeight(48),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-            ),
-            onPressed: () => _startTest(selectedCount),
-            child: Text(context.l10n.startTest),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildHistoryHeader(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              context.l10n.testHistory,
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ),
-          if (_history.isNotEmpty)
-            Text(
-              '${_history.length}',
-              style: theme.textTheme.labelLarge?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-        ],
-      ),
+          onChanged: settings.setTestQuestionCount,
+        ),
+        const SizedBox(height: 20),
+        FilledButton.icon(
+          key: AppKeys.testHubStartButton,
+          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+          onPressed: () => _startTest(count),
+          icon: const Icon(Icons.play_arrow_rounded),
+          label: Text(context.l10n.startTest),
+        ),
+      ],
     );
   }
 
@@ -435,8 +463,12 @@ class _TestHubScreenState extends State<TestHubScreen> {
     final correct = entries.where((e) => e.isCorrect == true).length;
     final total = session.totalQuestions;
     final percent = total > 0 ? (correct / total * 100).round() : 0;
-    final color = percent >= 60 ? AppColors.successColor : AppColors.errorColor;
-    final bookName = _bookMap[session.bookId]?.displayName ?? '';
+    final scheme = theme.colorScheme;
+    final color = percent >= 60
+        ? scheme.onTertiaryContainer
+        : scheme.onErrorContainer;
+    final bookName =
+        session.testBookName ?? _bookMap[session.bookId]?.displayName ?? '';
 
     return Dismissible(
       key: AppKeys.testHistoryItem(session.id),
@@ -465,69 +497,82 @@ class _TestHubScreenState extends State<TestHubScreen> {
         onLongPress: () async {
           if (await _confirmDelete()) _deleteSession(session);
         },
-        child: Row(
-          children: [
-            Container(
-              width: 56,
-              height: 44,
-              alignment: Alignment.center,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final compact =
+                constraints.maxWidth <
+                220 + MediaQuery.textScalerOf(context).scale(56);
+            final score = Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
               decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(12),
+                color: percent >= 60
+                    ? scheme.tertiaryContainer
+                    : scheme.errorContainer,
+                borderRadius: AppShapes.control,
               ),
               child: Text(
                 '$percent%',
-                style: theme.textTheme.labelLarge?.copyWith(
+                style: theme.textTheme.titleSmall?.copyWith(
                   color: color,
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w800,
                 ),
               ),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
+            );
+            final details = Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  bookName.isNotEmpty ? bookName : context.l10n.testTitle,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  context.l10n.testHistorySummary(
+                    correct,
+                    total,
+                    Formatters.formatSeconds(session.elapsedSeconds),
+                  ),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            );
+            final time = Text(
+              context.relativeTime(session.lastActiveTime),
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            );
+            if (compact) {
+              return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          bookName.isNotEmpty
-                              ? bookName
-                              : context.l10n.testTitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        context.relativeTime(session.lastActiveTime),
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [score, time],
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    context.l10n.testHistorySummary(
-                      correct,
-                      total,
-                      Formatters.formatSeconds(session.elapsedSeconds),
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
+                  const SizedBox(height: 8),
+                  details,
                 ],
-              ),
-            ),
-          ],
+              );
+            }
+            return Row(
+              children: [
+                score,
+                const SizedBox(width: 12),
+                Expanded(flex: 3, child: details),
+                const SizedBox(width: 8),
+                Flexible(fit: FlexFit.loose, child: time),
+              ],
+            );
+          },
         ),
       ),
     );

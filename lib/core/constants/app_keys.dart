@@ -17,6 +17,7 @@ abstract final class AppKeys {
   static const homeSearchButton = Key('home_search_button');
   static const homeClearSearchButton = Key('home_clear_search_button');
   static const homeCloseSearchButton = Key('home_close_search_button');
+  static const homeCloseImportResults = Key('home_close_import_results');
   static const homeImportButton = Key('home_import_button');
   static const homeSeedDemoButton = Key('home_seed_demo_button');
   static const homeImportFromFileButton = Key('home_import_from_file_button');
@@ -57,6 +58,8 @@ abstract final class AppKeys {
       ValueKey('practice_page_$id');
   static const practicePrevButton = Key('practice_prev_button');
   static const practiceNextButton = Key('practice_next_button');
+  static ValueKey<String> practiceConfettiBurst(int sequence) =>
+      ValueKey('practice_confetti_burst_$sequence');
   static const practiceConfetti = Key('practice_confetti');
   static const practiceStarButton = Key('practice_star_button');
   static const practiceAskAiButton = Key('practice_ask_ai_button');
@@ -97,6 +100,16 @@ abstract final class AppKeys {
       ValueKey('ai_chat_session_tab_$sessionId');
 
   // ── Test Hub & Test Screen ───────────────────────────────────────────────
+  static ValueKey<String> testBookOption(int id) =>
+      ValueKey('test_book_option_$id');
+  static ValueKey<String> testScopeOption(String id) =>
+      ValueKey('test_scope_option_$id');
+  static const testWholeBookOption = Key('test_whole_book_option');
+  static const testScoreCard = Key('test_score_card');
+  static ValueKey<String> testReviewItem(int id) =>
+      ValueKey('test_review_item_$id');
+  static ValueKey<String> testQuestionBody(int id) =>
+      ValueKey('test_question_body_$id');
   static const testHubBookPicker = Key('test_hub_book_picker');
   static const testHubScopePicker = Key('test_hub_scope_picker');
   static const testHubStartButton = Key('test_hub_start_button');
@@ -152,7 +165,9 @@ abstract final class AppKeys {
   static const switchShowProgress = Key('switch_show_progress');
   static const switchSoundEffects = Key('switch_sound_effects');
   static const switchContinuousFeedback = Key('switch_continuous_feedback');
-  static const switchHapticFeedback = Key('switch_haptic_feedback');
+  static ValueKey<String> hapticOption(String mode) =>
+      ValueKey('haptic_option_$mode');
+  static const hapticModeTile = Key('haptic_mode_tile');
   static const switchConfettiEffect = Key('switch_confetti_effect');
 
   // ── Settings: AI Tutor ───────────────────────────────────────────────────

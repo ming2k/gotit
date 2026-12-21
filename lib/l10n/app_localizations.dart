@@ -333,12 +333,6 @@ abstract class AppLocalizations {
   /// **'Question Banks'**
   String get questionBanks;
 
-  /// No description provided for @dueCount.
-  ///
-  /// In en, this message translates to:
-  /// **'{count} due'**
-  String dueCount(int count);
-
   /// No description provided for @questionOf.
   ///
   /// In en, this message translates to:
@@ -356,12 +350,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{questions} questions • {chapters} chapters'**
   String questionsChapters(int questions, int chapters);
-
-  /// No description provided for @dueCountShort.
-  ///
-  /// In en, this message translates to:
-  /// **'{count} due'**
-  String dueCountShort(int count);
 
   /// No description provided for @quickActions.
   ///
@@ -384,13 +372,13 @@ abstract class AppLocalizations {
   /// No description provided for @deleteBookAllProgress.
   ///
   /// In en, this message translates to:
-  /// **'Are you sure you want to delete \"{name}\"? All progress will be lost.'**
+  /// **'Delete “{name}” and its practice data? Submitted tests and their resources will be kept.'**
   String deleteBookAllProgress(String name);
 
   /// No description provided for @deleteBookSimple.
   ///
   /// In en, this message translates to:
-  /// **'Are you sure you want to delete \"{name}\"?'**
+  /// **'Delete “{name}” and its practice data? Submitted tests and their resources will be kept.'**
   String deleteBookSimple(String name);
 
   /// No description provided for @loadDemoBanks.
@@ -570,7 +558,7 @@ abstract class AppLocalizations {
   /// No description provided for @clearRecordsMessage.
   ///
   /// In en, this message translates to:
-  /// **'Clear all answers, practice positions, test history, AI chats and SRS schedules for this book? Starred questions are kept. This cannot be undone.'**
+  /// **'Clear all answers, practice positions, test history and AI chats for this book? Starred questions are kept. This cannot be undone.'**
   String get clearRecordsMessage;
 
   /// No description provided for @clearRecords.
@@ -588,7 +576,7 @@ abstract class AppLocalizations {
   /// No description provided for @deleteBookAllData.
   ///
   /// In en, this message translates to:
-  /// **'Are you sure you want to delete \"{name}\"? All data will be permanently deleted.'**
+  /// **'Delete “{name}” and its practice data? Submitted tests and their resources will be kept.'**
   String deleteBookAllData(String name);
 
   /// No description provided for @answerLabel.
@@ -648,7 +636,7 @@ abstract class AppLocalizations {
   /// No description provided for @resetAllQuestionsMessage.
   ///
   /// In en, this message translates to:
-  /// **'Clear every practice answer in “{name}”? Practice positions, stars, tests, review schedules and AI chats will be kept. This cannot be undone.'**
+  /// **'Clear every practice answer in “{name}”? Practice positions, stars, tests and AI chats will be kept. This cannot be undone.'**
   String resetAllQuestionsMessage(String name);
 
   /// No description provided for @showExplanationAnalysis.
@@ -1041,6 +1029,36 @@ abstract class AppLocalizations {
   /// **'Ascending Pitch Streak'**
   String get ascendingPitch;
 
+  /// No description provided for @hapticOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get hapticOff;
+
+  /// No description provided for @hapticGentle.
+  ///
+  /// In en, this message translates to:
+  /// **'Gentle'**
+  String get hapticGentle;
+
+  /// No description provided for @hapticStandard.
+  ///
+  /// In en, this message translates to:
+  /// **'Standard'**
+  String get hapticStandard;
+
+  /// No description provided for @hapticGentleHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Only when you check an answer'**
+  String get hapticGentleHint;
+
+  /// No description provided for @hapticStandardHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Selections, answers and streaks'**
+  String get hapticStandardHint;
+
   /// No description provided for @hapticFeedback.
   ///
   /// In en, this message translates to:
@@ -1272,7 +1290,7 @@ abstract class AppLocalizations {
   /// No description provided for @backupDescription.
   ///
   /// In en, this message translates to:
-  /// **'Exports a complete .gotitbackup archive containing your library, progress, SRS schedule, starred questions, AI history, and package images. The app never uploads this archive; it is handed to your share sheet.'**
+  /// **'Exports a complete .gotitbackup archive containing your library, progress, starred questions, AI history, and package images. The app never uploads this archive; it is handed to your share sheet.'**
   String get backupDescription;
 
   /// No description provided for @exportBackup.
@@ -1362,7 +1380,7 @@ abstract class AppLocalizations {
   /// No description provided for @restoreMessage.
   ///
   /// In en, this message translates to:
-  /// **'This replaces every question bank, answer record, SRS schedule, starred question, and AI conversation with the contents of the backup. The current data is kept as a rollback file only until the restore finishes. This cannot be undone afterwards.'**
+  /// **'This replaces every question bank, answer record, starred question, and AI conversation with the contents of the backup. The current data is kept as a rollback file only until the restore finishes. This cannot be undone afterwards.'**
   String get restoreMessage;
 
   /// No description provided for @restoreBackupConfirm.
@@ -1712,6 +1730,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Import a question bank in Library to start testing.'**
   String get noBanksForTestMessage;
+
+  /// No description provided for @archivedQuestionUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'The original question is no longer available.'**
+  String get archivedQuestionUnavailable;
 
   /// No description provided for @deleteTestRecord.
   ///

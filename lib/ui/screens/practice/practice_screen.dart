@@ -12,10 +12,10 @@ import '../../../core/constants/app_keys.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../data/database/app_database.dart';
 import '../../../data/models/book.dart';
+import '../../../data/models/haptic_mode.dart';
 import '../../../data/models/node.dart';
 import '../../../data/models/practice_scope.dart';
 import '../../../data/models/question.dart';
-import '../../../data/models/srs_state.dart';
 import '../../../data/models/study_session.dart';
 import '../../../data/models/user_answer.dart';
 import '../../../data/repositories/book_repository.dart';
@@ -24,7 +24,6 @@ import '../../../data/repositories/node_repository.dart';
 import '../../../data/repositories/question_repository.dart';
 import '../../../data/repositories/review_repository.dart';
 import '../../../data/repositories/settings_repository.dart';
-import '../../../data/repositories/srs_repository.dart';
 import '../../../data/repositories/study_session_repository.dart';
 import '../../../data/repositories/user_answer_repository.dart';
 import '../../../domain/services/ai_service.dart';
@@ -95,13 +94,16 @@ class _PracticeScreenState extends State<PracticeScreen> {
   late final QuestionRepository _questionRepo;
   late final ReviewRepository _reviewRepo;
   late final StudySessionRepository _sessionRepo;
-  late final SrsRepository _srsRepo;
   late final UserAnswerRepository _answerRepo;
   late final ChatRepository _chatRepo;
   late final PackageService _packageService;
 
-  late FeedbackService _feedbackService;
-  late ConfettiController _confettiController;
+  late final FeedbackService _feedbackService;
+  late final AppLifecycleListener _lifecycle;
+  int _confettiBurst = 0;
+  ConfettiController _confettiController = ConfettiController(
+    duration: const Duration(seconds: 2),
+  );
   late PageController _pageController;
   late final AiService _aiService;
   final _chats = <int, AiChatController>{};
@@ -112,6 +114,8 @@ class _PracticeScreenState extends State<PracticeScreen> {
   List<Question> _questions = [];
   Map<int, UserAnswer> _userAnswers = {};
   Set<int> _starred = {};
+  // Reset deletes the saved answer. Remember only pending retries on this screen.
+  final _retryingMistakes = <int>{};
   // Rebuild only the reset page, including any unsubmitted choices or text.
   final _resetCounts = <int, int>{};
 
@@ -136,7 +140,6 @@ class _PracticeScreenState extends State<PracticeScreen> {
     _questionRepo = QuestionRepository(database);
     _reviewRepo = ReviewRepository(database, _questionRepo);
     _sessionRepo = StudySessionRepository(database);
-    _srsRepo = SrsRepository(database);
     _answerRepo = UserAnswerRepository(database);
     final settings = context.read<SettingsRepository>();
     final tutor = context.read<AppEnvironment?>()?.practiceTutorFactory?.call(
@@ -149,20 +152,21 @@ class _PracticeScreenState extends State<PracticeScreen> {
       database: database,
       fileDialog: context.read<FileDialogPort>(),
     );
-    _confettiController = ConfettiController(
-      duration: const Duration(seconds: 2),
-    );
     _pageController = PageController();
     _feedbackService = widget.feedbackService ?? FeedbackService();
+    _lifecycle = AppLifecycleListener(
+      onInactive: _feedbackService.cancelPulses,
+    );
     if (context.read<AppCapabilities>().desktopWindow) {
       HardwareKeyboard.instance.addHandler(_handleDesktopShortcut);
     }
 
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _feedbackService.soundEnabled = settings.soundEffects;
-      _feedbackService.hapticEnabled = settings.hapticFeedback;
-      _feedbackService.continuousFeedback = settings.continuousFeedback;
-    });
+    _feedbackService
+      ..soundEnabled = settings.soundEffects
+      ..hapticMode = context.read<AppCapabilities>().haptics
+          ? settings.hapticMode
+          : HapticMode.off
+      ..continuousFeedback = settings.continuousFeedback;
 
     _loadData();
   }
@@ -173,6 +177,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
     _autoAdvanceTimer?.cancel();
     _confettiController.dispose();
     _pageController.dispose();
+    _lifecycle.dispose();
     _feedbackService.dispose();
     for (final chat in _chats.values) {
       chat.dispose();
@@ -307,7 +312,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
             (answerableQuestions.length - 1).clamp(0, 999999),
           );
           unawaited(
-            _sessionRepo.updateSessionProgress(
+            _sessionRepo.updatePracticePosition(
               existing.id,
               startIndex,
               answerableQuestions.length,
@@ -353,7 +358,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
 
   Future<void> _saveSessionProgress(int index) async {
     if (_sessionId <= 0 || isPreview) return;
-    await _sessionRepo.updateSessionProgress(
+    await _sessionRepo.updatePracticePosition(
       _sessionId,
       index,
       _questions.length,
@@ -363,6 +368,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
   void _goToQuestion(int index) {
     if (index < 0 || index >= _questions.length) return;
     _autoAdvanceTimer?.cancel();
+    _feedbackService.cancelPulses();
     _pageController.animateToPage(
       index,
       duration: const Duration(milliseconds: 280),
@@ -389,32 +395,41 @@ class _PracticeScreenState extends State<PracticeScreen> {
         _userAnswers[q.id] = answer;
       });
 
+      if (isCorrect != null) {
+        final retry = _retryingMistakes.remove(q.id);
+        _feedbackService.grade(
+          correct: isCorrect,
+          recovered: retry && isCorrect,
+        );
+      }
+
       // Save database
       await _answerRepo.saveUserAnswer(widget.bookId, q.id, answer);
       unawaited(_saveSessionProgress(_currentIndex));
 
       if (isCorrect == null) return;
 
-      if (!isPreview) {
-        await _srsRepo.applyRating(
-          widget.bookId,
-          q.id,
-          isCorrect ? SrsRating.good : SrsRating.again,
-        );
+      if (!mounted ||
+          _currentIndex >= _questions.length ||
+          _questions[_currentIndex].id != q.id) {
+        return;
       }
-
-      // Audio & Haptic
       if (isCorrect) {
-        _feedbackService.incrementStreak();
-        await _feedbackService.playCorrect();
-
-        if (!mounted) return;
         final settings = context.read<SettingsRepository>();
         // Honour the OS "reduce motion" setting (ADR-0010): the celebration
         // is decorative, so it is skipped rather than slowed down.
         if (settings.confettiEffect &&
             !MediaQuery.disableAnimationsOf(context)) {
-          _confettiController.play();
+          // The initial burst requires an empty emitter, even when the
+          // previous answer's particles are still falling.
+          final previous = _confettiController;
+          setState(() {
+            _confettiBurst++;
+            _confettiController = ConfettiController(
+              duration: previous.duration,
+            )..play();
+          });
+          previous.dispose();
         }
 
         if (settings.autoAdvance && _currentIndex < _questions.length - 1) {
@@ -425,11 +440,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
             }
           });
         }
-      } else {
-        _feedbackService.resetStreak();
-        await _feedbackService.playWrong();
       }
-      if (mounted) setState(() => _isSubmitting = false);
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
@@ -448,6 +459,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
       }
     });
 
+    _feedbackService.selection();
     await _reviewRepo.setStarred(widget.bookId, q.id, starred);
   }
 
@@ -457,7 +469,9 @@ class _PracticeScreenState extends State<PracticeScreen> {
     }
     final id = _questions[_currentIndex].id;
     _autoAdvanceTimer?.cancel();
+    _feedbackService.cancelPulses();
     _confettiController.stop();
+    if (_userAnswers[id]?.isCorrect == false) _retryingMistakes.add(id);
     final hadAnswer = _userAnswers.containsKey(id);
     setState(() {
       _manualExplanationRequested = false;
@@ -519,6 +533,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
   void _switchScope(PracticeScope scope) {
     if (scope == _scope) return;
     _autoAdvanceTimer?.cancel();
+    _feedbackService.cancelPulses();
     _scope = scope;
     _loadData();
   }
@@ -608,6 +623,8 @@ class _PracticeScreenState extends State<PracticeScreen> {
                   controller: _pageController,
                   itemCount: _questions.length,
                   onPageChanged: (index) {
+                    _autoAdvanceTimer?.cancel();
+                    _feedbackService.cancelPulses();
                     setState(() {
                       _currentIndex = index;
                       _manualExplanationRequested = false;
@@ -619,9 +636,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
                     final userAnswer = _userAnswers[q.id];
                     final hasAnswered = userAnswer != null;
                     final showAnswer = isPreview || hasAnswered;
-                    final stem = q.questionType == QuestionType.cloze
-                        ? ClozeTemplate.parse(q.content).stemMarkdown
-                        : q.content;
+                    final stem = q.displayStem;
 
                     return SingleChildScrollView(
                       key: AppKeys.practicePage(
@@ -648,7 +663,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
                                 ),
                               ),
                               child: MarkdownView(
-                                data: q.parentContent!,
+                                data: q.displayPassage!,
                                 imageBasePath: _imageBasePath,
                                 style: theme.textTheme.bodyMedium?.copyWith(
                                   color: theme.colorScheme.onSurfaceVariant,
@@ -698,12 +713,15 @@ class _PracticeScreenState extends State<PracticeScreen> {
           IgnorePointer(
             child: ExcludeSemantics(
               child: Align(
+                key: AppKeys.practiceConfettiBurst(_confettiBurst),
                 alignment: Alignment.topCenter,
                 child: ConfettiWidget(
                   key: AppKeys.practiceConfetti,
                   confettiController: _confettiController,
                   blastDirectionality: BlastDirectionality.explosive,
                   shouldLoop: false,
+                  // Emit only the initial batch, with no random follow-ups.
+                  emissionFrequency: 0,
                   numberOfParticles: 25,
                   gravity: 0.3,
                 ),
@@ -744,6 +762,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
       responses: userAnswer?.responses ?? const [],
       showAnswer: showAnswer,
       imageBasePath: _imageBasePath,
+      onSelectionChanged: _feedbackService.selection,
       onSubmit: isPreview
           ? null
           : (responses) => _submit(responses, q.isCorrectResponse(responses)),

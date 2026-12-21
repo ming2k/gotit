@@ -4,7 +4,10 @@ import 'dart:typed_data';
 import 'package:ezp/ezp.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gotit/data/database/app_database.dart';
+import 'package:gotit/data/models/study_session.dart';
 import 'package:gotit/data/repositories/book_repository.dart';
+import 'package:gotit/data/repositories/question_repository.dart';
+import 'package:gotit/data/repositories/study_session_repository.dart';
 import 'package:gotit/domain/import/package_preparer.dart';
 import 'package:gotit/domain/services/book_importer.dart';
 import 'package:gotit/domain/services/package_service.dart';
@@ -12,10 +15,90 @@ import 'package:gotit/platform/app_paths.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import '../support/selected_files_dialog.dart';
+
 void main() {
   setUpAll(() {
     sqfliteFfiInit();
   });
+
+  test(
+    'batch import keeps valid banks and visual slots across failures',
+    () async {
+      final fixture = await _AtomicityFixture.create();
+      addTearDown(fixture.dispose);
+      final db = AppDatabase.attach(fixture.db);
+      final dialog = SelectedFilesDialog([]);
+      final service = PackageService(
+        paths: DirectoryAppPaths(fixture.root),
+        database: db,
+        fileDialog: dialog,
+      );
+      expect(await service.pickAndImport(), isEmpty);
+      expect(dialog.requestedExtensions, ['ezp']);
+      final archive = File(p.join(fixture.root.path, 'slots.EZP'));
+      await archive.writeAsBytes(
+        const EzpWriter().write({
+          'format': 'ezp',
+          'version': 2,
+          'name': 'Slots',
+          'nodes': [
+            {
+              'title': 'Chapter',
+              'questions': [
+                {
+                  'type': 'passage',
+                  'content': '材料{{blank}}',
+                  'questions': [
+                    {
+                      'type': 'multiple_choice',
+                      'content': 'A{{blank}}，B{{blank}}。',
+                      'choices': [
+                        {'key': 'A', 'content': 'a'},
+                        {'key': 'B', 'content': 'b'},
+                      ],
+                      'answer': 'B',
+                      'explanation': 'Keep {{blank}}',
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        }),
+      );
+      dialog.files.addAll([
+        File('ignored.txt'),
+        fixture.archiveFile,
+        archive,
+        archive,
+      ]);
+      final progress = <double>[];
+      final results = await service.pickAndImport(
+        onProgress: (_, value) {
+          if (value != null) progress.add(value);
+        },
+      );
+      expect(results.map((r) => r.status), [
+        ImportStatus.failure,
+        ImportStatus.failure,
+        ImportStatus.success,
+        ImportStatus.duplicate,
+      ]);
+      expect(results.first.errorMessage, contains('ignored.txt'));
+      expect(results[1].errorMessage, contains('dummy.ezp'));
+      expect(progress, orderedEquals([...progress]..sort()));
+      expect(await fixture.bookRepo.getBooks(), hasLength(1));
+      final question = (await QuestionRepository(
+        db,
+      ).getAnswerableQuestions(results[2].bookId!)).single;
+      expect(question.content, 'A{{blank}}，B{{blank}}。');
+      expect(question.displayStem, 'A＿＿＿＿，B＿＿＿＿。');
+      expect(question.displayPassage, '材料＿＿＿＿');
+      expect(question.explanation, 'Keep {{blank}}');
+      expect(question.isCorrectResponse(['B']), isTrue);
+    },
+  );
 
   test('deletes the book when the final asset rename fails', () async {
     final fixture = await _AtomicityFixture.create();
@@ -79,6 +162,51 @@ void main() {
       );
       expect(await assets.exists(), isTrue);
       expect(await pending.exists(), isFalse);
+    },
+  );
+
+  test(
+    'reimport shares assets without reconnecting archived attempts',
+    () async {
+      final fixture = await _AtomicityFixture.create();
+      addTearDown(fixture.dispose);
+      final service = fixture.service;
+      final db = AppDatabase.attach(fixture.db);
+      final sessions = StudySessionRepository(db);
+      final imported = await service.importFile(fixture.archiveFile);
+      final bookId = imported.bookId!;
+      final questions = await QuestionRepository(db).getQuestions(bookId);
+      final id = await sessions.saveSession(
+        StudySession(
+          bookId: bookId,
+          mode: 'Test',
+          startTime: 1,
+          lastActiveTime: 1,
+          totalQuestions: 1,
+        ),
+        paper: questions,
+      );
+      await sessions.saveTestSnapshot(
+        sessionId: id,
+        bookId: bookId,
+        answers: {},
+        currentIndex: 0,
+        elapsedSeconds: 5,
+        submit: true,
+      );
+      await fixture.bookRepo.deleteBook(bookId);
+      await service.deletePackage('hash-atomic');
+      final asset = File(
+        p.join(fixture.packagesRoot.path, 'hash-atomic', 'image.png'),
+      );
+      expect(await asset.readAsString(), 'image');
+      final again = await service.importFile(fixture.archiveFile);
+      expect(again.isSuccess, isTrue);
+      expect(again.bookId, isNot(bookId));
+      expect((await sessions.getSessionById(id))!.bookId, isNull);
+      await sessions.deleteSession(id);
+      await service.deletePackage('hash-atomic');
+      expect(await asset.readAsString(), 'image');
     },
   );
 

@@ -107,7 +107,7 @@ AppDatabase.attach(db); // tests and tooling only
   longer exposes a settable singleton.
 
 WAL (`PRAGMA journal_mode = WAL`) and foreign-key enforcement are asserted on a
-desktop factory in `test/platform_bootstrap_test.dart`, because a build-only check
+desktop factory in `test/unit/platform_bootstrap_test.dart`, because a build-only check
 cannot catch connection-level regressions.
 
 ### 2.5 Capability Model

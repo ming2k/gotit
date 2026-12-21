@@ -6,6 +6,11 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gotit/data/database/app_database.dart';
 import 'package:gotit/data/models/backup_manifest.dart';
+import 'package:gotit/data/models/study_session.dart';
+import 'package:gotit/data/repositories/question_repository.dart';
+import 'package:gotit/data/repositories/study_session_repository.dart';
+import 'package:gotit/domain/services/package_service.dart';
+import 'package:gotit/platform/app_paths.dart';
 import 'package:gotit/domain/services/backup_service.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
@@ -46,6 +51,63 @@ void main() {
       expect(await asset.readAsString(), 'image-bytes');
     },
   );
+
+  test('archive-only assets survive cleanup and restore until the last test is deleted', () async {
+    final fixture = await _BackupFixture.create();
+    addTearDown(fixture.dispose);
+    AppDatabase app() => AppDatabase.attach(fixture.liveDb);
+    PackageService packages() => PackageService(
+      paths: DirectoryAppPaths(fixture.root),
+      database: app(),
+      rootDirectory: fixture.root,
+    );
+    final repo = StudySessionRepository(app());
+    final questions = await QuestionRepository(app()).getQuestions(1);
+    for (var i = 0; i < 2; i++) {
+      final id = await repo.saveSession(
+        StudySession(
+          bookId: 1,
+          mode: 'Test',
+          startTime: i,
+          lastActiveTime: i,
+          totalQuestions: 1,
+        ),
+        paper: questions,
+      );
+      await repo.saveTestSnapshot(
+        sessionId: id,
+        bookId: 1,
+        answers: {},
+        currentIndex: 0,
+        elapsedSeconds: 10,
+        submit: true,
+      );
+    }
+    await fixture.liveDb.delete('books');
+    await packages().deletePackage('hash-1');
+    await packages().reconcilePendingImports();
+    final asset = File(
+      p.join(fixture.packagesRoot.path, 'hash-1', 'images', 'diagram.png'),
+    );
+    expect(await asset.exists(), isTrue);
+    final backup = File(p.join(fixture.root.path, 'archive.gotitbackup'));
+    await fixture.service.exportTo(backup);
+    await asset.delete();
+    await fixture.service.restoreFrom(backup);
+    final restored = StudySessionRepository(app());
+    final history = await restored.getAllCompletedTests();
+    expect(history, hasLength(2));
+    expect(
+      (await restored.getTestQuestions(history.first.id)).values.single.content,
+      'Question',
+    );
+    await restored.deleteSession(history.first.id);
+    await packages().deletePackage('hash-1');
+    expect(await asset.readAsString(), 'image-bytes');
+    await restored.deleteSession(history.last.id);
+    await packages().deletePackage('hash-1');
+    expect(await asset.exists(), isFalse);
+  });
 
   test('promotes the rollback database after an interrupted restore', () async {
     final fixture = await _BackupFixture.create();
@@ -257,6 +319,12 @@ void main() {
 
     final live = fixture.liveDb;
     expect(await live.getVersion(), AppDatabase.schemaVersion);
+    expect(
+      await live.rawQuery(
+        "SELECT name FROM sqlite_master WHERE tbl_name = 'srs_reviews'",
+      ),
+      isEmpty,
+    );
     expect(await live.query('starred_questions'), [
       {'questionId': 70, 'bookId': 7, 'starredAt': 5},
     ]);

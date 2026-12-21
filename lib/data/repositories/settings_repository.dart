@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/ai_connection_profile.dart';
+import '../models/haptic_mode.dart';
 import '../security/secret_store.dart';
 import '../../domain/services/ai_provider_catalog.dart';
 
@@ -13,7 +14,7 @@ class SettingsRepository extends ChangeNotifier {
   static const String keyShowAnalysis = 'show_analysis';
   static const String keyShowPracticeProgress = 'show_practice_progress';
   static const String keySoundEffects = 'sound_effects';
-  static const String keyHapticFeedback = 'haptic_feedback';
+  static const String keyHapticMode = 'haptic_mode';
   static const String keyContinuousFeedback = 'continuous_feedback';
   static const String keyConfettiEffect = 'confetti_effect';
   static const String keyTestQuestionCount = 'test_question_count';
@@ -108,7 +109,10 @@ class SettingsRepository extends ChangeNotifier {
   bool get showPracticeProgress =>
       _prefs.getBool(keyShowPracticeProgress) ?? true;
   bool get soundEffects => _prefs.getBool(keySoundEffects) ?? true;
-  bool get hapticFeedback => _prefs.getBool(keyHapticFeedback) ?? true;
+  HapticMode get hapticMode =>
+      HapticMode.values.asNameMap()[_prefs.getString(keyHapticMode)] ??
+      HapticMode.standard;
+
   bool get continuousFeedback => _prefs.getBool(keyContinuousFeedback) ?? true;
   bool get confettiEffect => _prefs.getBool(keyConfettiEffect) ?? true;
   int get testQuestionCount => _prefs.getInt(keyTestQuestionCount) ?? 20;
@@ -189,8 +193,8 @@ class SettingsRepository extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> setHapticFeedback(bool value) async {
-    await _prefs.setBool(keyHapticFeedback, value);
+  Future<void> setHapticMode(HapticMode value) async {
+    await _prefs.setString(keyHapticMode, value.name);
     notifyListeners();
   }
 

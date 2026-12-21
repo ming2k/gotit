@@ -1,6 +1,6 @@
 # GotIt Documentation
 
-Welcome to the technical documentation for **GotIt** — the native Flutter structured learning, question bank management, and spaced repetition application.
+Welcome to the technical documentation for **GotIt** — the native Flutter structured learning, question bank management, and practice application.
 
 The documentation follows the [Diátaxis framework](dev/documentation/style-guide.md), organizing knowledge into four distinct user-centric categories, alongside technical architecture records and developer guides.
 
@@ -28,10 +28,8 @@ Direct, problem-solving recipes for end users and content authors:
 Authoritative specifications, algorithm formulas, and schemas:
 
 - [EZP Package Format (v2)](reference/package-format.md) — The strict, versioned `.ezp` package contract and every supported question type.
-- [SuperMemo-2 (SM-2) Scheduling Reference](reference/srs-algorithm.md) — Mathematical formulas, review states, intervals, and Ease Factor clamping.
 - [Backup Format Reference](reference/backup-format.md) — The `.gotitbackup` archive, manifest, validation limits, and atomic restore contract.
 - [Supported Platforms](reference/supported-platforms.md) — Support tiers, runtime dependencies, data locations, capability matrix, and known limitations.
-- [Database Schema Reference](explanation/database-design.md) — The 10 relational SQLite tables, column types, and cascade rules.
 
 ---
 
@@ -40,7 +38,7 @@ Authoritative specifications, algorithm formulas, and schemas:
 High-level architecture, design rationale, and domain concepts:
 
 - [Architecture Overview](explanation/architecture-overview.md) — Clean layered architecture, UI components, domain services, and data repositories.
-- [Database Design](explanation/database-design.md) — Relational ER diagram, foreign key constraints, and local-first data ownership.
+- [Database Design](explanation/database-design.md) — SQLite tables, column types, relationships, migrations and cascade rules.
 
 ---
 
@@ -87,3 +85,4 @@ Historical record of critical architectural decisions and trade-offs:
 - [ADR-0018: Decoupled Tests and Minimalist Review](adr/0018-decoupled-tests-and-minimalist-review.md)
 - [ADR-0019: Standalone `ezp` Pure-Dart Package, CLI Toolchain, and JSON Schema](adr/0019-standalone-ezp-package-and-cli.md)
 - [ADR-0020: Unified Reasoning Setting and AI Turn Lifecycle](adr/0020-unified-reasoning-and-ai-turn-lifecycle.md)
+- [ADR-0021: Retire background scheduling](adr/0021-retire-scheduling.md)

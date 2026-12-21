@@ -129,11 +129,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get questionBanks => '题库';
 
   @override
-  String dueCount(int count) {
-    return '$count 待复习';
-  }
-
-  @override
   String questionOf(int current, int total) {
     return '第 $current / $total 题';
   }
@@ -149,11 +144,6 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String dueCountShort(int count) {
-    return '$count 待复习';
-  }
-
-  @override
   String get quickActions => '快捷操作';
 
   @override
@@ -164,12 +154,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String deleteBookAllProgress(String name) {
-    return '确定删除“$name”吗？所有学习进度都将丢失。';
+    return '删除“$name”及其练习数据？已提交的测试和相关资源会保留。';
   }
 
   @override
   String deleteBookSimple(String name) {
-    return '确定删除“$name”吗？';
+    return '删除“$name”及其练习数据？已提交的测试和相关资源会保留。';
   }
 
   @override
@@ -276,7 +266,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get clearRecordsMessage =>
-      '确定清除该题库的全部答题记录、练习进度、测试历史、AI 对话与 SRS 计划吗？收藏的题目会保留。此操作无法撤销。';
+      '确定清除该题库的全部答题记录、练习进度、测试历史与 AI 对话吗？收藏的题目会保留。此操作无法撤销。';
 
   @override
   String get clearRecords => '清除记录';
@@ -286,7 +276,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String deleteBookAllData(String name) {
-    return '确定删除“$name”吗？所有数据将被永久删除。';
+    return '删除“$name”及其练习数据？已提交的测试和相关资源会保留。';
   }
 
   @override
@@ -320,7 +310,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String resetAllQuestionsMessage(String name) {
-    return '将清除“$name”中所有题目的练习作答，保留练习位置、收藏、测试记录、复习计划和 AI 对话。此操作无法撤销。';
+    return '将清除“$name”中所有题目的练习作答，保留练习位置、收藏、测试记录和 AI 对话。此操作无法撤销。';
   }
 
   @override
@@ -559,6 +549,21 @@ class AppLocalizationsZh extends AppLocalizations {
   String get ascendingPitch => '连对升调';
 
   @override
+  String get hapticOff => '关闭';
+
+  @override
+  String get hapticGentle => '轻柔';
+
+  @override
+  String get hapticStandard => '标准';
+
+  @override
+  String get hapticGentleHint => '仅在判题时轻触一次';
+
+  @override
+  String get hapticStandardHint => '选择、判题和连对时提供触感';
+
+  @override
   String get hapticFeedback => '触感反馈';
 
   @override
@@ -680,7 +685,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get backupDescription =>
-      '导出完整的 .gotitbackup 归档，包含题库、进度、SRS 计划、收藏题目、AI 历史与题库图片。应用不会上传归档，只会交给系统分享面板。';
+      '导出完整的 .gotitbackup 归档，包含题库、进度、收藏题目、AI 历史与题库图片。应用不会上传归档，只会交给系统分享面板。';
 
   @override
   String get exportBackup => '导出题库备份';
@@ -730,7 +735,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get restoreMessage =>
-      '这将用备份内容替换全部题库、答题记录、SRS 计划、收藏题目与 AI 对话。恢复完成前，当前数据仅作为回滚文件保留；完成后无法撤销。';
+      '这将用备份内容替换全部题库、答题记录、收藏题目与 AI 对话。恢复完成前，当前数据仅作为回滚文件保留；完成后无法撤销。';
 
   @override
   String get restoreBackupConfirm => '恢复备份';
@@ -913,6 +918,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get noBanksForTestMessage => '请先在题库页导入题库后再开始测试。';
+
+  @override
+  String get archivedQuestionUnavailable => '原题已丢失，无法恢复。';
 
   @override
   String get deleteTestRecord => '删除测试记录？';

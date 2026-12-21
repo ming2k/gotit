@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gotit/data/database/app_database.dart';
+import 'package:gotit/data/repositories/study_session_repository.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -170,12 +171,12 @@ void main() {
     await db.close();
   });
 
-  group('v1 -> v2 (ADR-0017)', () {
+  group('production schema upgrades', () {
     late Directory dir;
     late String path;
 
     setUp(() async {
-      dir = await Directory.systemTemp.createTemp('gotit_v2_');
+      dir = await Directory.systemTemp.createTemp('gotit_upgrade_');
       path = p.join(dir.path, 'quiz.db');
     });
 
@@ -289,12 +290,86 @@ void main() {
     Future<Database> openCurrent() =>
         AppDatabase(factory: databaseFactoryFfi, path: path).database;
 
+    Future<Database> openVersion(int version) => databaseFactory.openDatabase(
+      path,
+      options: OpenDatabaseOptions(
+        version: version,
+        onConfigure: AppDatabase.configureConnection,
+        onUpgrade: AppDatabase.migrator.migrate,
+      ),
+    );
+
+    test('v2 to v3 drops only schedules and their indexes', () async {
+      await seedV1();
+      final old = await openVersion(2);
+      await old.insert('srs_reviews', {
+        'questionId': 1,
+        'bookId': 1,
+        'intervalDays': 1,
+        'easeFactor': 2.5,
+        'repetitions': 1,
+        'lapses': 0,
+        'reviewState': 2,
+      });
+      final tables = await _tableNames(old);
+      expect(tables.remove('srs_reviews'), isTrue);
+      final before = {
+        for (final table in tables)
+          table: await old.query(table, orderBy: 'rowid'),
+      };
+      await old.close();
+
+      final db = await openVersion(3);
+      addTearDown(db.close);
+      expect(await _tableNames(db), tables);
+      expect(
+        await db.rawQuery(
+          "SELECT name FROM sqlite_master WHERE tbl_name = 'srs_reviews'",
+        ),
+        isEmpty,
+      );
+      for (final table in tables) {
+        expect(
+          await db.query(table, orderBy: 'rowid'),
+          before[table],
+          reason: table,
+        );
+      }
+      expect(await db.rawQuery('PRAGMA foreign_key_check'), isEmpty);
+    });
+
+    test('v3 archives submitted papers before the source book can be removed', () async {
+      await seedV1();
+      final old = await openVersion(3);
+      await old.update('questions', {'parentId': 1}, where: 'id = 2');
+      const answers =
+          '[{"questionId":2,"responses":["A"],"isCorrect":true},{"questionId":4}]';
+      await old.update('study_sessions', {
+        'answersJson': answers,
+        'totalQuestions': 2,
+      }, where: 'id = 3');
+      await old.close();
+      final db = await openCurrent();
+      addTearDown(db.close);
+      await db.delete('books');
+      final repo = StudySessionRepository(AppDatabase.attach(db));
+      final session = (await repo.getAllCompletedTests()).single;
+      expect(session.answersJson, answers);
+      expect(session.testBookName, 'v1.ezp');
+      expect(session.testPackageHash, 'v1-book');
+      final paper = await repo.getTestQuestions(session.id);
+      expect(paper[2]!.content, 'Q2');
+      expect(paper[2]!.parentContent, 'Q1');
+      expect(paper[4]!.content, 'Q4');
+      expect(await db.rawQuery('PRAGMA foreign_key_check'), isEmpty);
+    });
+
     test('moves bookmarks and collections into starred_questions', () async {
       await seedV1();
       final db = await openCurrent();
       addTearDown(db.close);
 
-      expect(await db.getVersion(), 2);
+      expect(await db.getVersion(), AppDatabase.schemaVersion);
       final stars = await db.query('starred_questions', orderBy: 'questionId');
       expect(
         {for (final r in stars) r['questionId']: r['starredAt']},
@@ -379,7 +454,7 @@ void main() {
       );
     });
 
-    test('upgraded schema matches a clean v2 install', () async {
+    test('upgraded schema matches a clean install', () async {
       await seedV1();
       final upgraded = await openCurrent();
       addTearDown(upgraded.close);

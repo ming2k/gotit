@@ -41,7 +41,7 @@ You will see 7 sample question banks covering multiple-choice, true/false, fill-
 
 ## 3. Practice Mode
 
-1. Tap *示例：单项选择题* to open its detail overview, then tap **Practice** (or tap the **···** quick-action menu on the card to start immediately).
+1. Tap *示例：单项选择题* to start practice or resume your last session.
 2. Read the question stem and tap your chosen answer:
    - If correct, you will hear an ascending streak chime and see a confetti celebration.
    - If incorrect, you will see a red error shake animation and hear a gentle error tone.
@@ -52,11 +52,12 @@ You will see 7 sample question banks covering multiple-choice, true/false, fill-
 
 ## 4. Timed Test Mode
 
-1. From **Book Detail** (or via the **···** quick-action menu on the bookshelf), tap **Test**.
+1. Open the **Test** tab. Pick a book, scope and question count, then tap **Start Test**.
 2. Notice the live timer counting upward in the app bar.
 3. Answer each question in exam conditions without immediate answer reveal.
 4. Tap **Submit** in the top bar to finish your exam.
-5. Review your score percentage, time spent, and detailed question-by-question diagnostic report.
+5. Review your score, time and answers. Use **Practice Mistakes** to retry just the questions you missed.
+6. Return to **Test** and open the submitted attempt in **Test History**.
 
 ---
 
@@ -64,4 +65,3 @@ You will see 7 sample question banks covering multiple-choice, true/false, fill-
 
 - [How to Create a Question Package](../how-to/create-a-quiz-package.md)
 - [How to Configure AI Providers](../how-to/configure-custom-ai-provider.md)
-- [SuperMemo-2 (SM-2) Scheduling Reference](../reference/srs-algorithm.md)

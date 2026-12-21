@@ -39,6 +39,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import '../support/app_harness.dart' show quietPreferences;
 import '../support/sqlite.dart';
 
 void main() {
@@ -57,10 +58,7 @@ void main() {
   late Directory tmp;
 
   setUp(() async {
-    SharedPreferences.setMockInitialValues({
-      'sound_enabled': false,
-      'vibration_enabled': false,
-    });
+    SharedPreferences.setMockInitialValues(quietPreferences);
     final prefs = await SharedPreferences.getInstance();
     settingsRepo = SettingsRepository(prefs, InMemorySecretStore());
     tmp = Directory.systemTemp.createTempSync('gotit_keys_test_');
@@ -461,7 +459,7 @@ void main() {
       expect(find.byKey(AppKeys.switchShowProgress), findsOneWidget);
       expect(find.byKey(AppKeys.switchSoundEffects), findsOneWidget);
       expect(find.byKey(AppKeys.switchContinuousFeedback), findsOneWidget);
-      expect(find.byKey(AppKeys.switchHapticFeedback), findsOneWidget);
+      expect(find.byKey(AppKeys.hapticModeTile), findsOneWidget);
       expect(find.byKey(AppKeys.switchConfettiEffect), findsOneWidget);
     });
 

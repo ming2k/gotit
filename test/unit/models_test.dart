@@ -185,6 +185,11 @@ void main() {
         ).single.responses,
         ['A'],
       );
+      final entries = TestSnapshot.decode(
+        '[{"questionId":1,"isCorrect":"bad"},{"questionId":2}]',
+      );
+      expect(entries.single.questionId, 2);
+      expect(entries.single.isAnswered, isFalse);
       expect(TestSnapshot.decode(null), isEmpty);
       expect(TestSnapshot.decode('not json'), isEmpty);
       expect(TestSnapshot.decode('{"questionId":1}'), isEmpty);

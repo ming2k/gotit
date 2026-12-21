@@ -209,21 +209,28 @@ class BackupService {
       onProgress?.call(BackupPhase.hashingSnapshot, 0.2);
       final digest = await _sha256File(snapshot);
 
-      final db = await liveDatabase();
-      final bookCount =
-          Sqflite.firstIntValue(
-            await db.rawQuery('SELECT COUNT(*) FROM books'),
-          ) ??
-          0;
-      final questionCount =
-          Sqflite.firstIntValue(
-            await db.rawQuery('SELECT COUNT(*) FROM questions'),
-          ) ??
-          0;
-      final hashes = (await db.query(
-        'books',
-        columns: ['contentHash'],
-      )).map((row) => row['contentHash'] as String).toList();
+      final db = await factory.openDatabase(
+        snapshot.path,
+        options: OpenDatabaseOptions(readOnly: true, singleInstance: false),
+      );
+      final int bookCount;
+      final int questionCount;
+      final List<String> hashes;
+      try {
+        bookCount =
+            Sqflite.firstIntValue(
+              await db.rawQuery('SELECT COUNT(*) FROM books'),
+            ) ??
+            0;
+        questionCount =
+            Sqflite.firstIntValue(
+              await db.rawQuery('SELECT COUNT(*) FROM questions'),
+            ) ??
+            0;
+        hashes = (await AppDatabase.referencedPackages(db)).toList();
+      } finally {
+        await db.close();
+      }
 
       final manifest = BackupManifest(
         schemaVersion: schemaVersion,

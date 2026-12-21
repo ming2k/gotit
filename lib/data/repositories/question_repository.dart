@@ -8,50 +8,51 @@ class QuestionRepository {
 
   QuestionRepository(this._db);
 
-  Future<List<Question>> getQuestions(int bookId) async {
-    final db = await _db.database;
-    final rows = await db.query(
-      'questions',
-      where: 'bookId = ?',
-      whereArgs: [bookId],
-      orderBy: 'sortOrder ASC, id ASC',
-    );
-    return await _populateQuestions(rows);
-  }
+  Future<List<Question>> getQuestions(int bookId) => _inDocumentOrder(
+    roots: 'bookId = ? AND parentId IS NULL',
+    rootArgument: bookId,
+    filter: 'q.bookId = ?',
+    filterArguments: [bookId],
+  );
 
-  /// Questions belonging to [nodeId]. By default the entire subtree (the node
-  /// plus all descendant chapters) is included, which is what "practice this
-  /// chapter" means to a learner.
+  /// By default, practice the whole chapter including its descendants.
   Future<List<Question>> getQuestionsByNode(
     String nodeId, {
     bool includeDescendants = true,
+  }) => _inDocumentOrder(
+    roots: 'id = ?',
+    rootArgument: nodeId,
+    filter: includeDescendants ? 'n.id IS NOT NULL' : 'q.nodeId = ?',
+    filterArguments: includeDescendants ? const [] : [nodeId],
+  );
+
+  // Node positions are local to siblings. Pad each path component so chapter
+  // 2 precedes chapter 10. Passage children share their parent's position.
+  Future<List<Question>> _inDocumentOrder({
+    required String roots,
+    required Object rootArgument,
+    required String filter,
+    required List<Object?> filterArguments,
   }) async {
     final db = await _db.database;
-    if (!includeDescendants) {
-      final rows = await db.query(
-        'questions',
-        where: 'nodeId = ?',
-        whereArgs: [nodeId],
-        orderBy: 'sortOrder ASC, id ASC',
-      );
-      return await _populateQuestions(rows);
-    }
-
     final rows = await db.rawQuery(
       '''
-      WITH RECURSIVE subtree(id) AS (
-        SELECT id FROM nodes WHERE id = ?
+      WITH RECURSIVE tree(id, path) AS (
+        SELECT id, printf('%020d', sortOrder) FROM nodes WHERE $roots
         UNION ALL
-        SELECT n.id FROM nodes n JOIN subtree s ON n.parentId = s.id
+        SELECT c.id, t.path || '/' || printf('%020d', c.sortOrder)
+        FROM nodes c JOIN tree t ON c.parentId = t.id
       )
       SELECT q.* FROM questions q
-      JOIN nodes n ON q.nodeId = n.id
-      WHERE n.id IN (SELECT id FROM subtree)
-      ORDER BY n.sortOrder ASC, q.sortOrder ASC, q.id ASC
-    ''',
-      [nodeId],
+      LEFT JOIN tree n ON n.id = q.nodeId
+      LEFT JOIN questions p ON p.id = q.parentId
+      WHERE $filter
+      ORDER BY n.path, n.id, COALESCE(p.sortOrder, q.sortOrder),
+               COALESCE(p.id, q.id), q.parentId IS NOT NULL, q.sortOrder, q.id
+      ''',
+      [rootArgument, ...filterArguments],
     );
-    return await _populateQuestions(rows);
+    return _populateQuestions(rows);
   }
 
   Future<List<Question>> getQuestionsByIds(List<int> ids) async {

@@ -34,7 +34,7 @@ void main() {
   setUp(() async {
     SharedPreferences.setMockInitialValues({
       SettingsRepository.keySoundEffects: false,
-      SettingsRepository.keyHapticFeedback: false,
+      SettingsRepository.keyHapticMode: 'off',
       SettingsRepository.keyConfettiEffect: false,
     });
     root = await Directory.systemTemp.createTemp('gotit_e2e_');

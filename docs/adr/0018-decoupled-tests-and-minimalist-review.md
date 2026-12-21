@@ -1,6 +1,6 @@
 # ADR-0018: Decoupled Tests and Minimalist Review
 
-- **Status**: Accepted
+- **Status**: Accepted. [ADR-0021](0021-retire-scheduling.md) supersedes the decision to retain the scheduling table.
 - **Date**: 2026-04-17
 - **Deciders**: Engineering & Product Design Team
 - **Supersedes**: [ADR-0017](0017-practice-centered-review-loop.md) §2.1, §2.3, §2.5, and the due-badge rules in §2.6
@@ -59,7 +59,7 @@ Apply Occam's Razor and strict separation of concerns across the top-level surfa
   - **Composer**: select question bank, select scope (`Whole Book` or any chapter node), pick question count (`10 / 20 / 50 / 100`, persisted via `SettingsRepository.setTestQuestionCount` as the remembered default), and start the exam.
   - **History**: lists all completed tests across every book (`StudySessionRepository.getAllCompletedTests`), newest first, with score percentage, book title, accuracy/duration summary, timestamp, tap-to-review (`TestResultScreen`), and single-record deletion (`StudySessionRepository.deleteSession`).
 - `TestScreen` accepts explicit `bookId`, optional `nodeId`, and optional `questionCount`, sampling answerable non-flashcard questions from the chosen scope.
-- **Data isolation**: `StudyResultRepository.persistTestResults` finalizes only the `study_sessions` snapshot (`isCompleted = 1`, `isActive = 0`, `answersJson`, `elapsedSeconds`). It never writes to `user_answers` or `srs_reviews`.
+- **Data isolation**. `StudySessionRepository.saveTestSnapshot` finalizes only the active test’s `study_sessions` snapshot (`isCompleted = 1`, `isActive = 0`, `answersJson`, `elapsedSeconds`). It leaves practice answers and stars unchanged.
 - **Exact mistake remediation**: `PracticeScope` adds `QuestionIdsScope(List<int> questionIds)` (`isResumable == false`). **Practice Test Mistakes** on both `TestScreen` (post-submit) and `TestResultScreen` (history) launches `PracticeScreen` with the exact question IDs missed on that test.
 - **Boundary cleanup**:
   - `HomeScreen` quick-actions sheet removes **Simulated Test**.

@@ -4,6 +4,22 @@ All notable changes to GotIt are documented in this file. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 semantic versioning.
 
+## [Unreleased]
+
+## [1.2.0] - 2026-12-21
+
+### Fixed
+
+- Prevent late saves from overwriting submitted tests or changing retired sessions.
+
+### Changed
+
+- Practice feedback uses short tones and three haptic modes. The new setting defaults to Standard and ignores the former on/off preference.
+
+### Removed
+
+- Removed background spaced repetition scheduling. Database v3 deletes obsolete schedules during upgrade and backup restore. Answers, stars and test history remain available.
+
 ## [1.1.2] - 2026-12-19
 
 ### Added

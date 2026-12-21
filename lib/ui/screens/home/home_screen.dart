@@ -200,7 +200,7 @@ class _HomeScreenState extends State<HomeScreen> {
       _importProgress = null;
     });
 
-    final result = await widget.packageService.pickAndImport(
+    final results = await widget.packageService.pickAndImport(
       dialogTitle: context.l10n.importPackageTooltip,
       onProgress: (phase, progress) {
         if (mounted) {
@@ -215,27 +215,38 @@ class _HomeScreenState extends State<HomeScreen> {
     if (!mounted) return;
     setState(() => _isImporting = false);
 
-    if (result.isSuccess) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(context.l10n.importedSuccess(result.packageName)),
-        ),
-      );
+    if (results.isEmpty) return;
+    if (results.any((result) => result.isSuccess || result.isDuplicate)) {
       _loadData();
-    } else if (result.isDuplicate) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(context.l10n.alreadyInLibrary(result.packageName)),
-        ),
-      );
-      _loadData();
-    } else if (!result.isCancelled) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(context.l10n.importFailed(result.errorMessage ?? '')),
-        ),
-      );
     }
+    final l10n = context.l10n;
+    String message(ImportResult result) => switch (result.status) {
+      ImportStatus.success => l10n.importedSuccess(result.packageName),
+      ImportStatus.duplicate => l10n.alreadyInLibrary(result.packageName),
+      ImportStatus.failure => l10n.importFailed(result.errorMessage ?? ''),
+      ImportStatus.cancelled => '',
+    };
+    if (results.length == 1) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message(results.single))),
+      );
+      return;
+    }
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        scrollable: true,
+        title: Text(l10n.importComplete),
+        content: Text(results.map(message).join('\n\n')),
+        actions: [
+          TextButton(
+            key: AppKeys.homeCloseImportResults,
+            onPressed: () => Navigator.pop(context),
+            child: Text(l10n.close),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _deleteBook(Book book) async {
@@ -620,7 +631,7 @@ class _HomeScreenState extends State<HomeScreen> {
     return ListView(
       padding: const EdgeInsets.only(top: 4, bottom: 20),
       children: [
-        // 1. Bookshelf Header with counters & SRS status
+        // 1. Bookshelf Header with counters
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 6),
           child: Row(

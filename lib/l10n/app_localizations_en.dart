@@ -129,11 +129,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get questionBanks => 'Question Banks';
 
   @override
-  String dueCount(int count) {
-    return '$count due';
-  }
-
-  @override
   String questionOf(int current, int total) {
     return 'Question $current of $total';
   }
@@ -149,11 +144,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String dueCountShort(int count) {
-    return '$count due';
-  }
-
-  @override
   String get quickActions => 'Quick Actions';
 
   @override
@@ -164,12 +154,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String deleteBookAllProgress(String name) {
-    return 'Are you sure you want to delete \"$name\"? All progress will be lost.';
+    return 'Delete “$name” and its practice data? Submitted tests and their resources will be kept.';
   }
 
   @override
   String deleteBookSimple(String name) {
-    return 'Are you sure you want to delete \"$name\"?';
+    return 'Delete “$name” and its practice data? Submitted tests and their resources will be kept.';
   }
 
   @override
@@ -279,7 +269,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get clearRecordsMessage =>
-      'Clear all answers, practice positions, test history, AI chats and SRS schedules for this book? Starred questions are kept. This cannot be undone.';
+      'Clear all answers, practice positions, test history and AI chats for this book? Starred questions are kept. This cannot be undone.';
 
   @override
   String get clearRecords => 'Clear Records';
@@ -289,7 +279,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String deleteBookAllData(String name) {
-    return 'Are you sure you want to delete \"$name\"? All data will be permanently deleted.';
+    return 'Delete “$name” and its practice data? Submitted tests and their resources will be kept.';
   }
 
   @override
@@ -323,7 +313,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String resetAllQuestionsMessage(String name) {
-    return 'Clear every practice answer in “$name”? Practice positions, stars, tests, review schedules and AI chats will be kept. This cannot be undone.';
+    return 'Clear every practice answer in “$name”? Practice positions, stars, tests and AI chats will be kept. This cannot be undone.';
   }
 
   @override
@@ -568,6 +558,21 @@ class AppLocalizationsEn extends AppLocalizations {
   String get ascendingPitch => 'Ascending Pitch Streak';
 
   @override
+  String get hapticOff => 'Off';
+
+  @override
+  String get hapticGentle => 'Gentle';
+
+  @override
+  String get hapticStandard => 'Standard';
+
+  @override
+  String get hapticGentleHint => 'Only when you check an answer';
+
+  @override
+  String get hapticStandardHint => 'Selections, answers and streaks';
+
+  @override
   String get hapticFeedback => 'Haptic Feedback';
 
   @override
@@ -695,7 +700,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get backupDescription =>
-      'Exports a complete .gotitbackup archive containing your library, progress, SRS schedule, starred questions, AI history, and package images. The app never uploads this archive; it is handed to your share sheet.';
+      'Exports a complete .gotitbackup archive containing your library, progress, starred questions, AI history, and package images. The app never uploads this archive; it is handed to your share sheet.';
 
   @override
   String get exportBackup => 'Export Library Backup';
@@ -748,7 +753,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get restoreMessage =>
-      'This replaces every question bank, answer record, SRS schedule, starred question, and AI conversation with the contents of the backup. The current data is kept as a rollback file only until the restore finishes. This cannot be undone afterwards.';
+      'This replaces every question bank, answer record, starred question, and AI conversation with the contents of the backup. The current data is kept as a rollback file only until the restore finishes. This cannot be undone afterwards.';
 
   @override
   String get restoreBackupConfirm => 'Restore Backup';
@@ -939,6 +944,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get noBanksForTestMessage =>
       'Import a question bank in Library to start testing.';
+
+  @override
+  String get archivedQuestionUnavailable =>
+      'The original question is no longer available.';
 
   @override
   String get deleteTestRecord => 'Delete Test Record?';

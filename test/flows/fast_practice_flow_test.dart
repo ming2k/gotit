@@ -52,7 +52,7 @@ void main() {
   setUp(() async {
     SharedPreferences.setMockInitialValues({
       SettingsRepository.keySoundEffects: false,
-      SettingsRepository.keyHapticFeedback: false,
+      SettingsRepository.keyHapticMode: 'off',
       SettingsRepository.keyConfettiEffect: false,
     });
     final prefs = await SharedPreferences.getInstance();
@@ -245,6 +245,7 @@ void main() {
           lastActiveTime: now,
           isActive: true,
         ),
+        paper: const [Question(id: 1, bookId: 1), Question(id: 2, bookId: 1)],
       );
 
       final recent = await sessionRepo.getMostRecentPracticeSession();

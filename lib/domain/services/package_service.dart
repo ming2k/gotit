@@ -125,21 +125,43 @@ class PackageService {
     }
   }
 
-  Future<ImportResult> pickAndImport({
+  /// Empty selection means cancellation. Finish each archive's commit or
+  /// rollback before checking the next archive for duplicate content.
+  Future<List<ImportResult>> pickAndImport({
     String? dialogTitle,
     void Function(ImportPhase phase, double? progress)? onProgress,
   }) async {
+    final List<File> files;
     try {
-      final file = await _fileDialog.pickFile(
+      files = await _fileDialog.pickFiles(
         extensions: supportedExtensions,
         title: dialogTitle,
       );
-      if (file == null) return ImportResult.cancelled();
-
-      return await importFile(file, onProgress: onProgress);
     } catch (error) {
-      return ImportResult.failure(message: 'Picker error: $error');
+      return [ImportResult.failure(message: 'Picker error: $error')];
     }
+
+    final results = <ImportResult>[];
+    for (final (index, file) in files.indexed) {
+      final result = await importFile(
+        file,
+        onProgress: (phase, progress) {
+          onProgress?.call(
+            phase,
+            progress == null ? null : (index + progress) / files.length,
+          );
+        },
+      );
+      results.add(
+        result.isFailure && files.length > 1
+            ? ImportResult.failure(
+                message: '${p.basename(file.path)}: ${result.errorMessage}',
+                issues: result.issues,
+              )
+            : result,
+      );
+    }
+    return results;
   }
 
   /// Validates and installs an `.ezp` archive from raw bytes.
@@ -209,10 +231,9 @@ class PackageService {
       }
 
       final finalDirectory = Directory(p.join(root.path, prepared.contentHash));
-      if (prepared.hasAssets) {
-        if (await finalDirectory.exists()) {
-          await finalDirectory.delete(recursive: true);
-        }
+      // A submitted paper may still own this exact archive after book deletion.
+      // Never replace shared files or remove them during import rollback.
+      if (prepared.hasAssets && !await finalDirectory.exists()) {
         await Directory(prepared.stagingPath).rename(finalDirectory.path);
         assetsCommitted = true;
       } else {
@@ -231,9 +252,7 @@ class PackageService {
         } catch (_) {}
       }
       if (assetsCommitted && prepared != null) {
-        await _deleteDirectory(
-          Directory(p.join(root.path, prepared.contentHash)),
-        );
+        await deletePackage(prepared.contentHash);
       }
       if (prepared != null) {
         await _deleteDirectory(Directory(prepared.stagingPath));
@@ -273,7 +292,9 @@ class PackageService {
         final hasAssets = await assets.exists();
 
         if (book == null) {
-          if (hasAssets) await _deleteDirectory(assets);
+          if (hasAssets && !await _bookRepository.referencesPackage(hash)) {
+            await _deleteDirectory(assets);
+          }
         } else if (!hasAssets) {
           await _bookRepository.deleteBook(book.id);
         }
@@ -284,8 +305,7 @@ class PackageService {
       await _deleteIfEmpty(pendingDirectory);
     }
 
-    final books = await _bookRepository.getBooks();
-    final knownHashes = books.map((book) => book.contentHash).toSet();
+    final knownHashes = await _bookRepository.referencedPackages();
     await for (final entity in root.list(followLinks: false)) {
       if (entity is! Directory) continue;
       final name = p.basename(entity.path);
@@ -297,6 +317,7 @@ class PackageService {
   }
 
   Future<String?> getPackageImagePath(String packageId) async {
+    if (!AppDatabase.validPackageId(packageId)) return null;
     try {
       final root = await packagesRoot();
       final dir = Directory(p.join(root.path, packageId));
@@ -308,8 +329,9 @@ class PackageService {
   }
 
   Future<void> deletePackage(String packageId) async {
-    if (packageId.isEmpty) return;
+    if (!AppDatabase.validPackageId(packageId)) return;
     try {
+      if (await _bookRepository.referencesPackage(packageId)) return;
       final root = await packagesRoot();
       await _deleteDirectory(Directory(p.join(root.path, packageId)));
       await _deleteDirectory(

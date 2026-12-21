@@ -49,7 +49,7 @@ void main() {
   setUp(() async {
     SharedPreferences.setMockInitialValues({
       SettingsRepository.keySoundEffects: false,
-      SettingsRepository.keyHapticFeedback: false,
+      SettingsRepository.keyHapticMode: 'off',
       SettingsRepository.keyConfettiEffect: false,
       SettingsRepository.keyTestQuestionCount: 10,
     });
@@ -122,6 +122,7 @@ void main() {
     double textScale = 1.0,
     Locale? locale,
     Size? surface,
+    bool dark = false,
   }) async {
     if (surface != null) {
       tester.view
@@ -144,7 +145,7 @@ void main() {
           child: MaterialApp(
             localizationsDelegates: appLocalizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
-            theme: AppTheme.lightTheme,
+            theme: dark ? AppTheme.darkTheme : AppTheme.lightTheme,
             locale: locale,
             builder: (context, child) => MediaQuery(
               data: MediaQuery.of(context)
@@ -400,6 +401,50 @@ void main() {
     },
   );
 
+  testWidgets('changing the test bank clears the old chapter', (tester) async {
+    await tester.runAsync(() async {
+      await seedBook();
+      await bookRepo.insertBook(
+        const Book(
+          id: 2,
+          contentHash: 'bio',
+          sourceName: 'bio.ezp',
+          name: 'Biology',
+          totalQuestions: 1,
+          totalNodes: 1,
+          createdAt: 0,
+          updatedAt: 0,
+          sortOrder: 2,
+        ),
+      );
+      await db.insert('nodes', {
+        'id': 'n2',
+        'bookId': 2,
+        'title': 'Cells',
+        'sortOrder': 0,
+        'depth': 0,
+      });
+    });
+    await pump(tester, testHubScreen());
+    await tapAndWait(tester, find.byKey(AppKeys.testHubScopePicker));
+    await tapAndWait(tester, find.byKey(AppKeys.testScopeOption('n1')));
+    expect(find.text('Atoms'), findsOneWidget);
+    await tapAndWait(tester, find.byKey(AppKeys.testHubBookPicker));
+    await settleIo(
+      tester,
+      () => tester.tap(find.byKey(AppKeys.testBookOption(2))),
+    );
+    expect(find.text('Biology'), findsOneWidget);
+    expect(find.text('Whole Book'), findsOneWidget);
+    await tapAndWait(tester, find.byKey(AppKeys.testHubScopePicker));
+    expect(find.byKey(AppKeys.testScopeOption('n1')), findsNothing);
+    await tapAndWait(tester, find.byKey(AppKeys.testScopeOption('n2')));
+    await tapAndWait(tester, find.byKey(AppKeys.testHubStartButton));
+    final test = tester.widget<TestScreen>(find.byType(TestScreen));
+    expect(test.bookId, 2);
+    expect(test.nodeId, 'n2');
+  });
+
   testWidgets(
     'TestHub launches isolated tests, tracks history, practices exact test mistakes, and deletes records',
     (tester) async {
@@ -465,6 +510,30 @@ void main() {
     },
   );
 
+  testWidgets('Submitted papers remain readable after deleting the last book', (
+    tester,
+  ) async {
+    await tester.runAsync(seedBook);
+    await pump(tester, testHubScreen());
+    await tapAndWait(tester, find.byKey(AppKeys.testHubStartButton));
+    await tapAndWait(tester, find.byKey(AppKeys.quizChoiceCard('B')));
+    await tapAndWait(tester, find.byKey(AppKeys.testSubmitTopButton));
+    await tapAndWait(tester, find.byKey(AppKeys.dialogConfirmButton));
+    await tester.runAsync(() => bookRepo.deleteBook(1));
+    await tapAndWait(tester, find.byKey(AppKeys.testFinishButton));
+    expect(find.byKey(AppKeys.testHubStartButton), findsNothing);
+    expect(find.text('Chemistry'), findsOneWidget);
+    await tapAndWait(tester, find.text('Chemistry'));
+    expect(find.textContaining('Chem Q'), findsNWidgets(2));
+    expect(find.byKey(AppKeys.testPracticeMistakesButton), findsNothing);
+    final result = tester.widget<TestResultView>(find.byType(TestResultView));
+    expect(result.questions.first.choices.map((c) => c.content), [
+      'Right',
+      'Wrong',
+    ]);
+    expect(result.answers.values.single.responses, ['B']);
+  });
+
   testWidgets(
     'Test question map jumps between questions; swipe deletes history',
     (tester) async {
@@ -478,6 +547,19 @@ void main() {
       expect(find.text('Question Map'), findsOneWidget);
       await tapAndWait(tester, find.byKey(AppKeys.testQuestionMapItem(1)));
       expect(find.text('2 / 2'), findsOneWidget);
+      // Jumping ahead changes the position but never counts as an answer.
+      expect(
+        tester
+            .widget<LinearProgressIndicator>(
+              find.byType(LinearProgressIndicator),
+            )
+            .value,
+        0,
+      );
+      expect(
+        tester.getSize(find.byKey(AppKeys.testQuestionMapButton)).height,
+        greaterThanOrEqualTo(48),
+      );
 
       await tapAndWait(tester, find.byKey(AppKeys.testSubmitTopButton));
       await tapAndWait(tester, find.byKey(AppKeys.dialogConfirmButton));
@@ -507,6 +589,41 @@ void main() {
   group('screens lay out at large text on a compact phone (ADR-0010)', () {
     for (final locale in const [Locale('en'), Locale('zh')]) {
       final variant = '${locale.languageCode} @ ${maxSupportedTextScale}x';
+      testWidgets('Dark test pickers and responsive controls ($variant)', (
+        tester,
+      ) async {
+        await tester.runAsync(seedBook);
+        await pump(
+          tester,
+          testHubScreen(),
+          textScale: maxSupportedTextScale,
+          locale: locale,
+          surface: compactPhoneSize,
+          dark: true,
+        );
+        for (final (picker, option) in [
+          (AppKeys.testHubBookPicker, AppKeys.testBookOption(1)),
+          (AppKeys.testHubScopePicker, AppKeys.testScopeOption('n1')),
+        ]) {
+          await tester.ensureVisible(find.byKey(picker));
+          await tester.pumpAndSettle();
+          await tester.tap(find.byKey(picker));
+          await tester.pumpAndSettle();
+          final target = find.byKey(option);
+          await tester.ensureVisible(target);
+          await tester.pumpAndSettle();
+          expect(tester.getSize(target).height, greaterThanOrEqualTo(48));
+          await tester.tap(target);
+          await tester.pumpAndSettle();
+        }
+        final count = find.byKey(AppKeys.questionCountButton(100));
+        await tester.ensureVisible(count);
+        await tester.pumpAndSettle();
+        await tester.tap(count);
+        await tester.pumpAndSettle();
+        expect(settings.testQuestionCount, 100);
+        expect(tester.getSize(count).width, greaterThanOrEqualTo(48));
+      });
       testWidgets('Book reset dialog ($variant)', (tester) async {
         await tester.runAsync(seedAnsweredBook);
         await pump(

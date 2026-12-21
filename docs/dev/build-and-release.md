@@ -45,7 +45,7 @@ In VS Code, select **GotIt Dev (Debug)**, **GotIt Dev (Release)**, **GotIt Prod 
 ### Prerequisites
 
 - **Flutter SDK**: 3.50+ (project targets Gradle `9.5.0`, AGP `9.3.1`, Kotlin Gradle Plugin `2.4.20`).
-- **Java**: JDK 17+ (`JAVA_HOME` / `.mise.toml` uses Java 21).
+- **Java**: JDK 17+ for Gradle. Check the active Java installation with `flutter doctor -v`.
 
 ### Development APKs (`dev`)
 
@@ -193,6 +193,8 @@ The obfuscation map (`obfuscation.map.json`) in the same artifact maps obfuscate
 ---
 
 ## 7. Troubleshooting
+
+- If `compileProdReleaseJavaWithJavac` reports a missing `dev.flutter.plugins.integration_test` package, rerun the production build command in [Android Builds & Release Signing](#3-android-builds--release-signing) without `--no-pub`. Flutter regenerates the plugin registration for release mode. Keep `integration_test` in `dev_dependencies`.
 
 - **AGP / Gradle version mismatch after upgrading Flutter**: Ensure `android/gradle/wrapper/gradle-wrapper.properties` (`9.5.0`) and `android/settings.gradle.kts` (`com.android.application` `9.3.1`, `org.jetbrains.kotlin.android` `2.4.20`) align with the active Flutter SDK.
 - **Transient TLS `Tag mismatch` / `Illegal packet size` during Gradle artifact downloads on OpenJDK 21**: Stop the existing daemon and retry with TLS 1.2 and AES-CTR intrinsics disabled:

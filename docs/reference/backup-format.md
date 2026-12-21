@@ -20,7 +20,7 @@ packages/<contentHash>/...
 | :--- | :--- | :--- |
 | `manifest.json` | Yes | UTF-8 JSON metadata and integrity digest. |
 | `quiz.db` | Yes | A consistent SQLite snapshot created with `VACUUM INTO`. |
-| `packages/<contentHash>/...` | No | Image and media assets referenced by imported question banks. |
+| `packages/<contentHash>/...` | No | Image and media assets referenced by imported question banks or archived tests. |
 
 There must be exactly one root-level `manifest.json` and exactly one root-level `quiz.db`. Nested copies are rejected.
 
@@ -32,7 +32,7 @@ There must be exactly one root-level `manifest.json` and exactly one root-level 
 {
   "format": "gotit-backup",
   "version": 1,
-  "schemaVersion": 2,
+  "schemaVersion": 4,
   "appVersion": "1.0.0+1",
   "createdAt": 1780000000000,
   "databaseSha256": "64 lowercase hex characters",
@@ -52,7 +52,7 @@ There must be exactly one root-level `manifest.json` and exactly one root-level 
 | `bookCount` | Integer | Number of rows in `books` at export time. |
 | `questionCount` | Integer | Number of rows in `questions` at export time. |
 
-A backup from a newer `schemaVersion` is rejected; update the app to restore it. A backup from an older `schemaVersion` is upgraded in staging with `AppDatabase.migrator`, the same migrations an app upgrade runs, before it replaces the live database ([ADR-0017](../adr/0017-practice-centered-review-loop.md) §2.7).
+A backup from a newer `schemaVersion` is rejected; update the app to restore it. A backup from an older `schemaVersion` is upgraded in staging with `AppDatabase.migrator`, the same migrations an app upgrade runs, before it replaces the live database ([ADR-0017](../adr/0017-practice-centered-review-loop.md) §2.7). Version 3 discards obsolete review schedules from the staged copy ([ADR-0021](../adr/0021-retire-scheduling.md)). Version 4 reconstructs [test papers](../explanation/database-design.md) from the question data available in the backup. Export reads package references from the SQLite snapshot and includes each package directory once, even when only a submitted test references it.
 
 ---
 
@@ -91,7 +91,7 @@ Any failure during steps 1–5 restores the rollback files before surfacing the 
 
 ## Privacy
 
-Backups contain the complete local library, including answer history, SRS schedules, starred questions, test history, and AI conversation logs. They do not contain API keys: credentials live exclusively in the platform secure store and are not part of `quiz.db` or the manifest.
+Backups contain the complete local library, including answer history, starred questions, test history, and AI conversation logs. They do not contain API keys: credentials live exclusively in the platform secure store and are not part of `quiz.db` or the manifest.
 
 ---
 

@@ -40,6 +40,17 @@ class Question {
     this.format = 'markdown',
   });
 
+  // Fullwidth lines cannot become Markdown emphasis or horizontal rules.
+  static String _renderSlots(String text) =>
+      text.replaceAll(EzpSpec.blankMarker, '＿＿＿＿');
+
+  String get displayStem => questionType == QuestionType.cloze
+      ? ClozeTemplate.parse(content).stemMarkdown
+      : _renderSlots(content);
+
+  String? get displayPassage =>
+      parentContent == null ? null : _renderSlots(parentContent!);
+
   bool get isPassage => questionType == QuestionType.passage;
   bool get isAnswerable => questionType != QuestionType.passage;
   bool get hasAnswer => answer.isNotEmpty;

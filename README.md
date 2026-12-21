@@ -1,24 +1,23 @@
 # GotIt
 
-A cross-platform native Flutter application for structured learning, question bank management, and spaced repetition (SRS).
+A cross-platform native Flutter application for structured learning, question bank management, and targeted practice.
 
 ## Key Features
 
-- **Local-First & Offline Capable**: SQLite persistence (WAL) with versioned, non-destructive schema migrations for packages, chapters, questions, answers, and study sessions.
-- **Complete Backup & Restore**: Export a `.gotitbackup` archive containing the library, progress, SRS schedule, starred questions, AI history, and package images; restore validates integrity and swaps data atomically.
+- **Local-First & Offline Capable**: SQLite persistence (WAL) with [versioned migrations](docs/explanation/database-design.md). Schema v3 removes obsolete schedules and preserves answers, stars and test history.
+- **Complete Backup & Restore**: Export a `.gotitbackup` archive containing the library, progress, starred questions, AI history, and package images; restore validates integrity and swaps data atomically.
 - **Hardware-Backed Credentials**: AI API keys live only in Android KeyStore / iOS Keychain, never in preferences or backups.
 - **Rich Question Types**:
   - Single / Multiple choice questions with tactile cards and instant verification feedback.
   - 3D physical flip flashcards.
   - Fill-in-the-blank & cloze questions with automatic answer comparison.
   - Reading comprehension & passage questions with parent context preservation.
-- **Spaced Repetition System (SRS)**: Built-in SM-2 scheduling algorithm with intervals, ease factor adaptation, and review states (New, Learning, Review, Relearning).
 - **Gamified Audio & Haptic Feedback**: Ascending streak sound effects, custom vibrations, and confetti celebration on correct answers.
 - **AI Tutor Companion**: 72% viewport companion drawer supporting modern OpenAI Responses API, Google Gemini, and OpenAI chat completions streaming protocols with question-aware context injection, explicit timeouts, and cancellation.
 - **Localized Interface**: English and Simplified Chinese through Flutter's `gen-l10n` pipeline, with English fallback.
 - **Study Modes**:
   - **Practice Mode**: Flexible interactive learning with chapter practice, starring, and instant explanations. Each book and chapter keeps its own resume position.
-  - **Review**: Due cards, mistakes, and starred questions gathered per book, each one tap away from practice.
+  - **Review**: Mistakes and starred questions gathered per book, each one tap away from practice.
   - **Test Mode**: Simulated exam mode with customizable question counts and timer.
   - **Preview Mode**: Read-only browsing with answers and explanations revealed.
 - **Package Management**: Import question banks from `.ezp` (Easy Quiz Package) files with image asset extraction.
@@ -29,7 +28,7 @@ A cross-platform native Flutter application for structured learning, question ba
 ### Prerequisites
 
 - Flutter SDK 3.50+ (Dart 3.14+)
-- Android SDK 34+ and/or iOS 15+
+- Android SDK Platform 36 for Flutter 3.50.1, or macOS with Xcode for iOS. See [Supported Platforms](docs/reference/supported-platforms.md) for runtime requirements.
 
 ### Run
 

@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gotit/core/constants/app_keys.dart';
 import 'package:gotit/data/models/node.dart';
 import 'package:gotit/data/models/question.dart';
 import 'package:gotit/data/models/user_answer.dart';
@@ -187,6 +188,43 @@ void main() {
           await tester.pumpAndSettle();
         });
       }
+
+      testWidgets('Archived passage and choices expand ($variant)', (
+        tester,
+      ) async {
+        await pumpLocalized(
+          tester,
+          Scaffold(
+            body: TestResultView(
+              questions: [
+                longChoiceQuestion.copyWith(parentContent: 'Original passage'),
+              ],
+              answers: const {},
+              elapsedSeconds: 30,
+              onPracticeMistakes: null,
+              onDone: () {},
+            ),
+          ),
+          surface: compactPhoneSize,
+          locale: locale,
+          textScale: scale,
+        );
+        final tile = find.byKey(AppKeys.testReviewItem(longChoiceQuestion.id));
+        await tester.scrollUntilVisible(
+          tile,
+          240,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(tile);
+        await tester.pumpAndSettle();
+        await tester.tap(tile);
+        await tester.pumpAndSettle();
+        expect(
+          find.textContaining('Original passage', findRichText: true),
+          findsWidgets,
+        );
+      });
 
       Future<void> present(
         WidgetTester tester,

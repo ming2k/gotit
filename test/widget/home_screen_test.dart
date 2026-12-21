@@ -20,8 +20,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-import 'support/sqlite.dart';
-import 'support/test_app.dart';
+import '../support/selected_files_dialog.dart';
+import '../support/sqlite.dart';
+import '../support/test_app.dart';
 
 void main() {
   setUpAll(useFfiSqlite);
@@ -101,6 +102,34 @@ void main() {
       await Future.delayed(const Duration(milliseconds: 300));
     });
     await tester.pumpAndSettle();
+  }
+
+  for (final locale in AppLocalizations.supportedLocales) {
+    testWidgets('batch results scroll at large text in $locale', (
+      tester,
+    ) async {
+      packageService = PackageService(
+        paths: DirectoryAppPaths(tmp),
+        database: appDb,
+        fileDialog: SelectedFilesDialog([
+          File('first.txt'),
+          File('second.pdf'),
+        ]),
+      );
+      await pumpHomeScreen(
+        tester,
+        locale: locale,
+        surface: compactPhoneSize,
+        textScale: maxSupportedTextScale,
+      );
+      await tester.tap(find.byKey(AppKeys.homeImportButton));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('first.txt'), findsOneWidget);
+      expect(find.textContaining('second.pdf'), findsOneWidget);
+      await tester.tap(find.byKey(AppKeys.homeCloseImportResults));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+    });
   }
 
   testWidgets('Library renders clean bookshelf cards without button clutter', (

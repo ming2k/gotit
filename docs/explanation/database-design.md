@@ -12,14 +12,16 @@ PRAGMA journal_mode = WAL;
 PRAGMA busy_timeout = 5000;
 ```
 
-The current schema is **version 2** (`AppDatabase.schemaVersion`). Version 1 was the first production baseline; the pre-production v22 schema was discarded with no compatibility path. Schema changes are append-only migrations registered in `AppDatabase.migrations` and run by `SchemaMigrator`, both on app upgrade and when restoring an older backup. A downgrade is rejected with an error and never deletes data. See [ADR-0006](../adr/0006-production-data-lifecycle-and-backup.md) for the policy and [Backup Format](../reference/backup-format.md) for the `.gotitbackup` archive.
+The current schema is **version 4** (`AppDatabase.schemaVersion`). Version 1 was the first production baseline; the pre-production v22 schema was discarded with no compatibility path. Schema changes are append-only migrations registered in `AppDatabase.migrations` and run by `SchemaMigrator`, both on app upgrade and when restoring an older backup. A downgrade is rejected with an error and never deletes data. See [ADR-0006](../adr/0006-production-data-lifecycle-and-backup.md) for the policy and [Backup Format](../reference/backup-format.md) for the `.gotitbackup` archive.
 
 | Version | Introduced by | Change |
 | :--- | :--- | :--- |
 | 1 | [ADR-0006](../adr/0006-production-data-lifecycle-and-backup.md) | Production baseline |
 | 2 | [ADR-0017](../adr/0017-practice-centered-review-loop.md) | `starred_questions` replaces `user_answers.isMarked` and the collection tables; `user_answers.everWrong` and `study_sessions.collectionId` removed; one active session per book, mode, and chapter |
+| 3 | [ADR-0021](../adr/0021-retire-scheduling.md) | Remove obsolete scheduling data and indexes |
+| 4 | `AppDatabase._migrateToV4` | Archive test papers and retain submitted attempts when a book is deleted |
 
-Every migration is verified by `test/unit/database_migration_test.dart`, which builds the previous schema from a frozen copy in `test/fixtures/` and checks that the upgraded database matches a clean install column for column, index for index, and foreign key for foreign key.
+Every migration is verified by `test/unit/database_migration_test.dart`, which builds v1 from `test/fixtures/schema_v1.dart`, uses the registered migration to construct v2 and checks that the upgraded database matches a clean install column for column, index for index, and foreign key for foreign key.
 
 ---
 
@@ -30,14 +32,13 @@ erDiagram
     books ||--o{ nodes : contains
     books ||--o{ questions : contains
     books ||--o{ user_answers : tracks
-    books ||--o{ srs_reviews : schedules
-    books ||--o{ study_sessions : logs
+    books |o--o{ study_sessions : logs
+    study_sessions ||--o{ test_questions : archives
     books ||--o{ starred_questions : stars
     nodes ||--o{ nodes : "parent of"
     nodes ||--o{ questions : groups
     questions ||--o{ questions : "parent of"
     questions ||--o{ user_answers : "answered_as"
-    questions ||--o{ srs_reviews : "scheduled_as"
     questions ||--o{ ai_chat_sessions : "discussed_in"
     questions ||--o| starred_questions : "starred_as"
     ai_chat_sessions ||--o{ ai_chat_history : contains
@@ -112,49 +113,39 @@ The latest answer of each answered question. A row exists only for a question th
 | `isCorrect` | INTEGER | NULLABLE | `1` correct, `0` wrong, `NULL` ungraded |
 | `answeredAt` | INTEGER | NOT NULL | Timestamp of last submission (ms) |
 
-### 5. `srs_reviews`
-
-Spaced repetition scheduling records (SM-2). The **Due** review set is every row with `dueDate <= now`. See [SM-2 algorithm reference](../reference/srs-algorithm.md).
-
-| Column | Type | Constraints | Description |
-| :--- | :--- | :--- | :--- |
-| `questionId` | INTEGER | PRIMARY KEY, FK `questions(id)` ON DELETE CASCADE | Scheduled question |
-| `bookId` | INTEGER | NOT NULL, FK `books(id)` ON DELETE CASCADE | Owning book |
-| `intervalDays` | INTEGER | NOT NULL | Scheduled interval (days) |
-| `easeFactor` | REAL | NOT NULL | Difficulty multiplier (1.3–2.5) |
-| `repetitions` | INTEGER | NOT NULL | Consecutive correct reviews |
-| `lapses` | INTEGER | NOT NULL | Times forgotten |
-| `dueDate` | INTEGER | NULLABLE | When the card becomes due (ms) |
-| `lastReviewed` | INTEGER | NULLABLE | Last review timestamp (ms) |
-| `reviewState` | INTEGER | NOT NULL | `0` New, `1` Learning, `2` Review, `3` Relearning |
-
-### 6. `study_sessions`
+### 5. `study_sessions`
 
 Resumable practice positions and simulated test attempts. Preview runs and review-set runs are never stored (see [ADR-0017](../adr/0017-practice-centered-review-loop.md) §2.2).
 
 | Column | Type | Constraints | Description |
 | :--- | :--- | :--- | :--- |
 | `id` | INTEGER | PRIMARY KEY AUTOINCREMENT | Session ID |
-| `bookId` | INTEGER | NOT NULL, FK `books(id)` ON DELETE CASCADE | Associated book |
-| `mode` | TEXT | NOT NULL | `Practice`, `Test`, `Preview` |
+| `bookId` | INTEGER | FK `books(id)` ON DELETE SET NULL | Source book, null after deletion for submitted attempts |
+| `testBookName` | TEXT | NULLABLE | Display name at test start |
+| `testPackageHash` | TEXT | NULLABLE | Content hash of the shared package asset directory |
+| `mode` | TEXT | NOT NULL | `Practice` or `Test` for new sessions |
 | `startTime` | INTEGER | NOT NULL | Session start (ms) |
 | `lastActiveTime` | INTEGER | NOT NULL | Last activity (ms) |
 | `currentIndex` | INTEGER | NOT NULL | Last viewed index |
 | `totalQuestions` | INTEGER | NOT NULL | Questions in the session |
 | `isCompleted` | INTEGER | NOT NULL | `1` if completed |
-| `isActive` | INTEGER | NOT NULL | `1` if resumable |
+| `isActive` | INTEGER | NOT NULL | `1` for active practice or an open test attempt |
 | `answersJson` | TEXT | NULLABLE | Test snapshot written and read only by `TestSnapshot`: a JSON array of `{questionId, responses, isCorrect}` for every exam question in exam order (`isCorrect` is `null` when unanswered) |
 | `elapsedSeconds` | INTEGER | NOT NULL, DEFAULT 0 | Wall-clock exam duration in seconds |
 | `nodeId` | TEXT | NULLABLE | Chapter the practice session covers; `NULL` is the whole book |
 
-A partial unique index allows one resumable session per book, mode, and scope, so a chapter session and the whole-book session stay active side by side:
+At test start, `StudySessionRepository` writes the session and its `test_questions` rows in one transaction. The composite primary key is `(sessionId, questionId)`. Each `payload` stores the full question as JSON, including the parent passage, ordered choices, correct answers and explanation. Drafts and submission update the answers in the original order. Scores use the recorded grading decisions.
+
+Version 4 reconstructs older papers from the questions still present at migration time. Earlier edits cannot be recovered. Missing questions keep their answer and position with an unavailable notice.
+
+A partial unique index allows one active session per book, mode, and scope, so a chapter session and the whole-book session stay active side by side:
 
 ```sql
 CREATE UNIQUE INDEX index_study_sessions_active
   ON study_sessions (bookId, mode, IFNULL(nodeId, '')) WHERE isActive = 1;
 ```
 
-### 7. `starred_questions`
+### 6. `starred_questions`
 
 Questions the learner starred: the **Starred** review set. Starring is independent of answering, so resetting answers or clearing study records keeps stars.
 
@@ -164,7 +155,7 @@ Questions the learner starred: the **Starred** review set. Starring is independe
 | `bookId` | INTEGER | NOT NULL, FK `books(id)` ON DELETE CASCADE | Owning book |
 | `starredAt` | INTEGER | NOT NULL | When the star was added (ms) |
 
-### 8. `ai_chat_sessions` & `ai_chat_history`
+### 7. `ai_chat_sessions` & `ai_chat_history`
 
 Conversational history with the AI tutor. Sessions record settled scroll anchors (`lastScrollIndex`, `lastScrollOffset`, `lastScrollAtBottom`); history rows carry the sender role (`isUser`) and interruption status.
 
@@ -174,7 +165,8 @@ Conversational history with the AI tutor. Sessions record settled scroll anchors
 
 Every relationship is enforced at the database level (verified by `test/unit/database_test.dart`):
 
-- Deleting a **book** cascades to its nodes, questions, answers, SRS records, sessions, and stars.
+- Deleting a **book** cascades to its nodes, questions, answers and stars. The `delete_book_sessions` trigger removes practice sessions and unfinished attempts. Submitted attempts retain their papers and shared package assets.
+- Deleting a **test session** cascades to its archived questions. `PackageService` removes the package directory when no book or attempt references its hash.
 - Deleting a **node** cascades to its questions.
 - Deleting a **passage question** cascades to its sub-questions.
 

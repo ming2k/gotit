@@ -10,6 +10,7 @@ import '../../../l10n/l10n.dart';
 import '../../common/empty_state.dart';
 import '../../common/error_state.dart';
 import '../../common/mnemora_card.dart';
+import '../../common/study_controls.dart';
 import '../practice/practice_screen.dart';
 
 /// Minimalist review surface: mistakes and starred questions grouped by book
@@ -130,100 +131,106 @@ class _ReviewScreenState extends State<ReviewScreen> {
         if (counts.of(_selected) > 0) (book, counts.of(_selected)),
     ];
 
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-          child: SizedBox(
-            width: double.infinity,
-            child: SegmentedButton<ReviewSet>(
-              showSelectedIcon: false,
-              segments: [
-                ButtonSegment<ReviewSet>(
-                  value: ReviewSet.mistakes,
-                  label: Text(
-                    '${context.l10n.reviewMistakes} ($totalMistakes)',
-                    key: AppKeys.reviewSegmentMistakes,
-                  ),
-                ),
-                ButtonSegment<ReviewSet>(
-                  value: ReviewSet.starred,
-                  label: Text(
-                    '${context.l10n.reviewStarred} ($totalStarred)',
-                    key: AppKeys.reviewSegmentStarred,
-                  ),
-                ),
-              ],
-              selected: {_selected},
-              onSelectionChanged: (selection) {
-                setState(() => _selected = selection.first);
-              },
+    final scheme = theme.colorScheme;
+    final mistakes = _selected == ReviewSet.mistakes;
+    final accent = mistakes
+        ? scheme.onErrorContainer
+        : scheme.brightness == Brightness.dark
+        ? const Color(0xFFFFD572)
+        : const Color(0xFF885400);
+    return ListView.builder(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      itemCount: visible.length + 2,
+      itemBuilder: (context, index) {
+        if (index == 0) {
+          return StudyChoices<ReviewSet>(
+            selected: _selected,
+            options: [
+              StudyOption(
+                key: AppKeys.reviewSegmentMistakes,
+                value: ReviewSet.mistakes,
+                label: '${context.l10n.reviewMistakes} ($totalMistakes)',
+              ),
+              StudyOption(
+                key: AppKeys.reviewSegmentStarred,
+                value: ReviewSet.starred,
+                label: '${context.l10n.reviewStarred} ($totalStarred)',
+              ),
+            ],
+            onChanged: (value) => setState(() => _selected = value),
+          );
+        }
+        if (index == 1) {
+          if (visible.isEmpty) {
+            return EmptyState(
+              icon: mistakes
+                  ? Icons.check_circle_outline_rounded
+                  : Icons.star_outline_rounded,
+              title: mistakes
+                  ? context.l10n.noMistakes
+                  : context.l10n.noStarred,
+              message: mistakes
+                  ? context.l10n.noMistakesMessage
+                  : context.l10n.noStarredMessage,
+            );
+          }
+          return Padding(
+            padding: const EdgeInsets.only(top: 24, bottom: 10),
+            child: StudyHeading(
+              context.l10n.questionBanks,
+              count: visible.length,
             ),
-          ),
-        ),
-        Expanded(
-          child: visible.isEmpty
-              ? ListView(
-                  physics: const AlwaysScrollableScrollPhysics(),
+          );
+        }
+        final (book, count) = visible[index - 2];
+        return MnemoraCard(
+          key: AppKeys.reviewBookTile(book.id),
+          margin: const EdgeInsets.only(bottom: 10),
+          onTap: () => _practice(book),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    SizedBox(
-                      height: 360,
-                      child: EmptyState(
-                        icon: _selected == ReviewSet.mistakes
-                            ? Icons.check_circle_outline_rounded
-                            : Icons.star_outline_rounded,
-                        title: _selected == ReviewSet.mistakes
-                            ? context.l10n.noMistakes
-                            : context.l10n.noStarred,
-                        message: _selected == ReviewSet.mistakes
-                            ? context.l10n.noMistakesMessage
-                            : context.l10n.noStarredMessage,
+                    Text(
+                      book.displayName,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Icon(
+                          mistakes ? Icons.replay_rounded : Icons.star_rounded,
+                          size: 18,
+                          color: accent,
+                        ),
+                        const SizedBox(width: 5),
+                        Flexible(
+                          child: Text(
+                            context.l10n.questionCount(count),
+                            style: theme.textTheme.labelLarge?.copyWith(
+                              color: accent,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ],
-                )
-              : ListView.builder(
-                  padding: const EdgeInsets.only(top: 4, bottom: 24),
-                  itemCount: visible.length,
-                  itemBuilder: (context, index) {
-                    final (book, count) = visible[index];
-                    return MnemoraCard(
-                      key: AppKeys.reviewBookTile(book.id),
-                      margin: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 5,
-                      ),
-                      padding: EdgeInsets.zero,
-                      onTap: () => _practice(book),
-                      child: ListTile(
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 4,
-                        ),
-                        title: Text(
-                          book.displayName,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        subtitle: Text(
-                          context.l10n.questionCount(count),
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                        trailing: Icon(
-                          Icons.chevron_right_rounded,
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    );
-                  },
                 ),
-        ),
-      ],
+              ),
+              const SizedBox(width: 12),
+              Icon(Icons.chevron_right_rounded, color: scheme.onSurfaceVariant),
+            ],
+          ),
+        );
+      },
     );
   }
 }

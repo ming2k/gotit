@@ -10,12 +10,11 @@ covered.
 
 | Tier | Platform | Verification |
 | :--- | :--- | :--- |
-| 1 | Android (API 34+) | Debug/release builds in CI; manual device sign-off |
+| 1 | Android (minimum API 26) | CI builds and API 34 emulator tests, plus manual device sign-off |
 | 1 | iOS 15+ | Release compile check in CI; manual device sign-off |
 | — | Web, Windows, macOS, Linux | Not supported; no platform runners or CI jobs |
 
-A platform is Tier 1 only if a CI job executes it. Compilation alone does not
-constitute support. The repository ships no `linux/`, `windows/`, or `macos/`
+Tier 1 requires CI build coverage and manual device sign-off. The repository ships no `linux/`, `windows/`, or `macos/`
 runner; desktop support was withdrawn in
 [ADR-0015](../adr/0015-remove-linux-desktop-target.md).
 
@@ -25,7 +24,7 @@ runner; desktop support was withdrawn in
 
 ### 2.1 Build Toolchain
 
-- **Android**: Android SDK 34+, JDK 17+, and Flutter 3.50+.
+- **Android**: Android SDK Platform matching `flutter.compileSdkVersion` (36 on Flutter 3.50.1), JDK 17+, and Flutter 3.50+.
 - **iOS**: macOS with Xcode and CocoaPods for plugin dependencies.
 
 ### 2.2 Runtime Dependencies
@@ -84,7 +83,7 @@ the operating system.
 
 | Behavior | Android / iOS |
 | :--- | :--- |
-| Haptic feedback toggle | Available |
+| Practice haptics | Off, Gentle, Standard |
 | Share sheet for backups | Available |
 | Native file picker | Platform picker |
 | Edge-to-edge system UI | Applied |

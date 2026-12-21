@@ -21,6 +21,7 @@ class ChoiceQuestionView extends StatefulWidget {
   final List<String> responses;
   final bool showAnswer;
   final ValueChanged<List<String>>? onSubmit;
+  final VoidCallback? onSelectionChanged;
   final String? imageBasePath;
 
   const ChoiceQuestionView({
@@ -29,6 +30,7 @@ class ChoiceQuestionView extends StatefulWidget {
     required this.responses,
     required this.showAnswer,
     this.onSubmit,
+    this.onSelectionChanged,
     this.imageBasePath,
   });
 
@@ -48,7 +50,13 @@ class ChoiceQuestionView extends StatefulWidget {
           ifTrue: 'multi-select',
         ),
       )
-      ..add(IterableProperty<String>('responses', responses))
+      ..add(IntProperty('responseCount', responses.length))
+      ..add(
+        ObjectFlagProperty<VoidCallback>.has(
+          'onSelectionChanged',
+          onSelectionChanged,
+        ),
+      )
       ..add(
         FlagProperty('showAnswer', value: showAnswer, ifTrue: 'answer shown'),
       )
@@ -98,6 +106,7 @@ class _ChoiceQuestionViewState extends State<ChoiceQuestionView> {
     setState(() {
       if (!_selection.remove(key)) _selection.add(key);
     });
+    widget.onSelectionChanged?.call();
   }
 
   @override

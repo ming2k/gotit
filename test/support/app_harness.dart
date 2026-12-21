@@ -23,7 +23,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 /// haptics, no confetti. Override individual keys per test.
 const Map<String, Object> quietPreferences = {
   SettingsRepository.keySoundEffects: false,
-  SettingsRepository.keyHapticFeedback: false,
+  SettingsRepository.keyHapticMode: 'off',
   SettingsRepository.keyConfettiEffect: false,
 };
 

@@ -112,11 +112,57 @@ void main() {
         expect(child.questionCount, 1);
 
         final questions = await questionRepo.getQuestions(outcome.book.id);
-        expect(questions.length, 3);
+        expect(questions.map((q) => q.content), ['1 ___', '2 ___', '3 ___']);
+        final chapter = await questionRepo.getQuestionsByNode(root.id);
+        expect(chapter.map((q) => q.content), ['1 ___', '2 ___', '3 ___']);
         expect(
           questions.every((q) => q.questionType == QuestionType.fillBlank),
           isTrue,
         );
+      },
+    );
+
+    test(
+      'keeps passage questions together in chapter and book order',
+      () async {
+        Map<String, String> item(int number) => {
+          'type': 'fill_blank',
+          'content': '$number ___',
+          'answer': 'a',
+        };
+
+        final outcome = await importer.import(
+          package: PackageValidator.parse(
+            _package(
+              nodes: [
+                {
+                  'title': 'First',
+                  'questions': [
+                    item(1),
+                    {
+                      'type': 'passage',
+                      'content': 'Text',
+                      'questions': [item(2), item(3)],
+                    },
+                    item(4),
+                  ],
+                },
+                {
+                  'title': 'Second',
+                  'questions': [item(5), item(6)],
+                },
+              ],
+            ),
+          ),
+          contentHash: 'bank',
+          sourceName: 'bank.ezp',
+        );
+
+        final book = await questionRepo.getQuestions(outcome.book.id);
+        final chapter = await questionRepo.getQuestionsByNode('bank/0');
+        const first = ['1 ___', 'Text', '2 ___', '3 ___', '4 ___'];
+        expect(book.map((q) => q.content), [...first, '5 ___', '6 ___']);
+        expect(chapter.map((q) => q.content), first);
       },
     );
 

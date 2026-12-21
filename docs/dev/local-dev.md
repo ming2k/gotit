@@ -7,7 +7,7 @@ This guide covers running, debugging, and testing GotIt on a local device or emu
 ## 1. Prerequisites
 
 - Flutter SDK 3.50+ (Dart 3.14+).
-- **Android**: Android SDK 34+ and JDK 17+.
+- **Android**: Android SDK Platform matching `flutter.compileSdkVersion` (36 on Flutter 3.50.1) and JDK 17+.
 - **iOS**: macOS with Xcode and CocoaPods.
 
 Supported targets are Android and iOS only; see [Supported Platforms](../reference/supported-platforms.md).
@@ -126,10 +126,10 @@ flutter analyze
 flutter test
 
 # A single file
-flutter test test/srs_service_test.dart
+flutter test test/unit/review_repository_test.dart
 
 # Tests matching a name pattern
-flutter test --name "SM-2"
+flutter test --name "streaks"
 
 # With coverage output
 flutter test --coverage

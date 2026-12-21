@@ -1,6 +1,6 @@
 # Manual Testing & Full-Stack Verification Guide
 
-This document defines the comprehensive manual testing procedures, exploratory testing playbooks, and release verification checklists for **GotIt** — the native Flutter structured learning, question bank management, and spaced repetition (SRS) application.
+This document defines the comprehensive manual testing procedures, exploratory testing playbooks, and release verification checklists for **GotIt** — the native Flutter structured learning, question bank management, and practice application.
 
 It ensures that developers, QA engineers, and release gatekeepers can verify end-to-end functionality, user experience ergonomics, tactile physics, audio/haptic feedback, and platform resilience from a clean cold start without synthetic test harnesses or internal backdoor bypasses.
 
@@ -14,14 +14,14 @@ Manual verification complements automated testing (`flutter test`, `flutter anal
    All manual verifications must be performed directly through the public UI on a real mobile device, tablet, or simulator from a clean cold start. Using private mock overrides or test-only shortcuts during manual sign-off is strictly prohibited.
 2. **`[INV-DB-01]` Relational Database Integrity**:
    The local SQLite database (`quiz.db`) enforces strict foreign keys (`PRAGMA foreign_keys = ON;`). Deleting a book must cascade-delete all child nodes, questions, user answers, study sessions, and review records without leaving orphaned rows.
-3. **`[INV-SRS-01]` SM-2 Mathematical Fidelity**:
-   Spaced repetition scheduling must follow the SM-2 variant: Ease Factor must clamp strictly between `1.3` and `2.5`; answering `Again` must reset repetitions to `0`, increment lapses, and schedule a relearning step within `< 1 day`.
+3. **`[INV-REVIEW-01]` Review Membership**
+   Review shows questions with an incorrect latest practice answer and questions the learner starred. Test submissions leave both sets unchanged.
 4. **`[INV-SEC-01]` Hardware Keystore Protection**:
    Sensitive credentials (AI API keys) must be sealed using platform-native hardware keystores (Android KeyStore AES-GCM / iOS Keychain) via `SecretStore`. Keys must never be stored in plaintext preferences, backups, logs, or crash reports.
 5. **`[INV-UI-01]` Tactile Physics & Feedback**:
    Answering questions must produce responsive physical feedback: choice cards must spring-scale on press, wrong submissions must trigger an error shake animation, and correct streaks must play ascending audio scales (streak 1 to 6) alongside haptic impulses and confetti particle bursts.
 6. **`[INV-AI-01]` ADR-0008 AI Tutor Scroll Discipline**:
-   The AI Tutor companion drawer must occupy a fixed 72% viewport height (preserving 30% of the screen for the question stem). The message list must follow chronological order (`reverseLayout = false`) with smart follow-or-pin scrolling to prevent viewport jitter during streaming generation.
+   The AI Tutor companion drawer must occupy 72% of the viewport with the keyboard closed. The message list must follow chronological order (`reverseLayout = false`) with smart follow-or-pin scrolling to prevent viewport jitter during streaming generation.
 7. **`[INV-KEY-01]` Critical UI Node Key Mounting**:
    All interactive, navigational, input, and dynamic list elements must mount explicit semantic Keys (governed by `AppKeys` in `lib/core/constants/app_keys.dart`). This ensures test automation harnesses (`WidgetTester.find.byKey`, integration tests) and DevTools inspectors can unambiguously locate and verify UI components without fragile text-matching or positional heuristics.
 
@@ -70,7 +70,7 @@ flutter run --flavor dev -t lib/main_dev.dart
 - **Action**: Launch the `prod` build from a clean installation (`flutter run --flavor prod -t lib/main_prod.dart`), and also verify the `dev` build (`flutter run --flavor dev -t lib/main_dev.dart`).
 - **Expected Outcome**:
   - Both apps install under separate application IDs (`com.hihusky.gotit` labeled **GotIt** vs `com.hihusky.gotit.dev` labeled **GotIt Dev**) and coexist on the device with isolated data.
-  - The bottom navigation bar renders 3 primary destinations: **Library**, **Review**, and **Settings** in a compact 50 dp bar with no indicator pill — the selected destination is conveyed solely by its icon and label color.
+  - The bottom navigation bar renders four primary destinations including **Library**, **Review**, **Test**, and **Settings** in a compact 50 dp bar with no indicator pill — the selected destination is conveyed solely by its icon and label color.
   - In **`prod`**, the Library opens clean and empty with only an **"Import from File (.ezp)"** button (no demo banks auto-seeded, no **Sample Data & QA** section in Settings).
   - In **`dev`**, a clean installation automatically seeds the 7 demo question banks on startup and exposes the QA seeding controls in **Settings → Data & Storage**.
   - System status bar and navigation bar adapt transparently in edge-to-edge mode.
@@ -109,7 +109,7 @@ flutter run --flavor dev -t lib/main_dev.dart
     - *示例：闪卡* (Flashcards)
     - *示例：阅读理解* (Passage Comprehension)
     - *示例：综合练习* (Comprehensive Test Suite)
-  - Each card shows a typographic title, question count, chapter count, and progress/SRS indicators.
+  - Each card shows a typographic title, question count, chapter count, and progress indicators.
 
 #### Scenario 2.2: Duplicate Import Protection
 - **Action**:
@@ -133,8 +133,8 @@ flutter run --flavor dev -t lib/main_dev.dart
 
 #### Scenario 3.1: Single Choice Card & Tactile Physics
 - **Action**:
-  1. Open *示例：单项选择题*.
-  2. Tap **Practice**.
+  1. Open **Library**.
+  2. Tap *示例：单项选择题* to start practice.
   3. Locate question: `"计算 $3^2 + 4^2$ 的值。"`.
   4. Press and hold option **A** ("16").
   5. Release on option **A**.
@@ -223,30 +223,28 @@ flutter run --flavor dev -t lib/main_dev.dart
   1. After achieving a streak of 6, deliberately choose an incorrect answer on question 7.
 - **Expected Outcome**:
   - Wrong audio effect (`wrong.mp3`) plays.
-  - Heavy haptic vibration triggers.
+  - Standard and Gentle modes request one selection click. The question stays visible.
   - Streak counter resets to 0.
-  - The next correct answer resets sound progression back to `streak_1.mp3`.
+  - Answer a fresh question correctly and listen for `streak_1.mp3`.
+
+#### Scenario 4.3: Practice Haptics
+
+Use physical Android and iOS phones with system haptics enabled. Record the device and OS version. Check timing by feel because motor response varies across devices.
+
+1. Open **Settings → Practice & Feedback → Haptic Feedback** and select **Standard**. Enable ascending pitch and sound effects.
+2. Toggle a star, then select and deselect a multiple-choice option. Each change gives one selection click. A single-choice tap or a manual submission gives only the grading pattern.
+3. Start a new practice session. Answer ten fresh questions correctly. Expect one light impact on ordinary answers. On the third and sixth answers, expect a click followed by a light and medium impact respectively. On the tenth, expect a click, light impact and medium impact with `milestone.mp3`. The service schedules pulses 70 ms apart.
+4. Answer incorrectly, reset the same question and answer correctly. Expect a light then medium impact with `recovered.mp3`. This pattern takes priority over streak rewards. Resetting a correct answer must not repeat the recovery reward.
+5. Disable sound and repeat. Confirm the patterns still play. Switch questions immediately after grading or send the app to the background and check that pending pulses stop.
+6. In **Gentle**, verify one light impact for a correct answer and one click for an error. Selection changes and stars stay silent. In **Off**, verify no practice haptics even with sound enabled. Restart and verify the chosen mode persists.
 
 ---
 
-### Suite 5: Spaced Repetition Scheduling (SM-2)
+### Suite 5: Practice and Test Isolation
 
-#### Scenario 5.1: Review Rating Impact on Interval & Due Dates
-- **Action**:
-  1. In Book Detail, check **Learning Overview** and **Due Today** count.
-  2. Answer a question correctly in Practice mode.
-- **Expected Outcome**:
-  - The question's repetition count increments to 1.
-  - Next interval advances to 1 day.
-  - `srs_reviews` record updates with `reviewState = 2` (Review) and `dueDate = now + 86400000`.
-
-#### Scenario 5.2: Lapse on Incorrect Answer
-- **Action**: Answer a question incorrectly in Practice mode.
-- **Expected Outcome**:
-  - Repetitions reset to 0.
-  - Lapse counter increments by 1.
-  - Ease factor decreases by 0.2 (clamped at minimum 1.3).
-  - `reviewState` becomes Relearning with interval set to `< 1 day` (`now + 60000`).
+1. Answer a practice question incorrectly and star it.
+2. Submit a simulated test containing the same question with the correct answer.
+3. Verify that test history shows the correct response and the practice question still appears in both **Mistakes** and **Starred**.
 
 ---
 
@@ -254,17 +252,17 @@ flutter run --flavor dev -t lib/main_dev.dart
 
 #### Scenario 6.1: Exam Flow, Timer & Submission
 - **Action**:
-  1. On any book card in Library, tap the **···** quick-action menu (or open Book Detail), and tap **Simulated Test**.
+  1. Open **Test**. Choose a bank and a chapter using the two bottom sheets. Dismiss a sheet and verify the selection stays unchanged. Switch banks and check that the scope returns to the whole book. Select a question count and tap **Start Test**.
   2. Observe the top bar timer ticking `00:01`, `00:02`, etc.
-  3. Answer half the questions.
+  3. Jump to another question using the grid. Confirm the progress bar stays empty. Answer half the questions and verify the bar fills halfway. Responses must give no indication of correctness before submission.
   4. Tap **Submit** in the top bar.
   5. Confirm submission in the dialog.
 - **Expected Outcome**:
   - Timer stops immediately.
   - Test Results screen displays:
-    - Circular accuracy score percentage (Green if $\ge 60\%$, Red if $< 60\%$).
+    - Accuracy percentage (Green if $\ge 60\%$, Red if $< 60\%$).
     - Assessment message ("Passed!" or "Needs more practice").
-    - Metric cards: Correct count, Wrong count, Unanswered count.
+    - A segmented bar with counts for correct, wrong and unanswered questions. When answers are wrong, the practice action appears above the question review.
     - Time spent formatted as `MM:SS`.
     - Collapsible Question Review list detailing every question, your selected answer, the correct answer, and full explanations.
 
@@ -276,7 +274,7 @@ flutter run --flavor dev -t lib/main_dev.dart
 - **Action**:
   1. In Practice mode, tap the floating AI Tutor icon (`Icons.auto_awesome_rounded`) or the **Ask AI** chip in the explanation box.
 - **Expected Outcome**:
-  - A companion drawer slides up to exactly 72% viewport height.
+  - A companion drawer uses 72% of the viewport with the keyboard closed. When the keyboard opens, the drawer grows by the keyboard inset up to the top safe area.
   - The top 28% of the screen remains visible, keeping the question stem in sight.
 
 #### Scenario 7.2: Token Streaming & Follow-or-Pin State Machine
@@ -342,26 +340,24 @@ flutter run --flavor dev -t lib/main_dev.dart
 - **Expected Outcome**:
   - The star fills solid amber, and Question 3 shows the amber Starred status in the grid.
   - Both resets clear answers but keep the star.
-  - The book's card on **Review** shows **Starred 1**; tapping it opens practice on Question 3 only.
+  - Select **Starred** on **Review**. The book shows one question. Tap the book to open practice on Question 3 only.
   - The Library card's answered count does not include the starred question.
 
 #### Scenario 8.2: Mistakes Loop
 - **Action**:
   1. In Practice mode, answer Question 2 incorrectly and go back to the Library.
-  2. Open the **Review** tab and tap **Mistakes** on that book.
-  3. Answer the question correctly, then go back.
+  2. Open the **Review** tab and select **Mistakes**, then tap the book.
+  3. Reset the question, answer correctly, then go back.
 - **Expected Outcome**:
   - **Mistakes** shows `1`, and practice opens at `1 / 1` on Question 2 with no **Chapters** button.
-  - After the correct answer, **Mistakes** shows `0` and is disabled. If the book has no other due or starred items, it disappears from **Review**, which then shows **Nothing to review**.
+  - After the correct answer, the book leaves **Mistakes**. With no remaining mistakes, the filter shows zero and the list displays **No mistakes**. The **Starred** filter stays available.
   - No new resume position is created; the Library card still continues the earlier practice position.
 
-#### Scenario 8.3: Due Cards
-- **Action**:
-  1. Answer a question incorrectly in Practice, wait one minute, then pull to refresh **Review**.
-  2. Tap **Due**.
-- **Expected Outcome**:
-  - **Due** counts the question once its SRS due time passes, the same count shown by the Library due badge.
-  - Practice opens on exactly the due questions, in book order.
+#### Scenario 8.3: Independent Review Sets
+
+1. Star a question in **Mistakes**.
+2. Reset it, answer correctly and return to **Review**.
+3. Verify the question remains in **Starred** and leaves **Mistakes**.
 
 ---
 
@@ -383,12 +379,12 @@ flutter run --flavor dev -t lib/main_dev.dart
 - **Action**:
   1. Start a **Test**, answer one question, and leave with Back.
   2. Start another **Test**, answer one question wrong, and **Submit**.
-  3. Tap **Practice Mistakes**, then go back to Book Detail.
-  4. Tap the test under **Recent Tests**.
+  3. Tap **Practice Mistakes**, then go back to the **Test** tab.
+  4. Tap the test under **Test History**.
 - **Expected Outcome**:
   - The abandoned test in step 1 changes neither the Library progress nor **Mistakes**.
-  - The submitted test shows its score and offers **Practice Mistakes**, which opens the book's Mistakes set.
-  - **Recent Tests** lists the submitted test with its score, date, correct count, and duration, and reopens the full results, including unanswered questions.
+  - The submitted test shows its score and offers **Practice Mistakes**, which opens only the questions answered incorrectly in that attempt. Verify that unrelated practice mistakes and skipped test questions are absent.
+  - **Test History** lists the submitted test with its score, date, correct count, and duration, and reopens the full results, including unanswered questions.
 
 #### Scenario 9.3: Test Tab Navigation and History Deletion
 - **Action**:
@@ -449,18 +445,18 @@ flutter run --flavor dev -t lib/main_dev.dart
 3. Export a backup from **Settings → Data & Storage → Export Library Backup**.
 4. Delete one book and reset another book's progress.
 5. Restore the `.gotitbackup` file from **Restore from Backup**.
-6. Verify the library, progress percentages, SRS due counts, review-set counts, starred questions, test history, AI chat history, and package images match the pre-delete state.
+6. Verify the library, progress percentages, review-set counts, starred questions, test history, AI chat history, and package images match the pre-delete state.
 
 ### Scenario 5.2: Rejected Restore
 
 1. Attempt to restore a truncated or renamed non-ZIP file with the `.gotitbackup` extension.
 2. Verify a clear error appears and the existing library remains unchanged.
 
-### Scenario 5.3: Schema Upgrade Preservation (v1 → v2)
+### Scenario 5.3: Schema Upgrade Preservation (v1 → v3)
 
 1. Install a 1.0.x build (schema v1). Answer several questions, bookmark one question, add a different question to a collection, and practice part of a collection.
 2. Install the new build without uninstalling.
-3. Verify the app opens normally and every answer, SRS due count, and AI chat is still present.
+3. Verify the app opens normally and every answer and AI chat is still present.
 4. Verify both the bookmarked and the collected question appear under **Review → Starred**, and the Library card's answered count matches the questions actually answered.
 5. Verify the whole-book practice position resumes where it was; the collection's practice position is no longer offered.
 
@@ -487,14 +483,14 @@ Before certifying a release candidate for production deployment, verify all gate
 - [ ] **Automated Tests**: `flutter test` completes with a 100% pass rate (all suites green, including the settings hub navigation and AI Tutor sub-page suites).
 - [ ] **Cold Start**: Clean app launch succeeds without unhandled exceptions or render overflow bars.
 - [ ] **All 7 Question Types**: Verified interactive answering on all 7 built-in demo packages.
-- [ ] **Audio & Haptics**: Ascending streak sounds (1~6), wrong buzzer, and confetti render without audio latency.
+- [ ] **Audio & Haptics**: Ascending streak sounds (1~6), short error tone, and confetti render without audio latency.
 - [ ] **AI Tutor Integration**: Verified streaming generation, stopping, and ADR-0008 follow-or-pin scrolling.
 - [ ] **Dark & Light Mode**: Verified visual contrast and typography across both modes.
 - [ ] **Hardware Security**: Verified an API key persists through app restart, is absent from every SharedPreferences value, and survives provider switching without a plaintext copy.
 - [ ] **Package Import**: Verified `.ezp` question banks import cleanly with image assets, duplicate imports are idempotent, and a corrupt archive leaves no book row.
 - [ ] **Review Loop**: Scenarios 8.1–8.3 and 9.1–9.2 pass: stars survive resets, mistakes leave the set when answered correctly, scoped resume positions stay independent, and tests grade only on submit.
-- [ ] **Backup Round-Trip**: Export a `.gotitbackup`, mutate the library, restore the backup, and verify banks, answers, SRS state, starred questions, test history, AI history, and package images are exactly restored.
-- [ ] **Upgrade Preservation**: Scenarios 5.3 and 5.4 pass: a v1 database and a v1 backup both upgrade to v2 with bookmarks and collected questions starred.
+- [ ] **Backup Round-Trip**: Export a `.gotitbackup`, mutate the library, restore the backup, and verify banks, answers, starred questions, test history, AI history, and package images are exactly restored.
+- [ ] **Upgrade Preservation**: Scenarios 5.3 and 5.4 pass: a v1 database and a v1 backup both upgrade to v3 with bookmarks and collected questions starred.
 - [ ] **Localization**: Switch between System, English, and 中文; verify navigation, settings, practice, review, test, and dialogs update immediately.
 - [ ] **Crash Recovery**: Force a startup secure-store/database failure and verify the retry screen appears without a white screen; verify a recorded diagnostic exists in the app support directory.
 - [ ] **Flavor Purity & Coexistence**: Confirm `dev` (`com.hihusky.gotit.dev`) and `prod` (`com.hihusky.gotit`) coexist with isolated data; confirm `prod` contains no demo banks, no QA seeding UI, and hides internal startup error details.

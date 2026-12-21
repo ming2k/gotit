@@ -403,11 +403,14 @@ class _GotItAppState extends State<GotItApp> {
                 builder: (_) => _buildMainNavigation(),
               );
               final resumeSession = widget.initialResumeSession;
-              if (resumeSession != null && !_consumedInitialResume) {
+              final resumeBookId = resumeSession?.bookId;
+              if (resumeSession != null &&
+                  resumeBookId != null &&
+                  !_consumedInitialResume) {
                 _consumedInitialResume = true;
                 final practiceRoute = MaterialPageRoute<void>(
                   builder: (_) => PracticeScreen(
-                    bookId: resumeSession.bookId,
+                    bookId: resumeBookId,
                     mode: resumeSession.mode,
                     scope: resumeSession.scope,
                   ),

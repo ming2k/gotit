@@ -10,7 +10,7 @@ import 'package:gotit/data/repositories/study_session_repository.dart';
 import 'package:gotit/data/repositories/user_answer_repository.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-import 'support/sqlite.dart';
+import '../support/sqlite.dart';
 
 void main() {
   setUpAll(useFfiSqlite);
@@ -180,9 +180,10 @@ void main() {
             isCompleted: completed,
             isActive: false,
           ),
+          paper: List.generate(3, (i) => Question(id: i + 1, bookId: 1)),
         );
       }
-      final tests = await sessions.getCompletedTests(1);
+      final tests = await sessions.getAllCompletedTests();
       expect(tests.map((t) => t.lastActiveTime), [3, 1]);
     });
   });

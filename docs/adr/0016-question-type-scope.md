@@ -84,5 +84,4 @@ ordered comparison. Image hotspot fails criterion 4.
 ## 5. References
 
 - [EZP Package Format](../reference/package-format.md#multiple_choice--true_false)
-- [SRS Algorithm](../reference/srs-algorithm.md)
 - [Manual Testing — Scenario 3.6](../dev/manual-testing.md#scenario-36-multi-select-choice)

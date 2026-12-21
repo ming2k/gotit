@@ -23,6 +23,22 @@ void main() {
       .confettiController
       .state;
 
+  // SQLite completes on the real clock. Pump frames until the keyed emitter
+  // appears without advancing the animation clock or assuming a disk latency.
+  Future<void> tapForBurst(WidgetTester tester, int burst) async {
+    final emitter = find.byKey(AppKeys.practiceConfettiBurst(burst));
+    await tester.runAsync(() async {
+      await tester.tap(find.byKey(AppKeys.quizChoiceCard('A')).hitTestable());
+      final wait = Stopwatch()..start();
+      do {
+        await tester.pump();
+        if (emitter.evaluate().isNotEmpty) return;
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      } while (wait.elapsed < const Duration(seconds: 5));
+    });
+    expect(emitter, findsOneWidget);
+  }
+
   Future<void> answer(
     WidgetTester tester, {
     required String choice,
@@ -32,7 +48,10 @@ void main() {
     // Real SQLite I/O must run outside the test's fake-async zone.
     await tester.runAsync(
       () => harness.setUp(
-        preferences: {SettingsRepository.keyConfettiEffect: confettiEnabled},
+        preferences: {
+          SettingsRepository.keyConfettiEffect: confettiEnabled,
+          SettingsRepository.keyAutoAdvance: false,
+        },
       ),
     );
     await tester.runAsync(harness.seedChemistryBook);
@@ -42,6 +61,10 @@ void main() {
       disableAnimations: disableAnimations,
     );
     expect(confettiState(tester), ConfettiControllerState.stopped);
+    if (choice == 'A' && confettiEnabled && !disableAnimations) {
+      await tapForBurst(tester, 1);
+      return;
+    }
     await harness.tapWithIo(
       tester,
       find.byKey(AppKeys.quizChoiceCard(choice)),
@@ -49,9 +72,26 @@ void main() {
     );
   }
 
-  testWidgets('plays for a correct answer when enabled', (tester) async {
+  testWidgets('each correct answer gets one burst even in quick succession', (
+    tester,
+  ) async {
+    final overlay = find.byKey(AppKeys.practiceConfetti);
     await answer(tester, choice: 'A');
     expect(confettiState(tester), ConfettiControllerState.playing);
+    final first = tester.state(overlay);
+    expect(tester.widget<ConfettiWidget>(overlay).emissionFrequency, 0);
+    await tester.tap(find.byKey(AppKeys.practiceNextButton));
+    await tester.pump();
+    // Finish the page transition and let the scrollable accept taps again.
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump();
+    expect(find.text('2 / 2'), findsOneWidget);
+    expect(tester.state(overlay), same(first));
+
+    await tapForBurst(tester, 2);
+    expect(tester.state(overlay), isNot(same(first)));
+    expect(confettiState(tester), ConfettiControllerState.playing);
+    expect(tester.widget<ConfettiWidget>(overlay).emissionFrequency, 0);
     await harness.drain(tester);
   });
 

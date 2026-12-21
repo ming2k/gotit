@@ -56,7 +56,7 @@ integration (`flutter/CMakeLists.txt`, `generated_plugin_registrant.*`,
   `PlatformFileDialog` stay available for a future desktop target. Linux is no
   longer part of that branch: `Platform.isLinux` is gone from the composition
   root and the integration test.
-- `test/platform_bootstrap_test.dart` keeps asserting WAL mode, foreign keys, and
+- `test/unit/platform_bootstrap_test.dart` keeps asserting WAL mode, foreign keys, and
   the single-root path policy against `databaseFactoryFfi`.
 
 No supported build selects those branches, but removing them would ripple through

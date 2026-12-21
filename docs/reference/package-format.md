@@ -82,6 +82,8 @@ Shared fields:
 | `explanation` | string | Optional solution commentary. |
 | `format` | string | Markdown dialect. Defaults to `"markdown"`. |
 
+In `multiple_choice`, `true_false`, `fill_blank` and `passage` content, reserve the literal token `{{blank}}` for a visible answer slot. For example, `A{{blank}}，B{{blank}}。` displays two slots. The same rule applies to nested questions. The number of slots has no effect on `answer` or grading. In `cloze`, `{{blank}}` still encodes the answer `blank`.
+
 ### `multiple_choice` / `true_false`
 
 ```json

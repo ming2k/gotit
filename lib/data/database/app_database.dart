@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
+import '../models/test_snapshot.dart';
+
 typedef SchemaMigration = Future<void> Function(DatabaseExecutor db);
 
 /// Executes ordered, append-only schema migrations.
@@ -40,10 +42,14 @@ class AppDatabase {
   /// discarded, see ADR-0006). v2 introduces `starred_questions` and scoped
   /// practice sessions (ADR-0017). Every schema change must add an entry to
   /// [migrations] and a migration test; it must never reset user data.
-  static const int schemaVersion = 2;
+  static const int schemaVersion = 4;
 
   /// Append-only migration registry, keyed by the version being introduced.
-  static const Map<int, SchemaMigration> migrations = {2: _migrateToV2};
+  static const Map<int, SchemaMigration> migrations = {
+    2: _migrateToV2,
+    3: _migrateToV3,
+    4: _migrateToV4,
+  };
 
   /// Shared with `BackupService`, which upgrades older backups in staging.
   static const SchemaMigrator migrator = SchemaMigrator(migrations);
@@ -53,8 +59,8 @@ class AppDatabase {
     'ai_chat_history',
     'ai_chat_sessions',
     'starred_questions',
+    'test_questions',
     'study_sessions',
-    'srs_reviews',
     'user_answers',
     'questions',
     'nodes',
@@ -181,6 +187,23 @@ class AppDatabase {
     await db.rawQuery('PRAGMA journal_mode = WAL;');
   }
 
+  /// The package directory belongs to every live book and archived attempt
+  /// referencing its content hash. Treat restored paths as untrusted.
+  static Future<Set<String>> referencedPackages(DatabaseExecutor db) async {
+    final rows = await db.rawQuery('''
+      SELECT contentHash FROM books UNION
+      SELECT testPackageHash FROM study_sessions WHERE testPackageHash IS NOT NULL
+    ''');
+    return {
+      for (final row in rows)
+        if (validPackageId(row['contentHash'] as String))
+          row['contentHash'] as String,
+    };
+  }
+
+  static bool validPackageId(String id) =>
+      RegExp(r'^[a-zA-Z0-9_-]+$').hasMatch(id);
+
   /// Creates the current canonical schema for a clean install.
   ///
   /// Every statement is idempotent so this is safe to call from tests and from
@@ -258,30 +281,7 @@ class AppDatabase {
     await _createUserAnswers(db, 'user_answers');
     await _indexUserAnswers(db);
 
-    // 5. srs_reviews
-    await db.execute('''
-      CREATE TABLE IF NOT EXISTS srs_reviews (
-        questionId INTEGER NOT NULL PRIMARY KEY,
-        bookId INTEGER NOT NULL,
-        intervalDays INTEGER NOT NULL,
-        easeFactor REAL NOT NULL,
-        repetitions INTEGER NOT NULL,
-        lapses INTEGER NOT NULL,
-        dueDate INTEGER,
-        lastReviewed INTEGER,
-        reviewState INTEGER NOT NULL,
-        FOREIGN KEY(questionId) REFERENCES questions(id) ON UPDATE NO ACTION ON DELETE CASCADE,
-        FOREIGN KEY(bookId) REFERENCES books(id) ON UPDATE NO ACTION ON DELETE CASCADE
-      );
-    ''');
-    await db.execute(
-      'CREATE INDEX IF NOT EXISTS index_srs_reviews_bookId ON srs_reviews (bookId);',
-    );
-    await db.execute(
-      'CREATE INDEX IF NOT EXISTS index_srs_reviews_dueDate ON srs_reviews (dueDate);',
-    );
-
-    // 6. ai_chat_sessions
+    // 5. ai_chat_sessions
     await db.execute('''
       CREATE TABLE IF NOT EXISTS ai_chat_sessions (
         id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
@@ -298,7 +298,7 @@ class AppDatabase {
       'CREATE INDEX IF NOT EXISTS index_ai_chat_sessions_questionId ON ai_chat_sessions (questionId);',
     );
 
-    // 7. ai_chat_history
+    // 6. ai_chat_history
     await db.execute('''
       CREATE TABLE IF NOT EXISTS ai_chat_history (
         id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
@@ -314,12 +314,13 @@ class AppDatabase {
       'CREATE INDEX IF NOT EXISTS index_ai_chat_history_sessionId ON ai_chat_history (sessionId);',
     );
 
-    // 8. starred_questions
+    // 7. starred_questions
     await _createStarredQuestions(db);
 
-    // 9. study_sessions
+    // 8. study_sessions
     await _createStudySessions(db, 'study_sessions');
     await _indexStudySessions(db);
+    await _createTestArchive(db);
   }
 
   static Future<void> _createUserAnswers(
@@ -362,12 +363,14 @@ class AppDatabase {
 
   static Future<void> _createStudySessions(
     DatabaseExecutor db,
-    String table,
-  ) async {
+    String table, {
+    bool legacy = false,
+  }) async {
     await db.execute('''
       CREATE TABLE IF NOT EXISTS $table (
         id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
-        bookId INTEGER NOT NULL,
+        bookId INTEGER ${legacy ? 'NOT NULL' : ''},
+        ${legacy ? '' : 'testBookName TEXT, testPackageHash TEXT,'}
         mode TEXT NOT NULL,
         startTime INTEGER NOT NULL,
         lastActiveTime INTEGER NOT NULL,
@@ -378,7 +381,7 @@ class AppDatabase {
         answersJson TEXT,
         elapsedSeconds INTEGER NOT NULL DEFAULT 0,
         nodeId TEXT,
-        FOREIGN KEY(bookId) REFERENCES books(id) ON UPDATE NO ACTION ON DELETE CASCADE
+        FOREIGN KEY(bookId) REFERENCES books(id) ON UPDATE NO ACTION ON DELETE ${legacy ? "CASCADE" : "SET NULL"}
       );
     ''');
   }
@@ -393,6 +396,95 @@ class AppDatabase {
       "CREATE UNIQUE INDEX IF NOT EXISTS index_study_sessions_active ON study_sessions (bookId, mode, IFNULL(nodeId, '')) WHERE isActive = 1;",
     );
   }
+
+  static Future<void> _createTestArchive(DatabaseExecutor db) async {
+    // Keep each question in a separate row to avoid reading an entire paper
+    // into a single SQLite cursor cell. Order lives in answersJson.
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS test_questions (
+        sessionId INTEGER NOT NULL REFERENCES study_sessions(id) ON DELETE CASCADE,
+        questionId INTEGER NOT NULL,
+        payload TEXT NOT NULL,
+        PRIMARY KEY (sessionId, questionId)
+      )
+    ''');
+    await db.execute('''
+      CREATE TRIGGER IF NOT EXISTS delete_book_sessions BEFORE DELETE ON books
+      BEGIN
+        DELETE FROM study_sessions WHERE bookId = OLD.id
+          AND (mode <> 'Test' OR isCompleted = 0);
+      END
+    ''');
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS index_test_package ON study_sessions(testPackageHash)
+      WHERE testPackageHash IS NOT NULL
+    ''');
+  }
+
+  static Future<void> _migrateToV4(DatabaseExecutor db) async {
+    await _createStudySessions(db, 'study_sessions_v4');
+    await db.execute('''
+      INSERT INTO study_sessions_v4 (
+        id, bookId, mode, startTime, lastActiveTime, currentIndex, totalQuestions,
+        isCompleted, isActive, answersJson, elapsedSeconds, nodeId,
+        testBookName, testPackageHash
+      )
+      SELECT s.id, s.bookId, s.mode, s.startTime, s.lastActiveTime, s.currentIndex,
+        s.totalQuestions, s.isCompleted, s.isActive, s.answersJson, s.elapsedSeconds, s.nodeId,
+        COALESCE(NULLIF(TRIM(b.name), ''), b.sourceName), b.contentHash
+      FROM study_sessions s LEFT JOIN books b ON s.mode = 'Test' AND b.id = s.bookId
+    ''');
+    await db.execute('DROP TABLE study_sessions');
+    await db.execute('ALTER TABLE study_sessions_v4 RENAME TO study_sessions');
+    await _indexStudySessions(db);
+    await _createTestArchive(db);
+
+    // Legacy attempts only recorded ids. Never substitute a different book's
+    // question when the original is unavailable.
+    var cursor = 0;
+    while (true) {
+      final sessions = await db.query(
+        'study_sessions',
+        columns: ['id', 'bookId', 'answersJson'],
+        where: "mode = 'Test' AND id > ?",
+        whereArgs: [cursor],
+        orderBy: 'id',
+        limit: 50,
+      );
+      if (sessions.isEmpty) break;
+      for (final session in sessions) {
+        cursor = session['id'] as int;
+        final ids = TestSnapshot.decode(session['answersJson'] as String?)
+            .map((e) => e.questionId)
+            .toSet()
+            .toList();
+        for (var start = 0; start < ids.length; start += 400) {
+          final chunk = ids.skip(start).take(400).toList();
+          final rows = await db.rawQuery(
+            '''
+            SELECT q.*, p.content AS parentContent FROM questions q
+            LEFT JOIN questions p ON p.id = q.parentId AND p.bookId = q.bookId
+            WHERE q.bookId = ? AND q.id IN (${List.filled(chunk.length, '?').join(',')})
+          ''',
+            [session['bookId'], ...chunk],
+          );
+          final batch = db.batch();
+          for (final row in rows) {
+            batch.insert(
+              'test_questions',
+              TestSnapshot.questionRow(cursor, row),
+            );
+          }
+          await batch.commit(noResult: true);
+        }
+      }
+    }
+  }
+
+  // SQLite drops the table's indexes with it. Practice answers and stars
+  // are independent and remain the only sources of review membership.
+  static Future<void> _migrateToV3(DatabaseExecutor db) =>
+      db.execute('DROP TABLE IF EXISTS srs_reviews');
 
   /// v1 → v2: stars move out of `user_answers` and absorb collections, and
   /// practice sessions become scoped by chapter (ADR-0017 §2.7).
@@ -429,7 +521,7 @@ class AppDatabase {
     await db.execute('DROP TABLE collections');
 
     // A collection-scoped session has no v2 scope; it stays as history only.
-    await _createStudySessions(db, 'study_sessions_v2');
+    await _createStudySessions(db, 'study_sessions_v2', legacy: true);
     await db.execute('''
       INSERT INTO study_sessions_v2 (
         id, bookId, mode, startTime, lastActiveTime, currentIndex,

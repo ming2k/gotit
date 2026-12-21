@@ -72,7 +72,7 @@ void main() {
       expect(props['onTap'], 'has onTap');
     });
 
-    test('ChoiceQuestionView reports identity, type, and responses', () {
+    test('ChoiceQuestionView reports identity, type, and response count', () {
       final props = _describe(
         const ChoiceQuestionView(
           question: multiSelectQuestion,
@@ -83,7 +83,8 @@ void main() {
       expect(props['questionId'], '2');
       expect(props['questionType'], 'multipleChoice');
       expect(props['multiSelect'], 'multi-select');
-      expect(props['responses'], 'A');
+      expect(props['responseCount'], '1');
+      expect(props.containsKey('responses'), isFalse);
       expect(props['onSubmit'], isNull, reason: 'null callbacks are hidden');
     });
 

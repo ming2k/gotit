@@ -19,6 +19,9 @@ abstract final class EzpSpec {
   /// Content format assumed when a question or choice omits `format`.
   static const String defaultContentFormat = 'markdown';
 
+  /// A visual slot in non-cloze stems. It has no grading semantics.
+  static const String blankMarker = '{{blank}}';
+
   /// Deepest allowed nesting of `children` below a root node (root = depth 0).
   static const int maxNodeDepth = 10;
 

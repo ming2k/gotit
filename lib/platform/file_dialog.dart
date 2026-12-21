@@ -13,6 +13,12 @@ import 'package:path_provider/path_provider.dart';
 abstract interface class FileDialogPort {
   Future<File?> pickFile({required List<String> extensions, String? title});
 
+  /// Opens a multi-select dialog, preferring Downloads where supported.
+  Future<List<File>> pickFiles({
+    required List<String> extensions,
+    String? title,
+  });
+
   /// Returns `null` when the user cancels.
   Future<File?> saveFile({
     required String suggestedName,
@@ -41,13 +47,51 @@ class PlatformFileDialog implements FileDialogPort {
       return file == null ? null : File(file.path);
     }
 
-    final picked = await picker.FilePicker.pickFiles(
+    final picked = await picker.FilePicker.pickFile(
       type: picker.FileType.custom,
       allowedExtensions: extensions,
       dialogTitle: title,
     );
-    final path = picked.isEmpty ? null : picked.first.path;
+    final path = picked?.path;
     return path == null ? null : File(path);
+  }
+
+  @override
+  Future<List<File>> pickFiles({
+    required List<String> extensions,
+    String? title,
+  }) async {
+    if (useNativeDialogs) {
+      final files = await openFiles(
+        initialDirectory: await _downloadsPath(),
+        acceptedTypeGroups: [
+          XTypeGroup(label: title ?? 'Supported files', extensions: extensions),
+        ],
+      );
+      return [for (final file in files) File(file.path)];
+    }
+
+    // Mobile document providers control the starting folder. Keep the
+    // original extension even when Android reports a generic MIME type.
+    final files = await picker.FilePicker.pickFiles(
+      type: picker.FileType.custom,
+      allowedExtensions: extensions,
+      dialogTitle: title,
+    );
+    return [
+      for (final file in files)
+        if (file.path case final path?) File(path),
+    ];
+  }
+
+  Future<String?> _downloadsPath() async {
+    try {
+      final downloads = await getDownloadsDirectory();
+      if (downloads != null && await downloads.exists()) return downloads.path;
+    } catch (_) {
+      // The native dialog can still open at its default location.
+    }
+    return null;
   }
 
   @override

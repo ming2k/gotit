@@ -215,6 +215,7 @@ void main() {
     await pumpSettings(tester, size: const Size(800, 2000));
     await openSettingsPage(tester, 'Practice & Feedback');
 
+    expect(settingsRepo.hapticMode.name, 'standard');
     expect(settingsRepo.autoAdvance, true);
     await tester.tap(find.text('Auto Advance'));
     await tester.pumpAndSettle();
@@ -239,7 +240,7 @@ void main() {
     );
     await openSettingsPage(tester, 'Practice & Feedback');
 
-    expect(find.byKey(AppKeys.switchHapticFeedback), findsNothing);
+    expect(find.byKey(AppKeys.hapticModeTile), findsNothing);
     expect(find.byKey(AppKeys.switchSoundEffects), findsOneWidget);
   });
 

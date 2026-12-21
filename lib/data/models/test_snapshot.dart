@@ -25,13 +25,34 @@ class TestSnapshotEntry {
 /// Every question of the exam is recorded in exam order, so history can show
 /// unanswered questions too (ADR-0017 §2.5).
 abstract final class TestSnapshot {
+  static Map<String, Object?> questionRow(
+    int sessionId,
+    Map<String, Object?> question,
+  ) => {
+    'sessionId': sessionId,
+    'questionId': question['id'],
+    'payload': jsonEncode(question),
+  };
+
+  static Question decodeQuestion(String payload) {
+    final row = jsonDecode(payload) as Map<String, dynamic>;
+    return Question.fromMap(
+      row,
+      parentContent: row['parentContent'] as String?,
+    );
+  }
+
   static String encode(List<Question> questions, Map<int, UserAnswer> answers) {
+    return encodeIds(questions.map((q) => q.id), answers);
+  }
+
+  static String encodeIds(Iterable<int> ids, Map<int, UserAnswer> answers) {
     return jsonEncode([
-      for (final question in questions)
+      for (final id in ids)
         {
-          'questionId': question.id,
-          'responses': answers[question.id]?.responses ?? const <String>[],
-          'isCorrect': answers[question.id]?.isCorrect,
+          'questionId': id,
+          'responses': answers[id]?.responses ?? const <String>[],
+          'isCorrect': answers[id]?.isCorrect,
         },
     ]);
   }
@@ -48,7 +69,9 @@ abstract final class TestSnapshot {
     if (decoded is! List) return const [];
     return [
       for (final item in decoded)
-        if (item is Map && item['questionId'] is int)
+        if (item is Map &&
+            item['questionId'] is int &&
+            (item['isCorrect'] == null || item['isCorrect'] is bool))
           TestSnapshotEntry(
             questionId: item['questionId'] as int,
             responses: item['responses'] is List

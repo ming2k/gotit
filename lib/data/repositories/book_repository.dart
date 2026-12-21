@@ -6,6 +6,22 @@ class BookRepository {
 
   BookRepository(this._db);
 
+  Future<Set<String>> referencedPackages() async =>
+      AppDatabase.referencedPackages(await _db.database);
+
+  Future<bool> referencesPackage(String hash) async {
+    final db = await _db.database;
+    final rows = await db.rawQuery(
+      '''
+      SELECT 1 FROM books WHERE contentHash = ?
+      UNION ALL SELECT 1 FROM study_sessions WHERE testPackageHash = ?
+      LIMIT 1
+    ''',
+      [hash, hash],
+    );
+    return rows.isNotEmpty;
+  }
+
   Future<List<Book>> getBooks({String query = ''}) async {
     final db = await _db.database;
     final trimmed = query.trim();

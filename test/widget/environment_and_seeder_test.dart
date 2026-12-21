@@ -24,7 +24,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-import 'support/sqlite.dart';
+import '../support/sqlite.dart';
 
 Uint8List _buildDemoArchive(String title) {
   final data = jsonEncode({

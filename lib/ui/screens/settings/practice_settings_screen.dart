@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/constants/app_keys.dart';
+import '../../../data/models/haptic_mode.dart';
 import '../../../data/repositories/settings_repository.dart';
 import '../../../l10n/l10n.dart';
 import '../../../platform/app_capabilities.dart';
@@ -11,6 +12,63 @@ import 'components/settings_widgets.dart';
 /// Second-level settings screen: interaction toggles and feedback effects.
 class PracticeSettingsScreen extends StatelessWidget {
   const PracticeSettingsScreen({super.key});
+
+  String _label(AppLocalizations strings, HapticMode mode) => switch (mode) {
+    HapticMode.off => strings.hapticOff,
+    HapticMode.gentle => strings.hapticGentle,
+    HapticMode.standard => strings.hapticStandard,
+  };
+
+  Future<void> _chooseHaptics(BuildContext context) async {
+    final settings = context.read<SettingsRepository>();
+    final strings = context.l10n;
+    final mode = await showDialog<HapticMode>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: Text(strings.hapticFeedback),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+        children: [
+          for (final option in HapticMode.values)
+            Semantics(
+              selected: option == settings.hapticMode,
+              child: SimpleDialogOption(
+                key: AppKeys.hapticOption(option.name),
+                onPressed: () => Navigator.pop(context, option),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: Row(
+                    children: [
+                      Icon(
+                        option == settings.hapticMode
+                            ? Icons.radio_button_checked
+                            : Icons.radio_button_unchecked,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(_label(strings, option)),
+                            if (option != HapticMode.off)
+                              Text(
+                                option == HapticMode.gentle
+                                    ? strings.hapticGentleHint
+                                    : strings.hapticStandardHint,
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+    if (mode != null && context.mounted) await settings.setHapticMode(mode);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -79,14 +137,15 @@ class PracticeSettingsScreen extends StatelessWidget {
                 ),
                 if (capabilities.haptics) ...[
                   const SettingsDivider(),
-                  SettingsSwitchTile(
-                    key: AppKeys.switchHapticFeedback,
+                  SettingsTile(
+                    key: AppKeys.hapticModeTile,
                     leading: const SettingsIconBadge(
                       icon: Icons.vibration_rounded,
                     ),
                     title: context.l10n.hapticFeedback,
-                    value: settings.hapticFeedback,
-                    onChanged: (val) => settings.setHapticFeedback(val),
+                    value: _label(context.l10n, settings.hapticMode),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => _chooseHaptics(context),
                   ),
                 ],
                 const SettingsDivider(),

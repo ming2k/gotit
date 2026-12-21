@@ -1,5 +1,9 @@
 import '../database/app_database.dart';
+import '../models/book.dart';
+import '../models/question.dart';
 import '../models/study_session.dart';
+import '../models/test_snapshot.dart';
+import '../models/user_answer.dart';
 
 class StudySessionRepository {
   static const String modePractice = 'Practice';
@@ -68,7 +72,7 @@ class StudySessionRepository {
     final result = <int, StudySession>{};
     for (final row in rows) {
       final session = StudySession.fromMap(row);
-      result.putIfAbsent(session.bookId, () => session);
+      result.putIfAbsent(session.bookId!, () => session);
     }
     return result;
   }
@@ -91,32 +95,34 @@ class StudySessionRepository {
     return StudySession.fromMap(rows.first);
   }
 
-  /// Submitted tests of a book, newest first.
-  Future<List<StudySession>> getCompletedTests(int bookId) async {
-    final db = await _db.database;
-    final rows = await db.query(
-      'study_sessions',
-      where: 'bookId = ? AND mode = ? AND isCompleted = 1',
-      whereArgs: [bookId, modeTest],
-      orderBy: 'lastActiveTime DESC',
-    );
-    return rows.map(StudySession.fromMap).toList();
-  }
-
-  /// All submitted tests across every existing book, newest first.
+  /// All submitted tests including deleted books, newest first.
   Future<List<StudySession>> getAllCompletedTests() async {
     final db = await _db.database;
     final rows = await db.rawQuery(
       '''
       SELECT s.*
       FROM study_sessions s
-      INNER JOIN books b ON b.id = s.bookId
       WHERE s.mode = ? AND s.isCompleted = 1
       ORDER BY s.lastActiveTime DESC
       ''',
       [modeTest],
     );
     return rows.map(StudySession.fromMap).toList();
+  }
+
+  Future<Map<int, Question>> getTestQuestions(int sessionId) async {
+    final db = await _db.database;
+    final rows = await db.query(
+      'test_questions',
+      where: 'sessionId = ?',
+      whereArgs: [sessionId],
+    );
+    return {
+      for (final row in rows)
+        row['questionId'] as int: TestSnapshot.decodeQuestion(
+          row['payload'] as String,
+        ),
+    };
   }
 
   Future<void> deleteSession(int sessionId) async {
@@ -138,12 +144,30 @@ class StudySessionRepository {
 
   /// Inserts a new session, retiring any active session of the same book,
   /// mode, and scope first, because the partial unique index allows only one.
-  Future<int> saveSession(StudySession session) async {
+  Future<int> saveSession(StudySession session, {List<Question>? paper}) async {
+    final bookId = session.bookId;
+    if (bookId == null) {
+      throw ArgumentError('A new session needs a source book');
+    }
+    final isTest = session.mode == modeTest;
+    if (isTest != (paper != null) ||
+        (paper != null &&
+            (paper.isEmpty ||
+                paper.length != session.totalQuestions ||
+                paper.any((q) => q.bookId != session.bookId || q.id <= 0)))) {
+      throw ArgumentError('A test requires its complete paper from one book');
+    }
+    final data = session.toMap();
+    final frozen = paper
+        ?.map((q) => {...q.toMap(), 'parentContent': q.parentContent})
+        .toList();
+    if (paper != null) data['answersJson'] = TestSnapshot.encode(paper, {});
+
     final db = await _db.database;
     return db.transaction((txn) async {
       if (session.isActive) {
         final (where, whereArgs) = _activeScopeWhere(
-          session.bookId,
+          bookId,
           session.mode,
           session.nodeId,
         );
@@ -154,18 +178,33 @@ class StudySessionRepository {
           whereArgs: whereArgs,
         );
       }
-      return txn.insert('study_sessions', session.toMap());
+      if (frozen == null) return txn.insert('study_sessions', data);
+      final book = Book.fromMap(
+        (await txn.query(
+          'books',
+          where: 'id = ?',
+          whereArgs: [session.bookId],
+        )).single,
+      );
+      final id = await txn.insert('study_sessions', {
+        ...data,
+        'testBookName': book.displayName,
+        'testPackageHash': book.contentHash,
+      });
+      final batch = txn.batch();
+      for (final row in frozen) {
+        batch.insert('test_questions', TestSnapshot.questionRow(id, row));
+      }
+      await batch.commit(noResult: true);
+      return id;
     });
   }
 
-  Future<void> updateSessionProgress(
+  Future<void> updatePracticePosition(
     int sessionId,
     int currentIndex,
-    int totalQuestions, {
-    String? answersJson,
-    int? elapsedSeconds,
-  }) async {
-    if (sessionId <= 0) return;
+    int totalQuestions,
+  ) async {
     final db = await _db.database;
     await db.update(
       'study_sessions',
@@ -173,12 +212,64 @@ class StudySessionRepository {
         'currentIndex': currentIndex,
         'totalQuestions': totalQuestions,
         'lastActiveTime': DateTime.now().millisecondsSinceEpoch,
-        'answersJson': ?answersJson,
-        'elapsedSeconds': ?elapsedSeconds,
       },
-      where: 'id = ?',
-      whereArgs: [sessionId],
+      where: 'id = ? AND mode = ? AND isActive = 1 AND isCompleted = 0',
+      whereArgs: [sessionId, modePractice],
     );
+  }
+
+  /// Capture the answers before yielding. Submission closes the attempt in
+  /// the same write so a late draft cannot replace a completed snapshot.
+  Future<void> saveTestSnapshot({
+    required int sessionId,
+    required int bookId,
+    required Map<int, UserAnswer> answers,
+    required int currentIndex,
+    required int elapsedSeconds,
+    required bool submit,
+  }) async {
+    final captured = {
+      for (final entry in answers.entries)
+        entry.key: entry.value.copyWith(
+          responses: List.of(entry.value.responses),
+        ),
+    };
+    final db = await _db.database;
+    await db.transaction((txn) async {
+      const where =
+          'id = ? AND bookId = ? AND mode = ? AND isActive = 1 AND isCompleted = 0';
+      final args = [sessionId, bookId, modeTest];
+      final rows = await txn.query(
+        'study_sessions',
+        columns: ['answersJson', 'totalQuestions'],
+        where: where,
+        whereArgs: args,
+      );
+      if (rows.isEmpty) throw StateError('Test session is no longer active');
+      final ids = TestSnapshot.decode(rows.single['answersJson'] as String?)
+          .map((e) => e.questionId)
+          .toList();
+      if (ids.isEmpty ||
+          ids.length != rows.single['totalQuestions'] ||
+          !ids.toSet().containsAll(captured.keys)) {
+        throw StateError('Answers do not match the test paper');
+      }
+      final snapshot = TestSnapshot.encodeIds(ids, captured);
+      final updated = await txn.update(
+        'study_sessions',
+        {
+          'currentIndex': currentIndex,
+          'lastActiveTime': DateTime.now().millisecondsSinceEpoch,
+          'answersJson': snapshot,
+          'elapsedSeconds': elapsedSeconds,
+          if (submit) 'isCompleted': 1,
+          if (submit) 'isActive': 0,
+        },
+        where: where,
+        whereArgs: args,
+      );
+      if (updated != 1) throw StateError('Test session is no longer active');
+    });
   }
 
   Future<void> clearBookSessions(int bookId) async {

@@ -12,12 +12,10 @@ import '../../../data/models/book.dart';
 import '../../../data/models/practice_scope.dart';
 import '../../../data/models/question.dart';
 import '../../../data/models/study_session.dart';
-import '../../../data/models/test_snapshot.dart';
 import '../../../data/models/user_answer.dart';
 import '../../../data/repositories/book_repository.dart';
 import '../../../data/repositories/question_repository.dart';
 import '../../../data/repositories/settings_repository.dart';
-import '../../../data/repositories/study_result_repository.dart';
 import '../../../data/repositories/study_session_repository.dart';
 import '../../../domain/services/package_service.dart';
 import '../../../l10n/l10n.dart';
@@ -27,6 +25,7 @@ import '../../common/confirmation_dialog.dart';
 import '../../common/empty_state.dart';
 import '../../common/error_state.dart';
 import '../../common/markdown_view.dart';
+import '../../common/study_controls.dart';
 import '../practice/components/choice_question_view.dart';
 import '../practice/components/cloze_input_view.dart';
 import '../practice/practice_screen.dart';
@@ -84,7 +83,6 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
   late final BookRepository _bookRepo;
   late final QuestionRepository _questionRepo;
   late final StudySessionRepository _sessionRepo;
-  late final StudyResultRepository _resultRepo;
   late final PackageService _packageService;
 
   Book? _book;
@@ -109,7 +107,6 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
     _bookRepo = BookRepository(database);
     _questionRepo = QuestionRepository(database);
     _sessionRepo = StudySessionRepository(database);
-    _resultRepo = StudyResultRepository(database);
     _packageService =
         widget.packageService ??
         PackageService(
@@ -136,7 +133,7 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
   }
 
   void _tick() {
-    if (!mounted || _isSubmitted || _isLoading) return;
+    if (!mounted || _isSubmitted || _isSubmitting || _isLoading) return;
     setState(() {
       _elapsedSeconds = DateTime.now().difference(_startedAt).inSeconds;
     });
@@ -197,13 +194,13 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
           totalQuestions: selectedQuestions.length,
           nodeId: widget.nodeId,
         ),
+        paper: selectedQuestions,
       );
 
+      if (!mounted) return;
       _startedAt = DateTime.now();
       _timer?.cancel();
       _timer = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
-
-      if (!mounted) return;
       setState(() {
         _book = book;
         _questions = selectedQuestions;
@@ -220,9 +217,12 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _answerQuestion(List<String> responses, bool? isCorrect) async {
-    if (_isSubmitted || _currentIndex >= _questions.length) return;
+    if (_isSubmitted || _isSubmitting || _currentIndex >= _questions.length) {
+      return;
+    }
     final q = _questions[_currentIndex];
-
+    // Confirm the input without disclosing correctness before submission.
+    context.confirmSelection();
     setState(() {
       _answers[q.id] = UserAnswer(
         questionId: q.id,
@@ -236,13 +236,7 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
     // Only the session snapshot is kept current; tests never mutate practice
     // progress (ADR-0018).
     try {
-      await _sessionRepo.updateSessionProgress(
-        _sessionId,
-        _currentIndex,
-        _questions.length,
-        answersJson: TestSnapshot.encode(_questions, _answers),
-        elapsedSeconds: _elapsedSeconds,
-      );
+      await _saveSnapshot(submit: false);
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -255,6 +249,16 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _saveSnapshot({required bool submit}) =>
+      _sessionRepo.saveTestSnapshot(
+        sessionId: _sessionId,
+        bookId: widget.bookId,
+        answers: _answers,
+        currentIndex: _currentIndex,
+        elapsedSeconds: _elapsedSeconds,
+        submit: submit,
+      );
+
   Future<void> _finishTest() async {
     final confirmed = await ConfirmationDialog.show(
       context: context,
@@ -266,19 +270,11 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
       confirmText: context.l10n.submit,
     );
 
-    if (!confirmed || _isSubmitting) return;
+    if (!mounted || !confirmed || _isSubmitting || _isSubmitted) return;
 
     setState(() => _isSubmitting = true);
     try {
-      await _resultRepo.persistTestResults(
-        sessionId: _sessionId,
-        bookId: widget.bookId,
-        questions: _questions,
-        answers: _answers,
-        currentIndex: _currentIndex,
-        totalQuestions: _questions.length,
-        elapsedSeconds: _elapsedSeconds,
-      );
+      await _saveSnapshot(submit: true);
       _timer?.cancel();
       if (mounted) {
         setState(() {
@@ -362,9 +358,7 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
     final total = _questions.length;
     final currentQ = _questions[_currentIndex];
     final currentAns = _answers[currentQ.id];
-    final stem = currentQ.questionType == QuestionType.cloze
-        ? ClozeTemplate.parse(currentQ.content).stemMarkdown
-        : currentQ.content;
+    final stem = currentQ.displayStem;
     final isLast = _currentIndex == total - 1;
 
     return Scaffold(
@@ -415,50 +409,75 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
       ),
       body: Column(
         children: [
-          LinearProgressIndicator(value: (_currentIndex + 1) / total),
           InkWell(
             key: AppKeys.testQuestionMapButton,
             onTap: _openQuestionMap,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-              child: Row(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+              child: Column(
                 children: [
-                  Text(
-                    '${_currentIndex + 1} / $total',
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      context.l10n.questionAnsweredCount(_answers.length),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.end,
-                      style: theme.textTheme.labelMedium?.copyWith(
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.grid_view_rounded,
+                        size: 20,
+                        color: theme.colorScheme.primary,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          '${_currentIndex + 1} / $total',
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        flex: 2,
+                        child: Text(
+                          context.l10n.questionAnsweredCount(_answers.length),
+                          textAlign: TextAlign.end,
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 2),
+                      Icon(
+                        Icons.expand_more_rounded,
+                        size: 18,
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
-                    ),
+                    ],
                   ),
-                  const SizedBox(width: 2),
-                  Icon(
-                    Icons.expand_more_rounded,
-                    size: 18,
-                    color: theme.colorScheme.onSurfaceVariant,
+                  const SizedBox(height: 12),
+                  LinearProgressIndicator(
+                    value: _answers.length / total,
+                    semanticsLabel: context.l10n.questionAnsweredCount(
+                      _answers.length,
+                    ),
+                    minHeight: 6,
+                    borderRadius: BorderRadius.circular(6),
+                    stopIndicatorRadius: 0,
+                    backgroundColor: theme.colorScheme.surfaceContainerHighest,
                   ),
                 ],
               ),
             ),
           ),
-          Divider(height: 1, color: theme.colorScheme.outlineVariant),
           Expanded(
             child: SingleChildScrollView(
-              key: ValueKey(currentQ.id),
+              key: AppKeys.testQuestionBody(currentQ.id),
               padding: const EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  if (currentQ.displayPassage case final passage?
+                      when passage.isNotEmpty) ...[
+                    MarkdownView(data: passage, imageBasePath: _imageBasePath),
+                    const SizedBox(height: 16),
+                  ],
                   MarkdownView(
                     data: stem,
                     imageBasePath: _imageBasePath,
@@ -483,6 +502,7 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
                       question: currentQ,
                       responses: currentAns?.responses ?? const [],
                       showAnswer: false,
+                      onSelectionChanged: context.confirmSelection,
                       imageBasePath: _imageBasePath,
                       onSubmit: (responses) => _answerQuestion(
                         responses,
@@ -511,7 +531,7 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
                       child: OutlinedButton(
                         key: AppKeys.testPrevButton,
                         style: OutlinedButton.styleFrom(
-                          minimumSize: const Size.fromHeight(48),
+                          minimumSize: const Size.fromHeight(52),
                         ),
                         onPressed: _currentIndex > 0
                             ? () => _goTo(_currentIndex - 1)
@@ -524,7 +544,7 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
                       child: FilledButton(
                         key: AppKeys.testNextButton,
                         style: FilledButton.styleFrom(
-                          minimumSize: const Size.fromHeight(48),
+                          minimumSize: const Size.fromHeight(52),
                         ),
                         onPressed: _isSubmitting
                             ? null
@@ -547,7 +567,12 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
   }
 
   void _goTo(int index) {
-    if (index < 0 || index >= _questions.length) return;
+    if (_isSubmitting ||
+        _isSubmitted ||
+        index < 0 ||
+        index >= _questions.length) {
+      return;
+    }
     setState(() => _currentIndex = index);
   }
 
@@ -648,10 +673,11 @@ class _QuestionMapCell extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
-          child: SizedBox(
-            width: 44,
-            height: 44,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
             child: Center(
+              widthFactor: 1.2,
+              heightFactor: 1.2,
               child: Text(
                 '$number',
                 style: TextStyle(

@@ -38,14 +38,6 @@
   "closeSearchTooltip": "Close search",
   "importPackageTooltip": "Import Package",
   "questionBanks": "Question Banks",
-  "dueCount": "{count} due",
-  "@dueCount": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "questionOf": "Question {current} of {total}",
   "@questionOf": {
     "placeholders": {
@@ -82,18 +74,10 @@
       }
     }
   },
-  "dueCountShort": "{count} due",
-  "@dueCountShort": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "quickActions": "Quick Actions",
   "importingPackage": "Importing Package",
   "deleteQuestionBank": "Delete Question Bank",
-  "deleteBookAllProgress": "Are you sure you want to delete \"{name}\"? All progress will be lost.",
+  "deleteBookAllProgress": "Delete “{name}” and its practice data? Submitted tests and their resources will be kept.",
   "@deleteBookAllProgress": {
     "placeholders": {
       "name": {
@@ -101,7 +85,7 @@
       }
     }
   },
-  "deleteBookSimple": "Are you sure you want to delete \"{name}\"?",
+  "deleteBookSimple": "Delete “{name}” and its practice data? Submitted tests and their resources will be kept.",
   "@deleteBookSimple": {
     "placeholders": {
       "name": {
@@ -190,10 +174,10 @@
   },
   "practiceAllChapter": "Practice All Chapter Questions",
   "clearStudyRecords": "Clear Study Records",
-  "clearRecordsMessage": "Clear all answers, practice positions, test history, AI chats and SRS schedules for this book? Starred questions are kept. This cannot be undone.",
+  "clearRecordsMessage": "Clear all answers, practice positions, test history and AI chats for this book? Starred questions are kept. This cannot be undone.",
   "clearRecords": "Clear Records",
   "deleteBook": "Delete Book",
-  "deleteBookAllData": "Are you sure you want to delete \"{name}\"? All data will be permanently deleted.",
+  "deleteBookAllData": "Delete “{name}” and its practice data? Submitted tests and their resources will be kept.",
   "@deleteBookAllData": {
     "placeholders": {
       "name": {
@@ -217,7 +201,7 @@
   "resetThisQuestion": "Reset this question",
   "resetAllQuestions": "Reset all practice answers",
   "resetAllQuestionsTitle": "Reset all practice answers?",
-  "resetAllQuestionsMessage": "Clear every practice answer in “{name}”? Practice positions, stars, tests, review schedules and AI chats will be kept. This cannot be undone.",
+  "resetAllQuestionsMessage": "Clear every practice answer in “{name}”? Practice positions, stars, tests and AI chats will be kept. This cannot be undone.",
   "@resetAllQuestionsMessage": {
     "placeholders": {
       "name": {
@@ -436,6 +420,11 @@
   "progressBar": "Progress Bar",
   "soundEffects": "Sound Effects",
   "ascendingPitch": "Ascending Pitch Streak",
+  "hapticOff": "Off",
+  "hapticGentle": "Gentle",
+  "hapticStandard": "Standard",
+  "hapticGentleHint": "Only when you check an answer",
+  "hapticStandardHint": "Selections, answers and streaks",
   "hapticFeedback": "Haptic Feedback",
   "confettiCelebration": "Confetti Celebration",
   "examTestMode": "Exam & Test Mode",
@@ -488,7 +477,7 @@
   "sampleDataDescription": "Seeds 7 verified question banks covering Multiple Choice, True/False, Fill in Blank, Cloze, Flashcards, and Reading Passage.",
   "builtInDemoBanks": "Built-in Demo Banks",
   "backupRestore": "Backup & Restore",
-  "backupDescription": "Exports a complete .gotitbackup archive containing your library, progress, SRS schedule, starred questions, AI history, and package images. The app never uploads this archive; it is handed to your share sheet.",
+  "backupDescription": "Exports a complete .gotitbackup archive containing your library, progress, starred questions, AI history, and package images. The app never uploads this archive; it is handed to your share sheet.",
   "exportBackup": "Export Library Backup",
   "restoreBackup": "Restore from Backup",
   "storageMetrics": "Storage Metrics",
@@ -520,7 +509,7 @@
   },
   "selectBackup": "Select a GotIt backup",
   "restoreLibraryBackup": "Restore Library Backup",
-  "restoreMessage": "This replaces every question bank, answer record, SRS schedule, starred question, and AI conversation with the contents of the backup. The current data is kept as a rollback file only until the restore finishes. This cannot be undone afterwards.",
+  "restoreMessage": "This replaces every question bank, answer record, starred question, and AI conversation with the contents of the backup. The current data is kept as a rollback file only until the restore finishes. This cannot be undone afterwards.",
   "restoreBackupConfirm": "Restore Backup",
   "validatingBackup": "Validating backup...",
   "restoreComplete": "Restore complete",
@@ -613,6 +602,7 @@
   "noTestsYetMessage": "Configure a test above to evaluate yourself.",
   "noBanksForTest": "No question banks",
   "noBanksForTestMessage": "Import a question bank in Library to start testing.",
+  "archivedQuestionUnavailable": "The original question is no longer available.",
   "deleteTestRecord": "Delete Test Record?",
   "deleteTestRecordMessage": "This test result will be permanently removed.",
   "done": "Done",

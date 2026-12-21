@@ -13,7 +13,6 @@ import '../../../data/models/user_answer.dart';
 import '../../../data/repositories/book_repository.dart';
 import '../../../data/repositories/chat_repository.dart';
 import '../../../data/repositories/node_repository.dart';
-import '../../../data/repositories/srs_repository.dart';
 import '../../../data/repositories/study_session_repository.dart';
 import '../../../data/repositories/user_answer_repository.dart';
 import '../../../domain/services/package_service.dart';
@@ -48,7 +47,6 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
   late final BookRepository _bookRepo;
   late final NodeRepository _nodeRepo;
   late final StudySessionRepository _sessionRepo;
-  late final SrsRepository _srsRepo;
   late final UserAnswerRepository _answerRepo;
   late final ChatRepository _chatRepo;
   late final PackageService _packageService;
@@ -68,7 +66,6 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
     _bookRepo = BookRepository(database);
     _nodeRepo = NodeRepository(database);
     _sessionRepo = StudySessionRepository(database);
-    _srsRepo = SrsRepository(database);
     _answerRepo = UserAnswerRepository(database);
     _chatRepo = ChatRepository(database);
     _packageService = PackageService(
@@ -161,7 +158,6 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
     if (confirmed) {
       await _answerRepo.clearBookProgress(widget.bookId);
       await _sessionRepo.clearBookSessions(widget.bookId);
-      await _srsRepo.clearBookSrs(widget.bookId);
       await _chatRepo.clearBookChats(widget.bookId);
       _loadData();
       widget.onUpdated?.call();
