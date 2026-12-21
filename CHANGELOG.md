@@ -6,7 +6,7 @@ semantic versioning.
 
 ## [Unreleased]
 
-## [1.2.0] - 2026-12-21
+## [1.2.1] - 2026-12-21
 
 ### Fixed
 

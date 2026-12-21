@@ -227,9 +227,8 @@ class _HomeScreenState extends State<HomeScreen> {
       ImportStatus.cancelled => '',
     };
     if (results.length == 1) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(message(results.single))),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message(results.single))));
       return;
     }
     await showDialog<void>(
