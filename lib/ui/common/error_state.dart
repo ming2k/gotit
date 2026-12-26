@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/constants/app_keys.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/l10n.dart';
 
 class ErrorState extends StatelessWidget {
@@ -20,8 +21,8 @@ class ErrorState extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
-              Icons.cloud_off_rounded,
-              size: 42,
+              AppIcons.offline,
+              size: AppIconSize.emptyState,
               color: theme.colorScheme.onSurfaceVariant,
             ),
             const SizedBox(height: 14),

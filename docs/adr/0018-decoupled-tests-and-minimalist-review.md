@@ -97,4 +97,4 @@ Apply Occam's Razor and strict separation of concerns across the top-level surfa
 - [ADR-0017: Practice-Centered Review Loop](0017-practice-centered-review-loop.md)
 - [ADR-0002: Settings Information Architecture and Navigation Ergonomics](0002-settings-information-architecture-and-navigation.md)
 - [Database Design](../explanation/database-design.md)
-- [Manual Testing Guide](../dev/manual-testing.md)
+- [Manual Testing Guide](../dev/guides/manual-testing.md)

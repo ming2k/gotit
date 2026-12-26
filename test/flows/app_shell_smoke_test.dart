@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gotit/core/constants/app_keys.dart';
+import 'package:gotit/core/theme/app_icons.dart';
 import 'package:gotit/core/theme/app_theme.dart';
 import 'package:gotit/data/database/app_database.dart';
 import 'package:gotit/data/repositories/book_repository.dart';
@@ -22,7 +23,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import '../support/sqlite.dart';
 
 void main() {
-  setUpAll(useFfiSqlite);
+  setUpAll(useWidgetSqlite);
 
   testWidgets('MainNavigationScreen smoke test', (WidgetTester tester) async {
     SharedPreferences.setMockInitialValues({});
@@ -56,32 +57,29 @@ void main() {
       database: appDb,
     );
 
-    await tester.runAsync(() async {
-      await tester.pumpWidget(
-        MultiProvider(
-          providers: [
-            ChangeNotifierProvider.value(value: settingsRepo),
-            Provider<AppDatabase>.value(value: appDb),
-            Provider<AppPaths>.value(value: DirectoryAppPaths(tmp)),
-            Provider<FileDialogPort>.value(
-              value: PlatformFileDialog(useNativeDialogs: false),
-            ),
-          ],
-          child: MaterialApp(
-            localizationsDelegates: appLocalizationsDelegates,
-            supportedLocales: AppLocalizations.supportedLocales,
-            theme: AppTheme.lightTheme,
-            home: MainNavigationScreen(
-              bookRepository: bookRepo,
-              sessionRepository: sessionRepo,
-              reviewRepository: reviewRepo,
-              packageService: packageService,
-            ),
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: settingsRepo),
+          Provider<AppDatabase>.value(value: appDb),
+          Provider<AppPaths>.value(value: DirectoryAppPaths(tmp)),
+          Provider<FileDialogPort>.value(
+            value: PlatformFileDialog(useNativeDialogs: false),
+          ),
+        ],
+        child: MaterialApp(
+          localizationsDelegates: appLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          theme: AppTheme.lightTheme,
+          home: MainNavigationScreen(
+            bookRepository: bookRepo,
+            sessionRepository: sessionRepo,
+            reviewRepository: reviewRepo,
+            packageService: packageService,
           ),
         ),
-      );
-      await Future.delayed(const Duration(milliseconds: 300));
-    });
+      ),
+    );
     await tester.pumpAndSettle();
 
     expect(find.text('Library'), findsNWidgets(2));
@@ -99,7 +97,7 @@ void main() {
     // without any capsule pill indicator or switch highlight.
     expect(tester.getSize(find.byType(NavigationBar)).height, 50);
     final navBarRect = tester.getRect(find.byType(NavigationBar));
-    final iconRect = tester.getRect(find.byIcon(Icons.book_rounded));
+    final iconRect = tester.getRect(find.byIcon(AppIcons.librarySelected));
     final labelRect = tester.getRect(find.text('Library').last);
     // Reasonable top gap from icon to up edge
     expect(iconRect.top - navBarRect.top, lessThanOrEqualTo(7.0));
@@ -126,13 +124,8 @@ void main() {
     expect(find.text('THEME'), findsOneWidget);
     expect(find.byType(NavigationBar), findsOneWidget);
 
-    // Switch to Library tab while inside Appearance subpage. Revealing the tab
-    // refreshes it from the database, so let real I/O complete.
-    await tester.runAsync(() async {
-      await tester.tap(find.text('Library').last);
-      await tester.pump();
-      await Future.delayed(const Duration(milliseconds: 200));
-    });
+    // Reveal the library while Appearance is still open in Settings.
+    await tester.tap(find.byKey(AppKeys.navLibrary));
     await tester.pumpAndSettle();
     expect(find.byKey(AppKeys.settingsTileAppearance), findsNothing);
 
@@ -155,10 +148,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(AppKeys.settingsTileAppearance), findsOneWidget);
 
-    await tester.runAsync(() async {
-      await Future.delayed(const Duration(milliseconds: 300));
-      await db.close();
-    });
+    await db.close();
   });
 
   testWidgets(
@@ -195,32 +185,29 @@ void main() {
         database: appDb,
       );
 
-      await tester.runAsync(() async {
-        await tester.pumpWidget(
-          MultiProvider(
-            providers: [
-              ChangeNotifierProvider.value(value: settingsRepo),
-              Provider<AppDatabase>.value(value: appDb),
-              Provider<AppPaths>.value(value: DirectoryAppPaths(tmp)),
-              Provider<FileDialogPort>.value(
-                value: PlatformFileDialog(useNativeDialogs: false),
-              ),
-            ],
-            child: MaterialApp(
-              localizationsDelegates: appLocalizationsDelegates,
-              supportedLocales: AppLocalizations.supportedLocales,
-              theme: AppTheme.lightTheme,
-              home: MainNavigationScreen(
-                bookRepository: bookRepo,
-                sessionRepository: sessionRepo,
-                reviewRepository: reviewRepo,
-                packageService: packageService,
-              ),
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider.value(value: settingsRepo),
+            Provider<AppDatabase>.value(value: appDb),
+            Provider<AppPaths>.value(value: DirectoryAppPaths(tmp)),
+            Provider<FileDialogPort>.value(
+              value: PlatformFileDialog(useNativeDialogs: false),
+            ),
+          ],
+          child: MaterialApp(
+            localizationsDelegates: appLocalizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            theme: AppTheme.lightTheme,
+            home: MainNavigationScreen(
+              bookRepository: bookRepo,
+              sessionRepository: sessionRepo,
+              reviewRepository: reviewRepo,
+              packageService: packageService,
             ),
           ),
-        );
-        await Future.delayed(const Duration(milliseconds: 300));
-      });
+        ),
+      );
       await tester.pumpAndSettle();
 
       // Navigate to Settings tab
@@ -245,10 +232,7 @@ void main() {
       expect(find.byKey(AppKeys.settingsTileAppearance), findsNothing);
       expect(find.text('Library'), findsWidgets);
 
-      await tester.runAsync(() async {
-        await Future.delayed(const Duration(milliseconds: 300));
-        await db.close();
-      });
+      await db.close();
     },
   );
 }

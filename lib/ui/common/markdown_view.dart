@@ -3,9 +3,12 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_math_fork/flutter_math.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:markdown/markdown.dart' as md;
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
+
+import '../../core/theme/app_icons.dart';
 
 /// Mirrors `MarkdownStyleSheet.fromTheme` for a [material_ui] [ThemeData].
 ///
@@ -21,7 +24,8 @@ MarkdownStyleSheet _styleSheetFromTheme(ThemeData theme) {
     p: bodyMedium,
     pPadding: EdgeInsets.zero,
     code: bodyMedium!.copyWith(
-      backgroundColor: theme.cardTheme.color,
+      color: theme.colorScheme.onSurface,
+      backgroundColor: theme.colorScheme.surfaceContainerHighest,
       fontFamily: 'monospace',
       fontSize: bodyMedium.fontSize! * 0.85,
     ),
@@ -129,171 +133,77 @@ class MarkdownView extends StatelessWidget {
     final baseStyle = style ?? theme.textTheme.bodyLarge ?? const TextStyle();
     final textColor = color ?? baseStyle.color ?? theme.colorScheme.onSurface;
 
-    if (dense || !data.contains(r'$')) {
-      return MarkdownBody(
-        data: data,
-        softLineBreak: dense,
-        inlineSyntaxes: dense
-            ? [_ChineseStrongSyntax(), _ChatMathSyntax()]
-            : null,
-        builders: {if (dense) 'math': _ChatMathBuilder()},
-        selectable: selectable,
-        imageBuilder: _buildImage,
-        styleSheet: _denseOverrides(
-          _styleSheetFromTheme(theme).copyWith(
-            p: baseStyle.copyWith(
-              color: textColor,
-              fontSize: baseStyle.fontSize ?? 16,
-              height: _lineHeight,
-            ),
-            code: TextStyle(
-              fontFamily: 'monospace',
-              fontSize: 14,
-              backgroundColor: theme.colorScheme.surfaceContainerHighest,
-            ),
-            codeblockDecoration: BoxDecoration(
-              color: theme.colorScheme.surfaceContainerLow,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(
-                color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
-              ),
+    return MarkdownBody(
+      data: data,
+      softLineBreak: dense,
+      inlineSyntaxes: [_ChineseStrongSyntax(), _MathSyntax()],
+      builders: {'math': _MathBuilder()},
+      selectable: selectable,
+      imageBuilder: _buildImage,
+      styleSheet: _denseOverrides(
+        _styleSheetFromTheme(theme).copyWith(
+          p: baseStyle.copyWith(
+            color: textColor,
+            fontSize: baseStyle.fontSize ?? 16,
+            height: _lineHeight,
+          ),
+          code: TextStyle(
+            color: theme.colorScheme.onSurface,
+            fontFamily: 'monospace',
+            fontSize: 14,
+            backgroundColor: theme.colorScheme.surfaceContainerHighest,
+          ),
+          codeblockDecoration: BoxDecoration(
+            color: theme.colorScheme.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
             ),
           ),
-          baseStyle,
-          textColor,
         ),
-      );
-    }
-
-    // When text contains LaTeX math notation ($...$ or $$...$$)
-    final lines = data.split('\n');
-    final List<Widget> widgets = [];
-
-    for (final line in lines) {
-      final trimmed = line.trim();
-      if (trimmed.isEmpty) {
-        widgets.add(const SizedBox(height: 8));
-        continue;
-      }
-
-      // Display math $$...$$
-      if (trimmed.startsWith(r'$$') &&
-          trimmed.endsWith(r'$$') &&
-          trimmed.length > 4) {
-        final formula = trimmed.substring(2, trimmed.length - 2).trim();
-        widgets.add(
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Center(
-              child: Math.tex(
-                formula,
-                mathStyle: MathStyle.display,
-                textStyle: baseStyle.copyWith(color: textColor, fontSize: 18),
-                onErrorFallback: (err) =>
-                    Text(trimmed, style: baseStyle.copyWith(color: textColor)),
-              ),
-            ),
-          ),
-        );
-        continue;
-      }
-
-      // Inline math and mixed text
-      if (trimmed.contains(r'$')) {
-        final spans = _parseLatexSpans(
-          trimmed,
-          baseStyle.copyWith(color: textColor),
-        );
-        widgets.add(
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 2),
-            child: selectable
-                ? SelectableText.rich(TextSpan(children: spans))
-                : Text.rich(TextSpan(children: spans)),
-          ),
-        );
-      } else {
-        widgets.add(
-          MarkdownBody(
-            data: line,
-            selectable: selectable,
-            imageBuilder: _buildImage,
-            styleSheet: _styleSheetFromTheme(theme).copyWith(
-              p: baseStyle.copyWith(
-                color: textColor,
-                fontSize: baseStyle.fontSize ?? 16,
-                height: _lineHeight,
-              ),
-            ),
-          ),
-        );
-      }
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: widgets,
+        baseStyle,
+        textColor,
+      ),
     );
   }
 
-  List<InlineSpan> _parseLatexSpans(String text, TextStyle baseTextStyle) {
-    final List<InlineSpan> spans = [];
-    final regex = RegExp(r'(\$\$[\s\S]+?\$\$|\$.+?\$)');
-    int lastMatchEnd = 0;
-
-    for (final match in regex.allMatches(text)) {
-      if (match.start > lastMatchEnd) {
-        spans.add(
-          TextSpan(
-            text: text.substring(lastMatchEnd, match.start),
-            style: baseTextStyle,
-          ),
-        );
-      }
-
-      final matchText = match.group(0)!;
-      final bool isBlock =
-          matchText.startsWith(r'$$') && matchText.endsWith(r'$$');
-      final formula = isBlock
-          ? matchText.substring(2, matchText.length - 2).trim()
-          : matchText.substring(1, matchText.length - 1).trim();
-
-      spans.add(
-        WidgetSpan(
-          alignment: PlaceholderAlignment.middle,
-          child: Math.tex(
-            formula,
-            mathStyle: isBlock ? MathStyle.display : MathStyle.text,
-            textStyle: baseTextStyle,
-            onErrorFallback: (_) => Text(matchText, style: baseTextStyle),
-          ),
-        ),
-      );
-      lastMatchEnd = match.end;
-    }
-
-    if (lastMatchEnd < text.length) {
-      spans.add(
-        TextSpan(text: text.substring(lastMatchEnd), style: baseTextStyle),
-      );
-    }
-
-    return spans;
-  }
-
   Widget _buildImage(Uri uri, String? title, String? alt) {
+    final label = alt?.trim();
+    Widget onError(BuildContext _, Object _, StackTrace? _) =>
+        label == null || label.isEmpty
+        ? const Icon(AppIcons.missingImage)
+        : Text(label);
+
+    // Flutter's raster codec cannot decode SVG. Inspect only the path so
+    // query parameters and fragments do not affect decoder selection.
+    final isSvg = p.extension(uri.path).toLowerCase() == '.svg';
     if (uri.scheme == 'http' || uri.scheme == 'https') {
-      return Image.network(uri.toString());
+      return isSvg
+          ? SvgPicture.network(
+              uri.toString(),
+              semanticsLabel: label,
+              errorBuilder: onError,
+            )
+          : Image.network(
+              uri.toString(),
+              semanticLabel: label,
+              errorBuilder: onError,
+            );
     }
-    if (imageBasePath != null) {
-      final localPath = p.join(imageBasePath!, uri.path);
-      final file = File(localPath);
-      if (file.existsSync()) {
-        return Image.file(file);
-      }
+
+    final base = imageBasePath;
+    if (base == null ||
+        uri.hasScheme ||
+        uri.hasAuthority ||
+        uri.hasAbsolutePath) {
+      return const SizedBox.shrink();
     }
-    return const SizedBox.shrink();
+    final path = p.joinAll([base, ...uri.pathSegments]);
+    if (!p.isWithin(base, path)) return const SizedBox.shrink();
+    final file = File(path);
+    return isSvg
+        ? SvgPicture.file(file, semanticsLabel: label, errorBuilder: onError)
+        : Image.file(file, semanticLabel: label, errorBuilder: onError);
   }
 
   @override
@@ -342,8 +252,8 @@ class _ChineseStrongSyntax extends md.InlineSyntax {
   }
 }
 
-class _ChatMathSyntax extends md.InlineSyntax {
-  _ChatMathSyntax()
+class _MathSyntax extends md.InlineSyntax {
+  _MathSyntax()
     : super(r'\$\$([\s\S]+?)\$\$|\$([^\n$]+?)\$', startCharacter: 36);
 
   @override
@@ -353,7 +263,7 @@ class _ChatMathSyntax extends md.InlineSyntax {
   }
 }
 
-class _ChatMathBuilder extends MarkdownElementBuilder {
+class _MathBuilder extends MarkdownElementBuilder {
   @override
   Widget visitElementAfterWithContext(
     BuildContext context,
@@ -373,9 +283,11 @@ class _ChatMathBuilder extends MarkdownElementBuilder {
         onErrorFallback: (_) => Text(raw, style: parentStyle),
       ),
     );
-    if (display) return Center(child: formula);
     return Text.rich(
-      WidgetSpan(alignment: PlaceholderAlignment.middle, child: formula),
+      WidgetSpan(
+        alignment: PlaceholderAlignment.middle,
+        child: display ? Center(child: formula) : formula,
+      ),
     );
   }
 }

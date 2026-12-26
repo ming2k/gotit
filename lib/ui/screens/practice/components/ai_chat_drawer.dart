@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/constants/app_keys.dart';
+import '../../../../core/theme/app_icons.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/app_tokens.dart';
 import '../../../../data/models/chat_message.dart';
@@ -227,29 +228,17 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
     final l10n = context.l10n;
     final q = _chat.question;
     return [
-      _Suggestion('explain', l10n.aiPromptExplain, Icons.menu_book_rounded),
+      _Suggestion('explain', l10n.aiPromptExplain, AppIcons.explanation),
       if (q.hasAnswer)
-        _Suggestion(
-          'why_answer',
-          l10n.aiPromptWhyAnswer,
-          Icons.help_outline_rounded,
-        ),
+        _Suggestion('why_answer', l10n.aiPromptWhyAnswer, AppIcons.help),
       if (q.isChoiceBased)
         _Suggestion(
           'wrong_options',
           l10n.aiPromptWrongOptions,
-          Icons.rule_rounded,
+          AppIcons.compareAnswers,
         ),
-      _Suggestion(
-        'step_by_step',
-        l10n.aiPromptStepByStep,
-        Icons.format_list_numbered_rounded,
-      ),
-      _Suggestion(
-        'key_concept',
-        l10n.aiPromptKeyConcept,
-        Icons.lightbulb_outline_rounded,
-      ),
+      _Suggestion('step_by_step', l10n.aiPromptStepByStep, AppIcons.steps),
+      _Suggestion('key_concept', l10n.aiPromptKeyConcept, AppIcons.keyConcept),
     ];
   }
 
@@ -364,8 +353,8 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
                                 ),
                                 const SizedBox(width: AppSpacing.xsmall),
                                 Icon(
-                                  Icons.expand_more_rounded,
-                                  size: 16,
+                                  AppIcons.expand,
+                                  size: AppIconSize.caption,
                                   color: scheme.onSurfaceVariant,
                                 ),
                               ],
@@ -379,14 +368,14 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
               ),
               _HeaderAction(
                 key: AppKeys.aiChatNewSessionButton,
-                icon: Icons.add_comment_outlined,
+                icon: AppIcons.newChat,
                 tooltip: l10n.newSession,
                 onPressed: _isLoading ? null : _createSession,
               ),
               if (_currentSession != null)
                 _HeaderAction(
                   key: AppKeys.aiChatClearButton,
-                  icon: Icons.delete_outline_rounded,
+                  icon: AppIcons.delete,
                   tooltip: l10n.deleteCurrentSession,
                   onPressed: _isLoading
                       ? null
@@ -488,8 +477,8 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
                 )
               else
                 Material(
-                  color: theme.colorScheme.surface,
-                  shape: AppShapes.cardShape(theme.colorScheme),
+                  color: theme.colorScheme.inset,
+                  shape: AppShapes.cardShape,
                   clipBehavior: Clip.antiAlias,
                   child: Column(
                     children: [
@@ -509,7 +498,7 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
                               children: [
                                 Icon(
                                   suggestion.icon,
-                                  size: 20,
+                                  size: AppIconSize.list,
                                   color: theme.colorScheme.primary,
                                 ),
                                 const SizedBox(width: AppSpacing.medium),
@@ -521,8 +510,8 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
                                 ),
                                 const SizedBox(width: AppSpacing.small),
                                 Icon(
-                                  Icons.north_east_rounded,
-                                  size: 16,
+                                  AppIcons.useSuggestion,
+                                  size: AppIconSize.caption,
                                   color: theme.colorScheme.onSurfaceVariant,
                                 ),
                               ],
@@ -708,7 +697,7 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
             _isLoading
                 ? _ComposerButton(
                     key: AppKeys.aiChatCancelButton,
-                    icon: Icons.stop_rounded,
+                    icon: AppIcons.stop,
                     tooltip: l10n.stopGenerating,
                     background: theme.colorScheme.onSurface,
                     foreground: theme.colorScheme.surface,
@@ -721,7 +710,7 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
                           _historyReady && value.text.trim().isNotEmpty;
                       return _ComposerButton(
                         key: AppKeys.aiChatSendButton,
-                        icon: Icons.arrow_upward_rounded,
+                        icon: AppIcons.send,
                         tooltip: l10n.send,
                         background: canSend
                             ? theme.colorScheme.primary
@@ -787,7 +776,7 @@ class _TutorBadge extends StatelessWidget {
         borderRadius: AppShapes.card,
       ),
       child: Icon(
-        Icons.auto_awesome_rounded,
+        AppIcons.tutor,
         color: scheme.onPrimaryContainer,
         size: size * 0.5,
       ),
@@ -810,7 +799,7 @@ class _HeaderAction extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return IconButton(
-      icon: Icon(icon, size: 19),
+      icon: Icon(icon, size: AppIconSize.list),
       tooltip: tooltip,
       onPressed: onPressed,
       color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -841,7 +830,7 @@ class _CloseButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return IconButton(
-      icon: const Icon(Icons.close_rounded, size: 16),
+      icon: const Icon(AppIcons.close, size: AppIconSize.caption),
       tooltip: tooltip,
       onPressed: onPressed,
       style: IconButton.styleFrom(
@@ -951,8 +940,8 @@ class _AssistantMessage extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(top: 2),
               child: Icon(
-                Icons.error_outline_rounded,
-                size: 16,
+                AppIcons.error,
+                size: AppIconSize.caption,
                 color: scheme.error,
               ),
             ),
@@ -1105,7 +1094,7 @@ class _RetryButton extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     return TextButton.icon(
       onPressed: onPressed,
-      icon: const Icon(Icons.refresh_rounded, size: 16),
+      icon: const Icon(AppIcons.retry, size: AppIconSize.caption),
       label: Text(label),
       style: TextButton.styleFrom(
         foregroundColor: scheme.error,
@@ -1127,7 +1116,17 @@ abstract class _LoopingState<T extends StatefulWidget> extends State<T>
   late final AnimationController controller = AnimationController(
     vsync: this,
     duration: period,
-  )..repeat();
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      if (controller.isAnimating) controller.stop();
+    } else if (!controller.isAnimating) {
+      controller.repeat();
+    }
+  }
 
   @override
   void dispose() {
@@ -1162,7 +1161,7 @@ class _ThinkingSparkState extends _LoopingState<_ThinkingSpark> {
           child: Transform.scale(scale: 0.85 + 0.2 * breath, child: child),
         );
       },
-      child: Icon(Icons.auto_awesome_rounded, size: 16, color: color),
+      child: Icon(AppIcons.tutor, size: AppIconSize.caption, color: color),
     );
   }
 }
@@ -1268,8 +1267,8 @@ class _JumpToLatestButton extends StatelessWidget {
             width: 48,
             height: 48,
             child: Icon(
-              Icons.arrow_downward_rounded,
-              size: 18,
+              AppIcons.scrollToEnd,
+              size: AppIconSize.inline,
               color: scheme.onSurface,
             ),
           ),
@@ -1300,7 +1299,7 @@ class _ComposerButton extends StatelessWidget {
     return IconButton(
       tooltip: tooltip,
       onPressed: onPressed,
-      icon: Icon(icon, size: 18),
+      icon: Icon(icon, size: AppIconSize.inline),
       style: IconButton.styleFrom(
         fixedSize: const Size(34, 34),
         minimumSize: const Size(34, 34),

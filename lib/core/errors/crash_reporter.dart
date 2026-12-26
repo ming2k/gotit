@@ -8,6 +8,8 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 
+import '../../platform/app_paths.dart';
+
 final RegExp _secretPattern = RegExp(
   r'(sk-[A-Za-z0-9_-]{8,}|AIza[0-9A-Za-z_-]{20,}|Bearer\s+[A-Za-z0-9._-]{8,})',
 );
@@ -36,7 +38,10 @@ class CrashContext {
     'platform': platform,
   };
 
-  static Future<CrashContext> load(int schemaVersion) async {
+  static Future<CrashContext> load(
+    int schemaVersion, {
+    String? platform,
+  }) async {
     var appVersion = 'unknown';
     var buildNumber = '0';
     try {
@@ -50,7 +55,7 @@ class CrashContext {
       appVersion: appVersion,
       buildNumber: buildNumber,
       schemaVersion: schemaVersion,
-      platform: Platform.operatingSystem,
+      platform: platform ?? Platform.operatingSystem,
     );
   }
 }
@@ -81,15 +86,21 @@ class LocalCrashReporter implements CrashReporter {
   static const int maxBytes = 5 * 1024 * 1024;
 
   final CrashContext context;
+  final AppPaths? paths;
   Future<void> _writeQueue = Future.value();
   File? _file;
 
-  LocalCrashReporter(this.context);
+  LocalCrashReporter(this.context, {this.paths});
 
   @override
   Future<void> initialize() async {
-    final support = await getApplicationSupportDirectory();
-    final directory = Directory(p.join(support.path, 'diagnostics'));
+    final Directory directory;
+    if (paths != null) {
+      directory = await paths!.diagnosticsRoot();
+    } else {
+      final support = await getApplicationSupportDirectory();
+      directory = Directory(p.join(support.path, 'diagnostics'));
+    }
     await directory.create(recursive: true);
     _file = File(p.join(directory.path, 'crash.log'));
   }
@@ -274,10 +285,11 @@ class CompositeCrashReporter implements CrashReporter {
 
 Future<CrashReporter> createCrashReporter(
   CrashContext context, {
+  AppPaths? paths,
   String? environment,
   String flavor = 'prod',
 }) async {
-  final local = LocalCrashReporter(context);
+  final local = LocalCrashReporter(context, paths: paths);
   const dsn = String.fromEnvironment('SENTRY_DSN');
   if (dsn.isEmpty) {
     await local.initialize();

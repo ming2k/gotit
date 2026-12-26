@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gotit/core/errors/crash_reporter.dart';
 import 'package:gotit/data/database/app_database.dart';
 import 'package:gotit/data/models/book.dart';
 import 'package:gotit/data/repositories/book_repository.dart';
@@ -33,6 +34,22 @@ void main() {
           (await paths.diagnosticsRoot()).path,
           p.join(root.path, 'diagnostics'),
         );
+
+        final reporter = LocalCrashReporter(
+          const CrashContext(
+            appVersion: '1.2.1',
+            buildNumber: '7',
+            schemaVersion: AppDatabase.schemaVersion,
+            platform: 'test',
+          ),
+          paths: paths,
+        );
+        await reporter.initialize();
+        reporter.recordError(StateError('boom'), null, operation: 'test');
+        final logFile = await reporter.diagnosticsFile();
+        expect(logFile?.path, p.join(root.path, 'diagnostics', 'crash.log'));
+        expect(await logFile!.readAsString(), contains('boom'));
+        await reporter.dispose();
       },
     );
 

@@ -13,6 +13,7 @@ import 'package:gotit/ui/screens/practice/components/flashcard_view.dart';
 import 'package:gotit/ui/screens/practice/components/node_picker_sheet.dart';
 import 'package:gotit/ui/screens/practice/components/overview_sheet.dart';
 import 'package:gotit/ui/screens/practice/components/quiz_choice_card.dart';
+import 'package:gotit/ui/screens/settings/components/provider_logo.dart';
 import 'package:gotit/ui/screens/settings/components/settings_widgets.dart';
 import 'package:gotit/ui/screens/test/test_result_view.dart';
 import 'package:material_ui/material_ui.dart';
@@ -152,12 +153,9 @@ void main() {
         child: Column(
           children: [
             SettingsNavTile(
-              leading: const SettingsIconBadge(
-                icon: Icons.auto_awesome,
-                color: Colors.purple,
-              ),
+              leading: const ProviderLogo(providerId: 'opencode-go'),
               title: 'Provider and model selection',
-              value: 'Gemini 3.8 Flash (tiered reasoning)',
+              value: 'OpenCode Go · DeepSeek V4.1 Flash',
               onTap: () {},
             ),
             SettingsSwitchTile(
@@ -264,6 +262,18 @@ void main() {
             ),
           ),
         );
+        final first = find.byKey(AppKeys.overviewItem(0));
+        await tester.scrollUntilVisible(
+          first,
+          80,
+          scrollable: find.descendant(
+            of: find.byType(OverviewSheet),
+            matching: find.byType(Scrollable),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final cell = tester.getSize(first);
+        expect(cell.shortestSide, greaterThanOrEqualTo(48));
       });
 
       testWidgets('NodePickerSheet lays out ($variant)', (tester) async {

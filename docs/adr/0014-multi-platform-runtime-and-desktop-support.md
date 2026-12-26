@@ -201,5 +201,5 @@ The release workflow packages `build/linux/x64/release/bundle` as
 
 - [Supported Platforms Reference](../reference/supported-platforms.md)
 - [ADR-0012: Environment Flavors and Pure Production Builds](0012-environment-flavors-and-pure-production.md)
-- [Build & Release Guide](../dev/build-and-release.md)
-- [Manual Testing Guide](../dev/manual-testing.md)
+- [Build & Release Guide](../dev/guides/build-and-release.md)
+- [Manual Testing Guide](../dev/guides/manual-testing.md)

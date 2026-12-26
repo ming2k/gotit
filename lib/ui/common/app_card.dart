@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_theme.dart';
 
-class MnemoraCard extends StatelessWidget {
+class AppCard extends StatelessWidget {
   final Widget child;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
@@ -11,7 +11,7 @@ class MnemoraCard extends StatelessWidget {
   final EdgeInsetsGeometry margin;
   final Color? color;
 
-  const MnemoraCard({
+  const AppCard({
     super.key,
     required this.child,
     this.onTap,
@@ -34,8 +34,7 @@ class MnemoraCard extends StatelessWidget {
         padding: margin,
         child: Material(
           color: cardColor,
-          shape:
-              theme.cardTheme.shape ?? AppShapes.cardShape(theme.colorScheme),
+          shape: theme.cardTheme.shape ?? AppShapes.cardShape,
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: onTap,

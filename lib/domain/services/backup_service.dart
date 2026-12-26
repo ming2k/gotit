@@ -426,7 +426,7 @@ class BackupService {
       }
       await packagesRoot.parent.create(recursive: true);
       if (await stagedPackages.exists()) {
-        await stagedPackages.rename(packagesRoot.path);
+        await _moveDirectory(stagedPackages, packagesRoot);
       } else {
         await packagesRoot.create(recursive: true);
       }
@@ -574,6 +574,33 @@ class BackupService {
           await file.delete();
         } catch (_) {}
       }
+    }
+  }
+
+  /// Moves [source] to [destination], falling back to a recursive copy when
+  /// [workRoot] and [packagesRoot] reside on different mount points (EXDEV).
+  static Future<void> _moveDirectory(
+    Directory source,
+    Directory destination,
+  ) async {
+    try {
+      await source.rename(destination.path);
+    } on FileSystemException {
+      await destination.create(recursive: true);
+      await for (final entity in source.list(
+        recursive: true,
+        followLinks: false,
+      )) {
+        final relative = p.relative(entity.path, from: source.path);
+        final targetPath = p.join(destination.path, relative);
+        if (entity is Directory) {
+          await Directory(targetPath).create(recursive: true);
+        } else if (entity is File) {
+          await File(targetPath).parent.create(recursive: true);
+          await entity.copy(targetPath);
+        }
+      }
+      await source.delete(recursive: true);
     }
   }
 

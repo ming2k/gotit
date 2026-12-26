@@ -15,7 +15,7 @@ GotIt is local-first. The following data is stored only on your device unless
 you explicitly export it:
 
 - Imported question banks and package images.
-- Answer history, study sessions, test results, starred questions, and spaced-repetition schedules.
+- Answer history, study sessions, archived test papers and results, and starred questions.
 - AI Tutor conversation history.
 - Application preferences.
 
@@ -27,8 +27,8 @@ Keychain credentials use the `first_unlock_this_device` accessibility class.
 
 When you use the AI Tutor, the question context you enable, your prompt, and the
 conversation history are sent directly to the AI provider you configure
-(OpenAI, Google AI Studio, DeepSeek, Estuary, or a custom gateway). The provider's
-own privacy policy and terms apply. GotIt does not operate an intermediary
+(DeepSeek, OpenCode Go, Google AI Studio, OpenAI, or a custom gateway). The
+provider's own privacy policy and terms apply. GotIt does not operate an intermediary
 server and does not receive a copy of those requests.
 
 API keys are stored only in the platform secure store (Android KeyStore / iOS

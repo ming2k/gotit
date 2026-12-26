@@ -60,9 +60,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get retry => 'Retry';
 
   @override
-  String get backToBook => 'Back to Book';
-
-  @override
   String get manage => 'Manage';
 
   @override
@@ -223,13 +220,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get startPractice => 'Start Practice';
 
   @override
-  String get simulatedTest => 'Simulated Test';
-
-  @override
-  String get simulatedTestSubtitle =>
-      'Timed mock exam with scored assessment report';
-
-  @override
   String get previewFlashcards => 'Preview Flashcards';
 
   @override
@@ -355,7 +345,43 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tapToFlipBack => 'Tap to flip back';
 
   @override
-  String get selectAllThatApply => 'Select all that apply';
+  String selectionCount(int count) {
+    return '$count selected';
+  }
+
+  @override
+  String missedChoices(String keys) {
+    return 'Missed $keys';
+  }
+
+  @override
+  String wrongChoices(String keys) {
+    return 'Incorrect $keys';
+  }
+
+  @override
+  String get nextWithoutChecking => 'Next question, keep selection';
+
+  @override
+  String get practiceUpdateFailed => 'Could not save this change. Try again.';
+
+  @override
+  String get singleChoice => 'Single choice';
+
+  @override
+  String get multiSelect => 'Multi-select';
+
+  @override
+  String get choiceCorrect => 'Correct';
+
+  @override
+  String get choiceIncorrect => 'Incorrect';
+
+  @override
+  String get choiceMissed => 'Missed';
+
+  @override
+  String get choiceAnswer => 'Correct answer';
 
   @override
   String get checkAnswer => 'Check';
@@ -540,7 +566,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get studyQuizDescription =>
-      'Auto Advance proceeds immediately on correct answers. Ascending Pitch elevates chime frequency during consecutive streaks. Explanations reveal author notes upon submission.';
+      'Auto Advance moves on after a correct answer unless you have multiple selections or an explanation to read. Scrolling pauses it. Ascending Pitch raises the chime during a correct streak.';
 
   @override
   String get autoAdvance => 'Auto Advance';
@@ -579,19 +605,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get confettiCelebration => 'Confetti Celebration';
 
   @override
-  String get examTestMode => 'Exam & Test Mode';
-
-  @override
-  String get examDescription =>
-      'Default number of questions sampled from the active bank when starting a mock examination.';
-
-  @override
   String get testQuestionCount => 'Test Question Count';
-
-  @override
-  String items(int count) {
-    return '$count items';
-  }
 
   @override
   String get customModel => 'Custom Model...';
@@ -1003,15 +1017,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get continuePractice => 'Continue Practice';
 
   @override
-  String get recentTests => 'Recent Tests';
-
-  @override
   String testHistorySummary(int correct, int total, String time) {
     return '$correct/$total correct · $time';
   }
-
-  @override
-  String get practiceMistakes => 'Practice Mistakes';
 
   @override
   String get aiTutorEmptyTitle => 'How can I help with this question?';

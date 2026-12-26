@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/theme/app_icons.dart';
+
 class EmptyState extends StatelessWidget {
   final IconData icon;
   final String title;
@@ -34,7 +36,7 @@ class EmptyState extends StatelessWidget {
               ),
               child: Icon(
                 icon,
-                size: 36,
+                size: AppIconSize.emptyState,
                 color: theme.colorScheme.onSurfaceVariant,
               ),
             ),

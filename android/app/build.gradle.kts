@@ -99,6 +99,18 @@ fun matchesFlutterTarget(actualTarget: String, expectedRelativePath: String): Bo
     return resolvedFile == expectedFile
 }
 
+fun isIntegrationTestTarget(actualTarget: String): Boolean {
+    val integrationDir = File(repoRootDir, "integration_test").canonicalFile
+    val candidate = File(actualTarget)
+    val resolvedFile = if (candidate.isAbsolute) {
+        candidate.canonicalFile
+    } else {
+        File(repoRootDir, actualTarget).canonicalFile
+    }
+    val rootPrefix = integrationDir.path + File.separator
+    return resolvedFile.path.startsWith(rootPrefix) && resolvedFile.name.endsWith(".dart")
+}
+
 // Fail production release packaging explicitly and enforce strict flavor <->
 // Dart entrypoint matching so dev code can never enter a prod artifact.
 tasks.configureEach {
@@ -117,7 +129,8 @@ tasks.configureEach {
             val target = project.findProperty("target")?.toString()
                 ?: flutter.target
                 ?: "lib/main.dart"
-            if (!matchesFlutterTarget(target, "lib/main_dev.dart")) {
+            val allowIntegrationTarget = !name.endsWith("Release") && isIntegrationTestTarget(target)
+            if (!matchesFlutterTarget(target, "lib/main_dev.dart") && !allowIntegrationTarget) {
                 throw GradleException(
                     "The dev flavor must be built with '-t lib/main_dev.dart' (got '$target')."
                 )

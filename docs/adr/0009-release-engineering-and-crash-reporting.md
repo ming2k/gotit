@@ -46,7 +46,7 @@ A debug-signed build cannot be published to Google Play and cannot be updated sa
 ### 2.4 Quality gates
 
 - No release is tagged with analyzer warnings, failing tests, a failed migration test, or a failed backup round-trip test.
-- Real-device smoke tests are required for Android and iOS before a production tag; the manual checklist in `docs/dev/manual-testing.md` is part of the release gate.
+- Real-device smoke tests are required for Android and iOS before a production tag; the manual checklist in `docs/dev/guides/manual-testing.md` is part of the release gate.
 
 ---
 
@@ -77,7 +77,7 @@ A debug-signed build cannot be published to Google Play and cannot be updated sa
 
 ## 5. Related
 
-- [Manual Testing Guide](../dev/manual-testing.md)
-- [Local Development Guide](../dev/local-dev.md)
-- [Build & Release Engineering Guide](../dev/build-and-release.md)
+- [Manual Testing Guide](../dev/guides/manual-testing.md)
+- [Local Development Guide](../dev/guides/local-dev.md)
+- [Build & Release Engineering Guide](../dev/guides/build-and-release.md)
 - [ADR-0007: Secret Storage and Credential Lifecycle](0007-secret-storage-and-credential-lifecycle.md)

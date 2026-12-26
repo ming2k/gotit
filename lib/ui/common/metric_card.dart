@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/theme/app_icons.dart';
 import '../../core/theme/app_theme.dart';
 
 class MetricCard extends StatelessWidget {
@@ -28,8 +29,8 @@ class MetricCard extends StatelessWidget {
     return Container(
       padding: padding,
       decoration: ShapeDecoration(
-        color: theme.colorScheme.surface,
-        shape: AppShapes.cardShape(theme.colorScheme),
+        color: theme.cardTheme.color ?? theme.colorScheme.surface,
+        shape: theme.cardTheme.shape ?? AppShapes.cardShape,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -38,7 +39,11 @@ class MetricCard extends StatelessWidget {
           Row(
             children: [
               if (icon != null) ...[
-                Icon(icon, size: 14, color: theme.colorScheme.onSurfaceVariant),
+                Icon(
+                  icon,
+                  size: AppIconSize.caption,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
                 const SizedBox(width: 4),
               ],
               Expanded(

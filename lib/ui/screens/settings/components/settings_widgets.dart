@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/theme/app_icons.dart';
 import '../../../../core/theme/app_theme.dart';
 
 /// An iOS-inspired squircle icon container with a tinted semantic background.
@@ -19,7 +20,7 @@ class SettingsIconBadge extends StatelessWidget {
     this.color,
     this.backgroundColor,
     this.size = 32.0,
-    this.iconSize = 18.0,
+    this.iconSize = AppIconSize.inline,
   });
 
   @override
@@ -160,7 +161,7 @@ class SettingsSectionFooter extends StatelessWidget {
   }
 }
 
-/// A rounded, subtly bordered card container for grouped settings.
+/// A group of settings with an optional outline for warnings.
 class SettingsCard extends StatelessWidget {
   final Widget child;
   final Color? backgroundColor;
@@ -178,14 +179,15 @@ class SettingsCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final shape = AppShapes.cardShape(theme.colorScheme);
     return Container(
       decoration: ShapeDecoration(
         color:
             backgroundColor ??
             theme.cardTheme.color ??
             theme.colorScheme.surface,
-        shape: shape.copyWith(side: borderSide ?? shape.side),
+        shape: borderSide == null
+            ? theme.cardTheme.shape ?? AppShapes.cardShape
+            : AppShapes.cardShape.copyWith(side: borderSide),
       ),
       clipBehavior: Clip.antiAlias,
       child: Padding(padding: padding, child: child),
@@ -445,8 +447,8 @@ class SettingsNavTile extends StatelessWidget {
                   ],
                   const SizedBox(width: 4),
                   Icon(
-                    Icons.chevron_right_rounded,
-                    size: 20,
+                    AppIcons.next,
+                    size: AppIconSize.list,
                     color: theme.colorScheme.onSurfaceVariant.withValues(
                       alpha: 0.5,
                     ),

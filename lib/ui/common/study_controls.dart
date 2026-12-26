@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/theme/app_icons.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/models/haptic_mode.dart';
 import '../../data/repositories/settings_repository.dart';
@@ -150,7 +151,7 @@ Future<StudyOption<T>?> showStudyPicker<T>(
                       fontWeight: active ? FontWeight.w700 : FontWeight.w500,
                     ),
                   ),
-                  trailing: active ? const Icon(Icons.check_rounded) : null,
+                  trailing: active ? const Icon(AppIcons.check) : null,
                   onTap: () => Navigator.pop(sheet, option),
                 ),
               );

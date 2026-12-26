@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/constants/app_keys.dart';
+import '../../../core/theme/app_icons.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../data/database/app_database.dart';
 import '../../../data/models/book.dart';
@@ -24,10 +25,11 @@ import '../../../platform/file_dialog.dart';
 import '../../common/confirmation_dialog.dart';
 import '../../common/empty_state.dart';
 import '../../common/error_state.dart';
-import '../../common/markdown_view.dart';
 import '../../common/study_controls.dart';
 import '../practice/components/choice_question_view.dart';
 import '../practice/components/cloze_input_view.dart';
+import '../practice/components/practice_question_layout.dart';
+import '../practice/components/question_stem.dart';
 import '../practice/practice_screen.dart';
 import 'test_result_view.dart';
 
@@ -88,6 +90,8 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
   Book? _book;
   List<Question> _questions = [];
   final Map<int, UserAnswer> _answers = {};
+  Future<void> _pendingDraft = Future<void>.value();
+  bool _draftErrorVisible = false;
   int _currentIndex = 0;
   int _elapsedSeconds = 0;
   int _sessionId = -1;
@@ -216,48 +220,69 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _answerQuestion(List<String> responses, bool? isCorrect) async {
-    if (_isSubmitted || _isSubmitting || _currentIndex >= _questions.length) {
+  void _answerQuestion(Question question, List<String> responses) {
+    if (_isSubmitted ||
+        _isSubmitting ||
+        _questions[_currentIndex] != question) {
       return;
     }
-    final q = _questions[_currentIndex];
-    // Confirm the input without disclosing correctness before submission.
-    context.confirmSelection();
+    // Multi-select already gives feedback on each toggle.
+    if (!question.isMultiSelect) context.confirmSelection();
     setState(() {
-      _answers[q.id] = UserAnswer(
-        questionId: q.id,
+      if (responses.isEmpty) {
+        _answers.remove(question.id);
+        return;
+      }
+      _answers[question.id] = UserAnswer(
+        questionId: question.id,
         bookId: widget.bookId,
         responses: responses,
-        isCorrect: isCorrect,
+        isCorrect: question.isCorrectResponse(responses),
         answeredAt: DateTime.now().millisecondsSinceEpoch,
       );
     });
 
-    // Only the session snapshot is kept current; tests never mutate practice
-    // progress (ADR-0018).
+    _pendingDraft = _saveDraft();
+  }
+
+  // A failed draft must not prevent later edits or submission from saving.
+  Future<void> _saveDraft() async {
     try {
       await _saveSnapshot(submit: false);
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            behavior: SnackBarBehavior.floating,
-            content: Text(context.l10n.answerSaveFailed),
-          ),
-        );
+      if (mounted && _draftErrorVisible) {
+        ScaffoldMessenger.of(context).removeCurrentSnackBar();
       }
+    } catch (_) {
+      if (!mounted || _isSubmitting || _draftErrorVisible) return;
+      _draftErrorVisible = true;
+      final error = ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          content: Text(context.l10n.answerSaveFailed),
+        ),
+      );
+      unawaited(error.closed.then((_) => _draftErrorVisible = false));
     }
   }
 
-  Future<void> _saveSnapshot({required bool submit}) =>
-      _sessionRepo.saveTestSnapshot(
+  Future<void> _saveSnapshot({required bool submit}) {
+    // Capture before yielding. Rapid toggles and submission write in order,
+    // even if the learner immediately changes pages.
+    final bookId = widget.bookId;
+    final answers = Map.of(_answers);
+    final index = _currentIndex;
+    final elapsed = _elapsedSeconds;
+    return _pendingDraft.then(
+      (_) => _sessionRepo.saveTestSnapshot(
         sessionId: _sessionId,
-        bookId: widget.bookId,
-        answers: _answers,
-        currentIndex: _currentIndex,
-        elapsedSeconds: _elapsedSeconds,
+        bookId: bookId,
+        answers: answers,
+        currentIndex: index,
+        elapsedSeconds: elapsed,
         submit: submit,
-      );
+      ),
+    );
+  }
 
   Future<void> _finishTest() async {
     final confirmed = await ConfirmationDialog.show(
@@ -273,6 +298,9 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
     if (!mounted || !confirmed || _isSubmitting || _isSubmitted) return;
 
     setState(() => _isSubmitting = true);
+    if (_draftErrorVisible) {
+      ScaffoldMessenger.of(context).removeCurrentSnackBar();
+    }
     try {
       await _saveSnapshot(submit: true);
       _timer?.cancel();
@@ -321,7 +349,7 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
       return Scaffold(
         appBar: AppBar(title: Text(context.l10n.testTitle)),
         body: EmptyState(
-          icon: Icons.quiz_rounded,
+          icon: AppIcons.questions,
           title: context.l10n.notEnoughQuestions,
         ),
       );
@@ -358,8 +386,10 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
     final total = _questions.length;
     final currentQ = _questions[_currentIndex];
     final currentAns = _answers[currentQ.id];
-    final stem = currentQ.displayStem;
     final isLast = _currentIndex == total - 1;
+    final ValueChanged<List<String>>? recordAnswer = _isSubmitting
+        ? null
+        : (responses) => _answerQuestion(currentQ, responses);
 
     return Scaffold(
       appBar: AppBar(
@@ -419,8 +449,8 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
                   Row(
                     children: [
                       Icon(
-                        Icons.grid_view_rounded,
-                        size: 20,
+                        AppIcons.overview,
+                        size: AppIconSize.action,
                         color: theme.colorScheme.primary,
                       ),
                       const SizedBox(width: 8),
@@ -445,8 +475,8 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
                       ),
                       const SizedBox(width: 2),
                       Icon(
-                        Icons.expand_more_rounded,
-                        size: 18,
+                        AppIcons.expand,
+                        size: AppIconSize.inline,
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
                     ],
@@ -467,50 +497,32 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
             ),
           ),
           Expanded(
-            child: SingleChildScrollView(
+            child: PracticeQuestionLayout(
               key: AppKeys.testQuestionBody(currentQ.id),
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (currentQ.displayPassage case final passage?
-                      when passage.isNotEmpty) ...[
-                    MarkdownView(data: passage, imageBasePath: _imageBasePath),
-                    const SizedBox(height: 16),
-                  ],
-                  MarkdownView(
-                    data: stem,
-                    imageBasePath: _imageBasePath,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  if (currentQ.choices.isEmpty)
-                    ClozeInputView(
-                      question: currentQ,
-                      responses: currentAns?.responses ?? const [],
-                      showAnswer: false,
-                      onSubmit: (responses) => _answerQuestion(
-                        responses,
-                        currentQ.isCorrectResponse(responses),
-                      ),
-                    )
-                  else
-                    ChoiceQuestionView(
-                      question: currentQ,
-                      responses: currentAns?.responses ?? const [],
-                      showAnswer: false,
-                      onSelectionChanged: context.confirmSelection,
-                      imageBasePath: _imageBasePath,
-                      onSubmit: (responses) => _answerQuestion(
-                        responses,
-                        currentQ.isCorrectResponse(responses),
-                      ),
-                    ),
-                ],
+              lowerChoices: currentQ.choices.isNotEmpty,
+              reading: QuestionStem(
+                question: currentQ,
+                imageBasePath: _imageBasePath,
               ),
+              questionBody: currentQ.choices.isEmpty
+                  ? ClozeInputView(
+                      question: currentQ,
+                      responses: currentAns?.responses ?? const [],
+                      showAnswer: false,
+                      onSubmit: recordAnswer,
+                    )
+                  : ChoiceQuestionView(
+                      question: currentQ,
+                      responses: currentAns?.responses ?? const [],
+                      showAnswer: false,
+                      showSubmitButton: false,
+                      onSelectionChanged: context.confirmSelection,
+                      onDraftChanged: currentQ.isMultiSelect
+                          ? recordAnswer
+                          : null,
+                      imageBasePath: _imageBasePath,
+                      onSubmit: recordAnswer,
+                    ),
             ),
           ),
           DecoratedBox(

@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../../../core/config/app_environment.dart';
 import '../../../core/constants/app_keys.dart';
+import '../../../core/theme/app_icons.dart';
 import '../../../data/database/app_database.dart';
 import '../../../data/repositories/settings_repository.dart';
 import '../../../domain/services/ai_provider_catalog.dart';
@@ -133,7 +134,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       SettingsNavTile(
                         key: AppKeys.settingsTileAppearance,
                         leading: const SettingsIconBadge(
-                          icon: Icons.palette_rounded,
+                          icon: AppIcons.appearance,
                         ),
                         title: context.l10n.appearance,
                         value: _themeModeLabel(context, settings.themeMode),
@@ -144,7 +145,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       SettingsNavTile(
                         key: AppKeys.settingsTilePractice,
                         leading: const SettingsIconBadge(
-                          icon: Icons.edit_note_rounded,
+                          icon: AppIcons.practiceSettings,
                         ),
                         title: context.l10n.practiceFeedback,
                         onTap: () =>
@@ -161,9 +162,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 child: SettingsCard(
                   child: SettingsNavTile(
                     key: AppKeys.settingsTileAiTutor,
-                    leading: const SettingsIconBadge(
-                      icon: Icons.auto_awesome_rounded,
-                    ),
+                    leading: const SettingsIconBadge(icon: AppIcons.tutor),
                     title: context.l10n.aiTutor,
                     value: aiProvider.name,
                     valueMaxWidth: 180,
@@ -178,9 +177,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 child: SettingsCard(
                   child: SettingsNavTile(
                     key: AppKeys.settingsTileData,
-                    leading: const SettingsIconBadge(
-                      icon: Icons.folder_zip_rounded,
-                    ),
+                    leading: const SettingsIconBadge(icon: AppIcons.data),
                     title: context.l10n.dataStorage,
                     value: _bankCount > 0
                         ? context.l10n.bankCount(_bankCount)
@@ -221,8 +218,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               borderRadius: BorderRadius.circular(8),
             ),
             child: Icon(
-              Icons.school_rounded,
-              size: 16,
+              AppIcons.about,
+              size: AppIconSize.caption,
               color: theme.colorScheme.onSurfaceVariant,
             ),
           ),
@@ -230,11 +227,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
           Text(
             widget.environment.isDev
                 ? context.l10n.versionLabelDev(
-                    _version.isEmpty ? '1.0.0' : _version,
+                    _version.isEmpty ? '—' : _version,
                   )
-                : context.l10n.versionLabel(
-                    _version.isEmpty ? '1.0.0' : _version,
-                  ),
+                : context.l10n.versionLabel(_version.isEmpty ? '—' : _version),
             style: theme.textTheme.bodySmall?.copyWith(
               fontWeight: FontWeight.w600,
               color: theme.colorScheme.onSurfaceVariant,

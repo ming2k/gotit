@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/constants/app_keys.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_icons.dart';
 import '../../../../data/models/question.dart';
 import '../../../../l10n/l10n.dart';
 
@@ -122,7 +123,7 @@ class _ClozeInputViewState extends State<ClozeInputView> {
               IconButton.filled(
                 key: AppKeys.clozeSubmitButton,
                 onPressed: widget.onSubmit != null ? _submit : null,
-                icon: const Icon(Icons.arrow_upward_rounded),
+                icon: const Icon(AppIcons.send),
               ),
             ],
           ),
@@ -203,7 +204,7 @@ class _ClozeInputViewState extends State<ClozeInputView> {
               ),
             ),
             onPressed: widget.onSubmit != null ? _submit : null,
-            icon: const Icon(Icons.check_rounded),
+            icon: const Icon(AppIcons.check),
             label: Text(context.l10n.submitAnswers),
           ),
         ],
@@ -246,13 +247,11 @@ class _ClozeInputViewState extends State<ClozeInputView> {
                     Row(
                       children: [
                         Icon(
-                          isPartCorrect
-                              ? Icons.check_circle_rounded
-                              : Icons.cancel_rounded,
+                          isPartCorrect ? AppIcons.correct : AppIcons.incorrect,
                           color: isPartCorrect
                               ? AppColors.successColor
                               : AppColors.errorColor,
-                          size: 20,
+                          size: AppIconSize.feedback,
                         ),
                         const SizedBox(width: 8),
                         Text(

@@ -195,12 +195,6 @@ abstract class AppLocalizations {
   /// **'Retry'**
   String get retry;
 
-  /// No description provided for @backToBook.
-  ///
-  /// In en, this message translates to:
-  /// **'Back to Book'**
-  String get backToBook;
-
   /// No description provided for @manage.
   ///
   /// In en, this message translates to:
@@ -477,18 +471,6 @@ abstract class AppLocalizations {
   /// **'Start Practice'**
   String get startPractice;
 
-  /// No description provided for @simulatedTest.
-  ///
-  /// In en, this message translates to:
-  /// **'Simulated Test'**
-  String get simulatedTest;
-
-  /// No description provided for @simulatedTestSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Timed mock exam with scored assessment report'**
-  String get simulatedTestSubtitle;
-
   /// No description provided for @previewFlashcards.
   ///
   /// In en, this message translates to:
@@ -699,11 +681,71 @@ abstract class AppLocalizations {
   /// **'Tap to flip back'**
   String get tapToFlipBack;
 
-  /// No description provided for @selectAllThatApply.
+  /// No description provided for @selectionCount.
   ///
   /// In en, this message translates to:
-  /// **'Select all that apply'**
-  String get selectAllThatApply;
+  /// **'{count} selected'**
+  String selectionCount(int count);
+
+  /// No description provided for @missedChoices.
+  ///
+  /// In en, this message translates to:
+  /// **'Missed {keys}'**
+  String missedChoices(String keys);
+
+  /// No description provided for @wrongChoices.
+  ///
+  /// In en, this message translates to:
+  /// **'Incorrect {keys}'**
+  String wrongChoices(String keys);
+
+  /// No description provided for @nextWithoutChecking.
+  ///
+  /// In en, this message translates to:
+  /// **'Next question, keep selection'**
+  String get nextWithoutChecking;
+
+  /// No description provided for @practiceUpdateFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save this change. Try again.'**
+  String get practiceUpdateFailed;
+
+  /// No description provided for @singleChoice.
+  ///
+  /// In en, this message translates to:
+  /// **'Single choice'**
+  String get singleChoice;
+
+  /// No description provided for @multiSelect.
+  ///
+  /// In en, this message translates to:
+  /// **'Multi-select'**
+  String get multiSelect;
+
+  /// No description provided for @choiceCorrect.
+  ///
+  /// In en, this message translates to:
+  /// **'Correct'**
+  String get choiceCorrect;
+
+  /// No description provided for @choiceIncorrect.
+  ///
+  /// In en, this message translates to:
+  /// **'Incorrect'**
+  String get choiceIncorrect;
+
+  /// No description provided for @choiceMissed.
+  ///
+  /// In en, this message translates to:
+  /// **'Missed'**
+  String get choiceMissed;
+
+  /// No description provided for @choiceAnswer.
+  ///
+  /// In en, this message translates to:
+  /// **'Correct answer'**
+  String get choiceAnswer;
 
   /// No description provided for @checkAnswer.
   ///
@@ -996,7 +1038,7 @@ abstract class AppLocalizations {
   /// No description provided for @studyQuizDescription.
   ///
   /// In en, this message translates to:
-  /// **'Auto Advance proceeds immediately on correct answers. Ascending Pitch elevates chime frequency during consecutive streaks. Explanations reveal author notes upon submission.'**
+  /// **'Auto Advance moves on after a correct answer unless you have multiple selections or an explanation to read. Scrolling pauses it. Ascending Pitch raises the chime during a correct streak.'**
   String get studyQuizDescription;
 
   /// No description provided for @autoAdvance.
@@ -1071,29 +1113,11 @@ abstract class AppLocalizations {
   /// **'Confetti Celebration'**
   String get confettiCelebration;
 
-  /// No description provided for @examTestMode.
-  ///
-  /// In en, this message translates to:
-  /// **'Exam & Test Mode'**
-  String get examTestMode;
-
-  /// No description provided for @examDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Default number of questions sampled from the active bank when starting a mock examination.'**
-  String get examDescription;
-
   /// No description provided for @testQuestionCount.
   ///
   /// In en, this message translates to:
   /// **'Test Question Count'**
   String get testQuestionCount;
-
-  /// No description provided for @items.
-  ///
-  /// In en, this message translates to:
-  /// **'{count} items'**
-  String items(int count);
 
   /// No description provided for @customModel.
   ///
@@ -1809,23 +1833,11 @@ abstract class AppLocalizations {
   /// **'Continue Practice'**
   String get continuePractice;
 
-  /// No description provided for @recentTests.
-  ///
-  /// In en, this message translates to:
-  /// **'Recent Tests'**
-  String get recentTests;
-
   /// No description provided for @testHistorySummary.
   ///
   /// In en, this message translates to:
   /// **'{correct}/{total} correct · {time}'**
   String testHistorySummary(int correct, int total, String time);
-
-  /// No description provided for @practiceMistakes.
-  ///
-  /// In en, this message translates to:
-  /// **'Practice Mistakes'**
-  String get practiceMistakes;
 
   /// No description provided for @aiTutorEmptyTitle.
   ///

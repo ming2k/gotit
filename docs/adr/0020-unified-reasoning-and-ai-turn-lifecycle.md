@@ -101,4 +101,4 @@ Three user-visible defects followed:
 - [ADR-0008: AI Tutor Runtime, Network Timeouts, and Stream Lifecycle](0008-ai-tutor-runtime-and-network-lifecycle.md)
 - [ADR-0013: Relay Channel Affinity and the OpenCode Go Provider](0013-relay-channel-affinity-and-opencode-go.md)
 - [How to Configure AI Providers](../how-to/configure-custom-ai-provider.md)
-- [Manual Testing Guide](../dev/manual-testing.md)
+- [Manual Testing Guide](../dev/guides/manual-testing.md)

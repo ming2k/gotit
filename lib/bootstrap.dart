@@ -77,7 +77,11 @@ Future<void> bootstrapApp(AppEnvironment environment) async {
       }
 
       final context = await contextFuture;
-      final createdReporter = await _createReporter(context, environment);
+      final createdReporter = await _createReporter(
+        context,
+        environment,
+        paths: services.paths,
+      );
       reporter = createdReporter;
       _installErrorHandlers(createdReporter, environment);
       await _startApp(
@@ -101,16 +105,18 @@ Future<void> bootstrapApp(AppEnvironment environment) async {
 
 Future<CrashReporter> _createReporter(
   CrashContext context,
-  AppEnvironment environment,
-) async {
+  AppEnvironment environment, {
+  required AppPaths paths,
+}) async {
   try {
     return await createCrashReporter(
       context,
+      paths: paths,
       environment: environment.sentryEnvironment,
       flavor: environment.flavor.name,
     );
   } catch (_) {
-    final fallback = LocalCrashReporter(context);
+    final fallback = LocalCrashReporter(context, paths: paths);
     await fallback.initialize();
     return fallback;
   }
@@ -183,7 +189,11 @@ Future<void> _startApp(
         );
         await backupService.recoverInterruptedRestore();
       } catch (error, stack) {
-        reporter.recordError(error, stack, operation: 'package_reconciliation');
+        reporter.recordError(
+          error,
+          stack,
+          operation: 'backup_restore_recovery',
+        );
       }
 
       if (prefs.getBool(_preProdDbCheckedKey) != true) {

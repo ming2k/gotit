@@ -57,7 +57,7 @@ semantic versioning.
   test history, and a delete action on the result screen.
 - Book-level reset answers action with confirmation on the Book Detail screen.
 - Widget diagnostics for the Flutter Inspector on every configurable widget,
-  without learner content ([Widget Inspector guide](docs/dev/widget-inspector.md)).
+  without learner content ([Widget Inspector guide](docs/dev/guides/widget-inspector.md)).
 - Release gate `tool/check_release_readiness.sh` and Sentry symbol upload
   `tool/upload_symbols.sh`. Release bundles are obfuscated with split debug
   info.

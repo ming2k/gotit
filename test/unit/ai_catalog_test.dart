@@ -11,17 +11,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   group('AiProviderCatalog & Protocol Tests', () {
     test('Default provider and model are consistent', () {
-      expect(AiProviderCatalog.defaultProviderId, 'estuary');
-      expect(AiProviderCatalog.defaultModelId, 'gemini-3.8-flash-tiered');
+      expect(AiProviderCatalog.defaultProviderId, 'deepseek');
+      expect(AiProviderCatalog.defaultModelId, 'deepseek-flash');
     });
 
-    test('Clean provider catalog list has 6 distinct providers without redundant duplication', () {
+    test('The provider picker lists five providers in catalog order', () {
       final providers = AiProviderCatalog.providers;
-      expect(providers.length, 6);
 
       final ids = providers.map((p) => p.id).toList();
       expect(ids, [
-        'estuary',
         'deepseek',
         'opencode-go',
         'google-ai-studio',
@@ -31,7 +29,6 @@ void main() {
 
       final names = providers.map((p) => p.name).toList();
       expect(names, [
-        'Estuary',
         'DeepSeek',
         'OpenCode Go',
         'Google AI Studio',
@@ -62,16 +59,17 @@ void main() {
       expect(AiProviderCatalog.resolve('aistudio').id, 'google-ai-studio');
     });
 
-    test('Estuary supports Responses and Gemini native protocols', () {
-      final estuary = AiProviderCatalog.resolve('estuary');
-      expect(estuary.supportsMultipleProtocols, true);
-      expect(estuary.supportedProtocols, [
+    test('Custom Gateway supports all three wire protocols', () {
+      final custom = AiProviderCatalog.resolve('custom');
+      expect(custom.supportsMultipleProtocols, true);
+      expect(custom.supportedProtocols, [
         AiProtocol.responses,
         AiProtocol.gemini,
+        AiProtocol.openai,
       ]);
-      expect(estuary.defaultProtocol, AiProtocol.responses);
-      expect(estuary.usesCustomHost, true);
-      expect(estuary.defaultBaseUrl, 'https://ai.hihusky.com');
+      expect(custom.defaultProtocol, AiProtocol.responses);
+      expect(custom.usesCustomHost, true);
+      expect(custom.defaultBaseUrl, isEmpty);
     });
 
     test('DeepSeek natively and exclusively speaks modern Responses API protocol without legacy baggage', () {
@@ -131,10 +129,6 @@ void main() {
     });
 
     test('Resolves canonical providers and protocol types directly', () {
-      final estuary = AiProviderCatalog.resolve('estuary');
-      expect(estuary.defaultProtocol, AiProtocol.responses);
-      expect(estuary.usesCustomHost, true);
-
       final deepseek = AiProviderCatalog.resolve('deepseek');
       expect(deepseek.defaultProtocol, AiProtocol.responses);
       expect(deepseek.usesCustomHost, false);
@@ -149,7 +143,7 @@ void main() {
     });
 
     test('Unknown provider ID safely falls back to default provider', () {
-      expect(AiProviderCatalog.resolve('unknown_id').id, 'estuary');
+      expect(AiProviderCatalog.resolve('unknown_id').id, 'deepseek');
     });
 
     test('AiProtocol.fromId resolves responses and legacy identifiers', () {
@@ -300,12 +294,12 @@ void main() {
     test('Protocol correctly formats wire endpoints and request payloads for Gemini and OpenAI', () {
       // Gemini SSE formatting
       final geminiStreamUrl = AiProtocol.gemini.buildStreamEndpoint(
-        baseUrl: 'https://ai.hihusky.com',
+        baseUrl: 'https://gateway.example.test',
         model: 'gemini-2.5-flash',
       );
       expect(
         geminiStreamUrl,
-        'https://ai.hihusky.com/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse',
+        'https://gateway.example.test/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse',
       );
 
       final geminiHeaders = AiProtocol.gemini.buildHeaders('test-key');
@@ -541,21 +535,21 @@ void main() {
     });
 
     test('Provider credentials belong to Provider, not Model', () async {
-      // 1. Configure Estuary credentials
-      await settings.switchProvider('estuary');
-      await settings.setAiApiKey('estuary-secret-key-123');
-      await settings.setAiBaseUrl('https://ai.hihusky.com');
-      await settings.setAiModel('gemini-3.8-flash-tiered');
+      // 1. Configure the custom gateway.
+      await settings.switchProvider('custom');
+      await settings.setAiApiKey('custom-secret-key-123');
+      await settings.setAiBaseUrl('https://gateway.example.test');
+      await settings.setAiModel('gemini-2.5-flash');
 
-      expect(settings.aiApiKey, 'estuary-secret-key-123');
-      expect(settings.aiBaseUrl, 'https://ai.hihusky.com');
-      expect(settings.aiModel, 'gemini-3.8-flash-tiered');
+      expect(settings.aiApiKey, 'custom-secret-key-123');
+      expect(settings.aiBaseUrl, 'https://gateway.example.test');
+      expect(settings.aiModel, 'gemini-2.5-flash');
 
-      // 2. Switch Model within Estuary: API key and Base URL remain untouched!
-      await settings.setAiModel('gemini-2.5-pro');
-      expect(settings.aiApiKey, 'estuary-secret-key-123');
-      expect(settings.aiBaseUrl, 'https://ai.hihusky.com');
-      expect(settings.aiModel, 'gemini-2.5-pro');
+      // 2. Changing models preserves the gateway credentials.
+      await settings.setAiModel('gpt-4o');
+      expect(settings.aiApiKey, 'custom-secret-key-123');
+      expect(settings.aiBaseUrl, 'https://gateway.example.test');
+      expect(settings.aiModel, 'gpt-4o');
 
       // 3. Switch to DeepSeek and configure its credentials
       await settings.switchProvider('deepseek');
@@ -576,43 +570,43 @@ void main() {
       expect(settings.aiApiKey, 'openai-sk-999');
       expect(settings.aiModel, 'gpt-4o');
 
-      // 5. Switch back to DeepSeek: DeepSeek credentials and Responses protocol are preserved!
+      // 5. DeepSeek restores its credentials and protocol.
       await settings.switchProvider('deepseek');
       expect(settings.aiProvider, 'deepseek');
       expect(settings.aiApiKey, 'deepseek-key-777');
       expect(settings.aiProtocol, AiProtocol.responses);
       expect(settings.aiModel, 'deepseek-flash');
 
-      // 6. Switch back to Estuary: Estuary credentials and last model are restored!
-      await settings.switchProvider('estuary');
-      expect(settings.aiProvider, 'estuary');
-      expect(settings.aiApiKey, 'estuary-secret-key-123');
-      expect(settings.aiBaseUrl, 'https://ai.hihusky.com');
-      expect(settings.aiModel, 'gemini-2.5-pro');
+      // 6. The custom gateway restores its endpoint and last model.
+      await settings.switchProvider('custom');
+      expect(settings.aiProvider, 'custom');
+      expect(settings.aiApiKey, 'custom-secret-key-123');
+      expect(settings.aiBaseUrl, 'https://gateway.example.test');
+      expect(settings.aiModel, 'gpt-4o');
     });
 
     test('Protocol switching on multi-protocol provider preserves credentials and model', () async {
-      await settings.switchProvider('estuary');
-      await settings.setAiApiKey('estuary-key-123');
+      await settings.switchProvider('custom');
+      await settings.setAiApiKey('custom-key-123');
       await settings.setAiModel('gemini-3.8-flash');
       expect(settings.aiProtocol, AiProtocol.responses);
 
       // Switch wire protocol to Gemini native
       await settings.setAiProtocol(AiProtocol.gemini);
       expect(settings.aiProtocol, AiProtocol.gemini);
-      expect(settings.aiApiKey, 'estuary-key-123');
+      expect(settings.aiApiKey, 'custom-key-123');
       expect(settings.aiModel, 'gemini-3.8-flash');
 
       // Switch wire protocol back to modern Responses API
       await settings.setAiProtocol(AiProtocol.responses);
       expect(settings.aiProtocol, AiProtocol.responses);
-      expect(settings.aiApiKey, 'estuary-key-123');
+      expect(settings.aiApiKey, 'custom-key-123');
     });
 
     test('Profile serialization uses pure provider keying', () {
       final profiles = {
-        'estuary': const AiConnectionProfile(
-          baseUrl: 'https://ai.hihusky.com',
+        'custom': const AiConnectionProfile(
+          baseUrl: 'https://gateway.example.test',
           protocol: 'responses',
           selectedModel: 'gemini-3.8-flash',
         ),
@@ -632,9 +626,8 @@ void main() {
 
       expect(decoded.length, 3);
       expect(encoded, isNot(contains('apiKey')));
-      expect(encoded, isNot(contains('key-estuary')));
-      expect(decoded['estuary']?.protocol, 'responses');
-      expect(decoded['estuary']?.baseUrl, 'https://ai.hihusky.com');
+      expect(decoded['custom']?.protocol, 'responses');
+      expect(decoded['custom']?.baseUrl, 'https://gateway.example.test');
       expect(decoded['deepseek']?.protocol, 'responses');
       expect(decoded['openai']?.selectedModel, 'gpt-4o');
     });

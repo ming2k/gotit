@@ -8,8 +8,6 @@ class AiConnectionProfile {
   final String baseUrl;
   final String protocol;
   final String selectedModel;
-  final String projectId;
-  final String location;
 
   /// [AiReasoning] id: `auto`, `low`, `medium`, or `high`.
   final String reasoning;
@@ -18,8 +16,6 @@ class AiConnectionProfile {
     this.baseUrl = '',
     this.protocol = '',
     this.selectedModel = '',
-    this.projectId = '',
-    this.location = '',
     this.reasoning = 'auto',
   });
 
@@ -28,8 +24,6 @@ class AiConnectionProfile {
       'baseUrl': baseUrl,
       'protocol': protocol,
       'selectedModel': selectedModel,
-      'projectId': projectId,
-      'location': location,
       'reasoning': reasoning,
     };
   }
@@ -39,8 +33,6 @@ class AiConnectionProfile {
       baseUrl: map['baseUrl'] as String? ?? '',
       protocol: map['protocol'] as String? ?? '',
       selectedModel: map['selectedModel'] as String? ?? '',
-      projectId: map['projectId'] as String? ?? '',
-      location: map['location'] as String? ?? '',
       reasoning:
           map['reasoning'] as String? ??
           legacyReasoning(
@@ -64,16 +56,12 @@ class AiConnectionProfile {
     String? baseUrl,
     String? protocol,
     String? selectedModel,
-    String? projectId,
-    String? location,
     String? reasoning,
   }) {
     return AiConnectionProfile(
       baseUrl: baseUrl ?? this.baseUrl,
       protocol: protocol ?? this.protocol,
       selectedModel: selectedModel ?? this.selectedModel,
-      projectId: projectId ?? this.projectId,
-      location: location ?? this.location,
       reasoning: reasoning ?? this.reasoning,
     );
   }

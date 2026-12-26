@@ -8,7 +8,7 @@
 
 ## 1. Context
 
-The AI Tutor previously exposed five providers (`Estuary`, `DeepSeek`, `Google AI Studio`, `OpenAI`, `Custom Gateway`) and three wire protocols. Authentication and payload shaping lived entirely in `AiProtocol`, which was sufficient while every provider accepted a plain `Authorization` header.
+Before OpenCode Go, the AI Tutor supported five providers across three wire protocols. The authentication headers and payloads defined by `AiProtocol` were sufficient for all five.
 
 OpenCode Go is a subscription relay (`https://opencode.ai/zen/go/v1`) that serves DeepSeek, GLM, Qwen, and Kimi models at subscription rates. It speaks OpenAI Chat Completions, but it rejects every request that lacks a stable `x-opencode-session` identifier:
 

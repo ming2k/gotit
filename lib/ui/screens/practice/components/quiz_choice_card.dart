@@ -1,13 +1,18 @@
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart';
 import 'package:ezp/ezp.dart';
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_icons.dart';
+import '../../../../l10n/l10n.dart';
 import '../../../common/markdown_view.dart';
 
 class QuizChoiceCard extends StatefulWidget {
+  /// One line at the default text scale. Longer content grows naturally.
+  static const minHeight = 56.0;
+
   final QuestionChoice choice;
 
   /// Renders a checkbox-style badge and exposes `checked` semantics instead
@@ -16,6 +21,9 @@ class QuizChoiceCard extends StatefulWidget {
   final bool isSelected;
   final bool showAnswer;
   final bool isCorrectChoice;
+
+  /// In preview, unanswered correct choices are answers, never omissions.
+  final bool hasResponse;
   final VoidCallback? onTap;
   final String? imageBasePath;
 
@@ -26,6 +34,7 @@ class QuizChoiceCard extends StatefulWidget {
     required this.isSelected,
     required this.showAnswer,
     required this.isCorrectChoice,
+    this.hasResponse = true,
     this.onTap,
     this.imageBasePath,
   });
@@ -48,188 +57,183 @@ class QuizChoiceCard extends StatefulWidget {
       ..add(
         FlagProperty(
           'isCorrectChoice',
-          value: isCorrectChoice,
+          value: showAnswer && isCorrectChoice,
           ifTrue: 'correct',
         ),
       )
+      ..add(FlagProperty('hasResponse', value: hasResponse, ifTrue: 'answered'))
       ..add(ObjectFlagProperty<VoidCallback>.has('onTap', onTap));
   }
 }
 
-class _QuizChoiceCardState extends State<QuizChoiceCard>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _shakeController;
-  late Animation<double> _shakeAnimation;
+class _QuizChoiceCardState extends State<QuizChoiceCard> {
   bool _isPressed = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _shakeController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 400),
-    );
-    _shakeAnimation = Tween<double>(
-      begin: 0.0,
-      end: 8.0,
-    ).chain(CurveTween(curve: Curves.elasticIn)).animate(_shakeController);
-
-    if (widget.showAnswer && widget.isSelected && !widget.isCorrectChoice) {
-      _shakeController.forward();
-    }
-  }
-
-  @override
-  void didUpdateWidget(covariant QuizChoiceCard oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (!oldWidget.showAnswer &&
-        widget.showAnswer &&
-        widget.isSelected &&
-        !widget.isCorrectChoice) {
-      _shakeController.forward(from: 0.0);
-    }
-  }
-
-  @override
-  void dispose() {
-    _shakeController.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final selected = widget.isSelected;
+    final revealed = widget.showAnswer;
+    final incorrect = revealed && selected && !widget.isCorrectChoice;
+    final missed =
+        revealed &&
+        widget.multiSelect &&
+        widget.hasResponse &&
+        !selected &&
+        widget.isCorrectChoice;
+    final choice = widget.choice;
+    final badgeSize = MediaQuery.textScalerOf(context).scale(14) + 16;
 
-    Color containerColor;
-    Color borderColor;
-    Color badgeColor;
-    Color badgeTextColor;
-
-    if (widget.showAnswer) {
-      if (widget.isCorrectChoice) {
-        containerColor = AppColors.successColor.withValues(alpha: 0.12);
-        borderColor = AppColors.successColor;
-        badgeColor = AppColors.successColor;
-        badgeTextColor = Colors.white;
-      } else if (widget.isSelected) {
-        containerColor = AppColors.errorColor.withValues(alpha: 0.12);
-        borderColor = AppColors.errorColor;
-        badgeColor = AppColors.errorColor;
-        badgeTextColor = Colors.white;
-      } else {
-        containerColor = theme.colorScheme.surface;
-        borderColor = theme.colorScheme.outlineVariant;
-        badgeColor = theme.colorScheme.surfaceContainerHighest;
-        badgeTextColor = theme.colorScheme.onSurfaceVariant;
-      }
-    } else if (widget.isSelected) {
-      containerColor = theme.colorScheme.primary.withValues(alpha: 0.1);
-      borderColor = theme.colorScheme.primary;
-      badgeColor = theme.colorScheme.primary;
-      badgeTextColor = Colors.white;
-    } else {
-      containerColor = theme.colorScheme.surface;
-      borderColor = theme.colorScheme.outlineVariant;
-      badgeColor = theme.colorScheme.surfaceContainerHighest;
-      badgeTextColor = theme.colorScheme.onSurfaceVariant;
+    var background = colors.surface;
+    var accent = colors.onSurfaceVariant;
+    IconData? icon;
+    String? result;
+    if (incorrect) {
+      background = colors.errorContainer;
+      accent = colors.onErrorContainer;
+      icon = AppIcons.incorrect;
+      result = context.l10n.choiceIncorrect;
+    } else if (missed) {
+      background = Color.alphaBlend(
+        AppColors.warningColor.withValues(alpha: 0.14),
+        colors.surface,
+      );
+      accent = colors.onSurface;
+      icon = AppIcons.missed;
+      result = context.l10n.choiceMissed;
+    } else if (revealed && widget.isCorrectChoice) {
+      background = colors.tertiaryContainer;
+      accent = colors.onTertiaryContainer;
+      icon = AppIcons.correct;
+      result = selected
+          ? context.l10n.choiceCorrect
+          : context.l10n.choiceAnswer;
+    } else if (selected) {
+      background = colors.primaryContainer;
+      accent = colors.onPrimaryContainer;
+      icon = AppIcons.check;
     }
 
-    return Semantics(
-      button: widget.onTap != null,
-      onTap: widget.onTap,
-      selected: widget.multiSelect ? null : widget.isSelected,
-      checked: widget.multiSelect ? widget.isSelected : null,
-      inMutuallyExclusiveGroup: !widget.multiSelect,
-      label: '${widget.choice.key}. ${widget.choice.content}',
-      excludeSemantics: true,
-      child: AnimatedBuilder(
-        animation: _shakeAnimation,
-        builder: (context, child) {
-          final offset =
-              widget.showAnswer && widget.isSelected && !widget.isCorrectChoice
-              ? math.sin(_shakeAnimation.value * math.pi * 2) * 6
-              : 0.0;
-          return Transform.translate(offset: Offset(offset, 0), child: child);
-        },
-        child: AnimatedScale(
-          scale: _isPressed ? 0.98 : 1.0,
-          duration: const Duration(milliseconds: 100),
-          child: Material(
-            color: containerColor,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
-              side: BorderSide(color: borderColor, width: 1.2),
+    // Imported banks may use words as choice keys. Keep those in the
+    // wrapping text column rather than clipping them inside a letter badge.
+    final useBadge = choice.key.characters.length == 1;
+    final keyLabel = Text(
+      choice.key,
+      style: TextStyle(
+        color: accent,
+        fontWeight: FontWeight.w600,
+        fontSize: 14,
+      ),
+    );
+    final row = Row(
+      children: [
+        if (useBadge) ...[
+          Container(
+            width: badgeSize,
+            height: badgeSize,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: 0.08),
+              shape: widget.multiSelect ? BoxShape.rectangle : BoxShape.circle,
+              borderRadius: widget.multiSelect
+                  ? BorderRadius.circular(8)
+                  : null,
             ),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: widget.onTap,
-              onHighlightChanged: (pressed) {
-                setState(() => _isPressed = pressed);
-              },
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 12,
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Container(
-                      width: 32,
-                      height: 32,
-                      decoration: BoxDecoration(
-                        color: badgeColor,
-                        shape: widget.multiSelect
-                            ? BoxShape.rectangle
-                            : BoxShape.circle,
-                        borderRadius: widget.multiSelect
-                            ? BorderRadius.circular(8)
-                            : null,
-                      ),
-                      alignment: Alignment.center,
-                      child: Text(
-                        widget.choice.key,
-                        style: TextStyle(
-                          color: badgeTextColor,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 14,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: MarkdownView(
-                        data: widget.choice.content,
-                        selectable: false,
-                        imageBasePath: widget.imageBasePath,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          fontSize: 15,
-                          height: 1.4,
-                        ),
-                      ),
-                    ),
-                    if (widget.showAnswer) ...[
-                      const SizedBox(width: 8),
-                      if (widget.isCorrectChoice)
-                        const Icon(
-                          Icons.check_circle_rounded,
-                          color: AppColors.successColor,
-                          size: 22,
-                        )
-                      else if (widget.isSelected)
-                        const Icon(
-                          Icons.cancel_rounded,
-                          color: AppColors.errorColor,
-                          size: 22,
-                        ),
-                    ],
-                  ],
-                ),
+            child: keyLabel,
+          ),
+          const SizedBox(width: 12),
+        ],
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (!useBadge) keyLabel,
+              MarkdownView(
+                data: choice.content,
+                selectable: false,
+                imageBasePath: widget.imageBasePath,
+                style: theme.textTheme.bodyLarge?.copyWith(fontSize: 16),
               ),
-            ),
+              // For a correct single answer the checkmark already says it.
+              // Keep the spoken result and avoid moving the answer text.
+              if (result != null &&
+                  (widget.multiSelect || !selected || !widget.isCorrectChoice))
+                Text(
+                  result,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: accent,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+            ],
           ),
         ),
+        // Reserve the checkmark's space so toggling never reflows the choice.
+        const SizedBox(width: 8),
+        SizedBox.square(
+          dimension: AppIconSize.feedback,
+          child: icon == null
+              ? null
+              : Icon(icon, color: accent, size: AppIconSize.feedback),
+        ),
+      ],
+    );
+
+    final onTap = revealed ? null : widget.onTap;
+    final card = Material(
+      color: background,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      clipBehavior: Clip.antiAlias,
+      animationDuration: reduceMotion
+          ? Duration.zero
+          : const Duration(milliseconds: 140),
+      child: InkWell(
+        onTap: onTap,
+        splashFactory: reduceMotion ? NoSplash.splashFactory : null,
+        onHighlightChanged: reduceMotion
+            ? null
+            : (pressed) {
+                setState(() => _isPressed = pressed);
+              },
+        child: Container(
+          constraints: const BoxConstraints(
+            minHeight: QuizChoiceCard.minHeight,
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+          child: row,
+        ),
       ),
+    );
+
+    return Semantics(
+      button: onTap != null,
+      onTap: onTap,
+      selected: widget.multiSelect ? null : selected,
+      checked: widget.multiSelect ? selected : null,
+      inMutuallyExclusiveGroup: !widget.multiSelect,
+      label: '${choice.key}. ${choice.content}',
+      value: result,
+      excludeSemantics: true,
+      child: reduceMotion
+          ? card
+          : TweenAnimationBuilder<double>(
+              tween: Tween<double>(end: incorrect ? 1 : 0),
+              duration: const Duration(milliseconds: 260),
+              builder: (context, t, child) {
+                final x = incorrect
+                    ? math.sin(t * math.pi * 4) * (1 - t) * 6
+                    : 0.0;
+                return Transform.translate(offset: Offset(x, 0), child: child);
+              },
+              child: AnimatedScale(
+                scale: _isPressed && onTap != null ? 0.985 : 1.0,
+                duration: const Duration(milliseconds: 100),
+                child: card,
+              ),
+            ),
     );
   }
 }

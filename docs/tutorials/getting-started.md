@@ -43,7 +43,7 @@ You will see 7 sample question banks covering multiple-choice, true/false, fill-
 
 1. Tap *示例：单项选择题* to start practice or resume your last session.
 2. Read the question stem and tap your chosen answer:
-   - If correct, you will hear an ascending streak chime and see a confetti celebration.
+   - A correct answer shows a green checkmark. You can turn on **Confetti Celebration** in **Practice & Feedback** for a brief effect inside the **Next** button.
    - If incorrect, you will see a red error shake animation and hear a gentle error tone.
 3. Tap the **AI Tutor** action in the practice toolbar to open the companion drawer for personalized clarification.
 4. Swipe horizontally or use the bottom navigation buttons to navigate between questions.

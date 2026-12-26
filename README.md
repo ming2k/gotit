@@ -4,7 +4,7 @@ A cross-platform native Flutter application for structured learning, question ba
 
 ## Key Features
 
-- **Local-First & Offline Capable**: SQLite persistence (WAL) with [versioned migrations](docs/explanation/database-design.md). Schema v3 removes obsolete schedules and preserves answers, stars and test history.
+- **Local-First & Offline Capable**: SQLite persistence (WAL) with [versioned migrations](docs/explanation/database-design.md). Schema v4 removes obsolete schedules and archives submitted test papers so completed attempts survive book deletion.
 - **Complete Backup & Restore**: Export a `.gotitbackup` archive containing the library, progress, starred questions, AI history, and package images; restore validates integrity and swaps data atomically.
 - **Hardware-Backed Credentials**: AI API keys live only in Android KeyStore / iOS Keychain, never in preferences or backups.
 - **Rich Question Types**:
@@ -83,16 +83,18 @@ CI runs analysis, tests (app and `ezp`), a coverage gate, generated-source check
 and debug builds. Tagged releases pass `tool/check_release_readiness.sh`, then
 build an obfuscated, signed AAB, upload debug symbols to Sentry, and run an
 unsigned iOS compile check. See the
-[Build & Release Guide](docs/dev/build-and-release.md) and
-`docs/dev/manual-testing.md` for the release checklist.
+[Build & Release Guide](docs/dev/guides/build-and-release.md) and
+`docs/dev/guides/manual-testing.md` for the release checklist.
 
 ### Documentation
 
 - [Architecture Overview](docs/explanation/architecture-overview.md)
 - [Database Design](docs/explanation/database-design.md)
 - [Backup Format](docs/reference/backup-format.md)
-- [Build & Release Guide](docs/dev/build-and-release.md)
-- [Local Development Guide](docs/dev/local-dev.md)
-- [Manual Testing Guide](docs/dev/manual-testing.md)
-- [Widget Inspector Guide](docs/dev/widget-inspector.md)
+- [Build & Release Guide](docs/dev/guides/build-and-release.md)
+- [Local Development Guide](docs/dev/guides/local-dev.md)
+- [Manual Testing Guide](docs/dev/guides/manual-testing.md)
+- [Widget Inspector Guide](docs/dev/guides/widget-inspector.md)
 - [Architecture Decision Records](docs/index.md#7-architecture-decision-records-adrs)
+
+[Project governance](docs/governance.md)

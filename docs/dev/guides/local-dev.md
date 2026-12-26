@@ -10,7 +10,7 @@ This guide covers running, debugging, and testing GotIt on a local device or emu
 - **Android**: Android SDK Platform matching `flutter.compileSdkVersion` (36 on Flutter 3.50.1) and JDK 17+.
 - **iOS**: macOS with Xcode and CocoaPods.
 
-Supported targets are Android and iOS only; see [Supported Platforms](../reference/supported-platforms.md).
+Supported targets are Android and iOS only; see [Supported Platforms](../../reference/supported-platforms.md).
 
 ```bash
 flutter --version
@@ -50,7 +50,7 @@ Every run needs both options, and they must match:
 
 Mismatches are rejected at two points:
 
-- **Build time (Android)**: the `compileFlutterBuildDev*` / `compileFlutterBuildProd*` tasks in `android/app/build.gradle.kts` throw a `GradleException` when the `-t` target does not match the flavor.
+- **Build time (Android)**: the `compileFlutterBuildDev*` / `compileFlutterBuildProd*` tasks in `android/app/build.gradle.kts` throw a `GradleException` when the `-t` target does not match the flavor (non-release `dev` builds also permit `integration_test/*.dart` targets for device tests).
 - **Startup (all platforms)**: `main()` in each entrypoint checks `appFlavor` and throws a `StateError` if the app was launched with the wrong flavor.
 
 ### 2.2 Flavor Matrix
@@ -84,7 +84,7 @@ While `flutter run` is attached, these keys act on the running app:
 
 ### 4.1 Visual Studio Code
 
-`.vscode/launch.json` defines **GotIt Dev (Debug)**, **GotIt Dev (Release)**, **GotIt Prod (Debug)**, and **GotIt Prod (Release)**. Each one already passes the matching `--flavor` and entrypoint.
+`.vscode/launch.json` defines **GotIt Dev (Debug)**, **GotIt Dev (Offline AI Stream)** (`MOCK_AI_STREAM=true`), **GotIt Dev (Release)**, **GotIt Prod (Debug)**, and **GotIt Prod (Release)**. Each one already passes the matching `--flavor` and entrypoint.
 
 1. Install the **Flutter** and **Dart** extensions.
 2. Select a configuration in the Run and Debug view and press `F5`.
@@ -120,9 +120,12 @@ Crash reporting is local unless a `SENTRY_DSN` is injected at build time (see th
 
 ```bash
 # Static analysis (zero issues required)
-flutter analyze
+flutter analyze --fatal-infos
 
-# Entire test suite
+# Pure-Dart .ezp package tests
+(cd packages/ezp && dart analyze --fatal-infos && dart test)
+
+# Entire Flutter test suite
 flutter test
 
 # A single file

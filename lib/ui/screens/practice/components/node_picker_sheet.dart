@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/constants/app_keys.dart';
+import '../../../../core/theme/app_icons.dart';
 import '../../../../data/models/node.dart';
 import '../../../../l10n/l10n.dart';
 
@@ -64,7 +65,7 @@ class NodePickerSheet extends StatelessWidget {
                   ),
                   IconButton(
                     key: AppKeys.nodePickerCloseButton,
-                    icon: const Icon(Icons.close_rounded),
+                    icon: const Icon(AppIcons.close),
                     onPressed: () => Navigator.of(context).pop(),
                   ),
                 ],
@@ -79,10 +80,7 @@ class NodePickerSheet extends StatelessWidget {
                     key: AppKeys.nodePickerAllTile,
                     title: Text(context.l10n.allQuestions),
                     trailing: currentPartitionId == 'all'
-                        ? Icon(
-                            Icons.check_rounded,
-                            color: theme.colorScheme.primary,
-                          )
+                        ? Icon(AppIcons.check, color: theme.colorScheme.primary)
                         : null,
                     onTap: () {
                       onNodeSelected('all');
@@ -110,7 +108,7 @@ class NodePickerSheet extends StatelessWidget {
                       ),
                       trailing: currentPartitionId == node.id
                           ? Icon(
-                              Icons.check_rounded,
+                              AppIcons.check,
                               color: theme.colorScheme.primary,
                             )
                           : null,

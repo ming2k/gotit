@@ -2,7 +2,7 @@
 
 Welcome to the technical documentation for **GotIt** — the native Flutter structured learning, question bank management, and practice application.
 
-The documentation follows the [Diátaxis framework](dev/documentation/style-guide.md), organizing knowledge into four distinct user-centric categories, alongside technical architecture records and developer guides.
+The documentation follows the [Diátaxis framework](dev/standards/style.md), organizing knowledge into four distinct user-centric categories, alongside technical architecture records and developer guides.
 
 ---
 
@@ -19,13 +19,13 @@ Step-by-step practical walk-throughs for new learners and developers:
 Direct, problem-solving recipes for end users and content authors:
 
 - [How to Create a Question Package](how-to/create-a-quiz-package.md) — Authoring, formatting `data.json`, and bundling `.ezp` question archives.
-- [How to Configure AI Providers](how-to/configure-custom-ai-provider.md) — Setting up Google AI Studio (Gemini), OpenAI, or custom self-hosted gateways.
+- [How to Configure AI Providers](how-to/configure-custom-ai-provider.md) — Setting up DeepSeek, OpenCode Go, Google AI Studio (Gemini), OpenAI, or custom self-hosted gateways.
 
 ---
 
 ## 3. Reference (Information-Oriented)
 
-Authoritative specifications, algorithm formulas, and schemas:
+Authoritative specifications and schemas:
 
 - [EZP Package Format (v2)](reference/package-format.md) — The strict, versioned `.ezp` package contract and every supported question type.
 - [Backup Format Reference](reference/backup-format.md) — The `.gotitbackup` archive, manifest, validation limits, and atomic restore contract.
@@ -46,11 +46,11 @@ High-level architecture, design rationale, and domain concepts:
 
 Engineering standards, build procedures, manual testing playbooks, and release verification:
 
-- [Local Development Guide](dev/local-dev.md) — Running `dev` / `prod` flavors, hot reload, IDE debugging, DevTools, testing, migrations, localization, and `dev` demo seeding.
-- [Build & Release Engineering Guide](dev/build-and-release.md) — `dev` / `prod` flavor matrix, Android signing, iOS builds, fail-closed guards, and CI workflows.
-- [Widget Inspector & Diagnostics Guide](dev/widget-inspector.md) — `debugFillProperties` conventions, the privacy rule for diagnostics, and the tests that enforce them.
-- [Documentation Style Guide](dev/documentation/style-guide.md) — Documentation standards, Diátaxis taxonomy, and relative hyperlink hygiene.
-- [Manual Testing & Full-Stack Verification Guide](dev/manual-testing.md) — Comprehensive manual testing suites, testing invariants, exploratory playbooks, and release sign-off checklist.
+- [Local Development Guide](dev/guides/local-dev.md) — Running `dev` / `prod` flavors, hot reload, IDE debugging, DevTools, testing, migrations, localization, and `dev` demo seeding.
+- [Build & Release Engineering Guide](dev/guides/build-and-release.md) — `dev` / `prod` flavor matrix, Android signing, iOS builds, fail-closed guards, and CI workflows.
+- [Widget Inspector & Diagnostics Guide](dev/guides/widget-inspector.md) — `debugFillProperties` conventions, the privacy rule for diagnostics, and the tests that enforce them.
+- [Documentation Style Guide](dev/standards/style.md) — Documentation standards, Diátaxis taxonomy, and relative hyperlink hygiene.
+- [Manual Testing & Full-Stack Verification Guide](dev/guides/manual-testing.md) — Comprehensive manual testing suites, testing invariants, exploratory playbooks, and release sign-off checklist.
 
 ---
 

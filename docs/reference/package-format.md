@@ -102,7 +102,7 @@ In `multiple_choice`, `true_false`, `fill_blank` and `passage` content, reserve 
 - Choice `key` values must be unique and non-empty.
 - `answer` is a single key or an array of keys. Every value must match a choice key, and no key may appear twice.
 - `true_false` accepts exactly one answer.
-- A `multiple_choice` question with more than one answer key is **multi-select**. The learner toggles choices and confirms with **Check**. The response is correct only when the selected set equals the answer set exactly; there is no partial credit. This is decided by `Question.isCorrectResponse` and `Question.isMultiSelect` in `lib/data/models/question.dart`.
+- A `multiple_choice` question with more than one answer key is **multi-select**. In practice the learner selects choices and confirms with **Check**. Simulated tests record each change and reveal results after submission. The response is correct only when the selected set equals the answer set exactly; there is no partial credit. This is decided by `Question.isCorrectResponse` and `Question.isMultiSelect` in `lib/data/models/question.dart`.
 
 ```json
 {

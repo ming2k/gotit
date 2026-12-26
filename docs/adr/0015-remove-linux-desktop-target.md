@@ -113,5 +113,5 @@ no checklist item can be signed off for a platform that is not built.
 
 - [ADR-0014: Multi-Platform Runtime, Desktop Data Policy, and Platform Capabilities](0014-multi-platform-runtime-and-desktop-support.md) (superseded)
 - [Supported Platforms Reference](../reference/supported-platforms.md)
-- [Build & Release Guide](../dev/build-and-release.md)
-- [Manual Testing Guide](../dev/manual-testing.md)
+- [Build & Release Guide](../dev/guides/build-and-release.md)
+- [Manual Testing Guide](../dev/guides/manual-testing.md)

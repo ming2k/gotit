@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/constants/app_keys.dart';
+import '../../core/theme/app_icons.dart';
 import '../../core/theme/app_theme.dart';
 import '../../l10n/l10n.dart';
 
@@ -99,11 +100,11 @@ class StartupFailureScreen extends StatefulWidget {
 class _StartupFailureScreenState extends State<StartupFailureScreen> {
   bool _retrying = false;
 
-  Future<void> _retry() async {
+  Future<void> _runAction(Future<void> Function() action) async {
     if (_retrying) return;
     setState(() => _retrying = true);
     try {
-      await widget.onRetry();
+      await action();
     } catch (_) {
       if (mounted) setState(() => _retrying = false);
     }
@@ -124,8 +125,8 @@ class _StartupFailureScreenState extends State<StartupFailureScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Icon(
-                    Icons.lock_outline_rounded,
-                    size: 48,
+                    AppIcons.locked,
+                    size: AppIconSize.failure,
                     color: theme.colorScheme.error,
                   ),
                   const SizedBox(height: 18),
@@ -158,7 +159,9 @@ class _StartupFailureScreenState extends State<StartupFailureScreen> {
                   const SizedBox(height: 24),
                   FilledButton(
                     key: AppKeys.startupRetryButton,
-                    onPressed: _retrying ? null : _retry,
+                    onPressed: _retrying
+                        ? null
+                        : () => _runAction(widget.onRetry),
                     child: _retrying
                         ? const SizedBox(
                             width: 18,
@@ -173,10 +176,7 @@ class _StartupFailureScreenState extends State<StartupFailureScreen> {
                       key: AppKeys.startupContinueWithoutAiButton,
                       onPressed: _retrying
                           ? null
-                          : () async {
-                              setState(() => _retrying = true);
-                              await widget.onContinueWithoutAi!();
-                            },
+                          : () => _runAction(widget.onContinueWithoutAi!),
                       child: Text(context.l10n.continueWithoutAi),
                     ),
                   ],

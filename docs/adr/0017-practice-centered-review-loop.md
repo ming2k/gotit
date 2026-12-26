@@ -230,4 +230,4 @@ rejected.
 
 - [Database Design](../explanation/database-design.md)
 - [Backup Format Reference](../reference/backup-format.md)
-- [Manual Testing Guide](../dev/manual-testing.md)
+- [Manual Testing Guide](../dev/guides/manual-testing.md)

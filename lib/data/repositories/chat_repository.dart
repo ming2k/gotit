@@ -87,13 +87,6 @@ class ChatRepository {
     await db.delete('ai_chat_history', where: 'id = ?', whereArgs: [messageId]);
   }
 
-  Future<void> clearQuestionChats(int questionId) async {
-    final sessions = await getChatSessions(questionId);
-    for (final s in sessions) {
-      await deleteSession(s.id);
-    }
-  }
-
   Future<void> clearBookChats(int bookId) async {
     final db = await _db.database;
     await db.rawDelete(

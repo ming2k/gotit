@@ -39,17 +39,19 @@ Screens call repositories directly for study state and use services for import, 
   - The shell (`MainNavigationScreen`) provides Library, Review, Test and Settings tabs ([ADR-0018](../adr/0018-decoupled-tests-and-minimalist-review.md)).
   - `HomeScreen` (Library): Book cards with chapter and question counts, last-studied time, progress and accuracy. Tapping a card continues the book's most recent practice session in its own scope; search, import, and the quick-actions sheet (Practice, Preview, Details, Delete) cover the rest.
   - `ReviewScreen` (Review): Mistakes and Starred counts for every book with something to review, each one tap away from practice in that `ReviewScope`.
-  - `BookDetailScreen`: Answered, correct, and accuracy metrics; the book's review sets; the most recent practice position and the chapter tree.
-  - `PracticeScreen`: Interactive PageView quiz over a `PracticeScope` (whole book, one chapter, one review set or a list of question IDs), with star toggle, dopamine progress bar, confetti, and the 72% AI Tutor companion sheet. Book and chapter scopes resume their own session; review scopes are captured when practice opens and are never persisted.
+  - `BookDetailScreen`: Book summary, Practice and Preview actions, most recent practice position with its chapter, answered/correct/accuracy metrics, and the chapter tree.
+  - `PracticeScreen`: Interactive PageView quiz over a `PracticeScope` (whole book, one chapter, one review set or a list of question IDs), driven by `PracticeSessionController`, `PracticeFeedbackController`, and per-question `AiChatController` instances, with star toggle, progress bar, optional confetti, and the 72% AI Tutor companion sheet. Book and chapter scopes resume their own session; review and question-ID scopes are captured when practice opens and are never persisted.
   - `TestHubScreen` lets learners choose a book, scope and question count. It lists completed attempts across books and opens each in `TestResultScreen`.
   - `TestScreen` records timed answers and reveals results on submission. **Practice mistakes** opens only the questions answered incorrectly in that attempt.
   - `SettingsScreen`: Root settings hub exposing four second-level pages — `AppearanceSettingsScreen` (theme mode), `PracticeSettingsScreen` (interaction and feedback settings), `AiTutorSettingsScreen` (gateway, model, credentials, persona, prompt context), and `DataSettingsScreen` (backup/restore, diagnostics export, storage counters, full reset; `dev` flavor also renders QA demo seeding).
 - **Environment Isolation (`AppEnvironment` & Flavors)**: `main_dev.dart` (`dev` flavor, `com.hihusky.gotit.dev`) injects `DevDemoSeeder` (`DemoSeedPort`) and enables automatic first-install sample seeding and QA controls; `main_prod.dart` (`prod` flavor, `com.hihusky.gotit`) supplies `AppEnvironment.prod()` with `demoSeeder == null` and zero `lib/dev/` imports or `assets/demo_packages/` assets.
 - **Components**: Reusable, tactile widgets in `lib/ui/common/` and `lib/ui/screens/practice/components/`:
+  - `AppCard`: Shared theme-backed card surface used across Library, Book Detail, Review, and Test screens.
+  - `PracticeQuestionLayout` & `PracticeActionBar`: Consistent question reading/choice ergonomics with thumb-reachable primary controls.
   - `QuizChoiceCard`: Spring-scaled card with green verification and red error shake physics.
   - `FlashcardView`: 3D perspective flip card rotating around the Y-axis.
   - `ClozeInputView`: Multi-blank text input with automatic answer diffing.
-  - `MarkdownView`: Hybrid markdown parser with native LaTeX math formula rendering (`flutter_math_fork`).
+  - `MarkdownView`: Unified Markdown renderer with inline/display LaTeX math (`flutter_math_fork`), SVG/raster local package images, and CJK bold emphasis handling.
   - `DopamineProgressBar` & `ConfettiWidget`: Positive reinforcement reward system.
 
 ### 2. Domain Layer
@@ -62,7 +64,7 @@ Screens call repositories directly for study state and use services for import, 
 
 ### 3. Data Layer
 
-- **Local Database (`AppDatabase`)**: Encapsulates `sqflite` managing `quiz.db` with eight application tables, foreign key constraints (including self-referential cascade on nodes and questions), WAL journaling, and append-only versioned migrations. Schema v3 removes obsolete schedules. The app rejects downgrades without deleting data. See [Database Design](database-design.md).
+- **Local Database (`AppDatabase`)**: Encapsulates `sqflite` managing `quiz.db` with nine application tables, foreign key constraints (including self-referential cascade on nodes and questions), WAL journaling, and append-only versioned migrations. Schema v3 removes obsolete schedules, and v4 archives submitted test papers in `test_questions` so completed tests survive book deletion. The app rejects downgrades without deleting data. See [Database Design](database-design.md).
 - **Repositories**: Domain-specific data gateways providing typed CRUD operations:
   - `BookRepository`: Querying books ordered by recent study activity.
   - `NodeRepository`: Recursive chapter tree reconstruction.

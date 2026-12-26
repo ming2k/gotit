@@ -680,40 +680,6 @@ class AiProviderCatalog {
 
   static const List<AiProviderDef> providers = [
     AiProviderDef(
-      id: 'estuary',
-      name: 'Estuary',
-      supportedProtocols: [AiProtocol.responses, AiProtocol.gemini],
-      defaultProtocol: AiProtocol.responses,
-      defaultBaseUrl: 'https://ai.hihusky.com',
-      usesCustomHost: true,
-      baseUrlHint: 'Estuary gateway endpoint. Supports native Gemini SSE and modern Responses API.',
-      presetModels: [
-        AiModelDef(
-          id: 'gemini-3.8-flash-tiered',
-          display: 'Gemini 3.8 Flash (Tiered)',
-          isReasoning: true,
-        ),
-        AiModelDef(
-          id: 'gemini-3.8-flash',
-          display: 'Gemini 3.8 Flash',
-          isReasoning: true,
-        ),
-        AiModelDef(
-          id: 'gemini-3.7-flash-tiered',
-          display: 'Gemini 3.7 Flash (Tiered)',
-          isReasoning: true,
-        ),
-        AiModelDef(
-          id: 'gemini-3.7-flash',
-          display: 'Gemini 3.7 Flash',
-          isReasoning: true,
-        ),
-        AiModelDef(id: 'gemini-2.5-flash', display: 'Gemini 2.5 Flash'),
-        AiModelDef(id: 'gemini-2.5-pro', display: 'Gemini 2.5 Pro'),
-        AiModelDef(id: 'gemini-2.0-flash', display: 'Gemini 2.0 Flash'),
-      ],
-    ),
-    AiProviderDef(
       id: 'deepseek',
       name: 'DeepSeek',
       supportedProtocols: [AiProtocol.responses],

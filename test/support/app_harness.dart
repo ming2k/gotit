@@ -19,6 +19,8 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'test_app.dart';
+
 /// Preferences that keep widget tests quiet and deterministic: no audio, no
 /// haptics, no confetti. Override individual keys per test.
 const Map<String, Object> quietPreferences = {
@@ -117,37 +119,34 @@ final class AppHarness {
         ..devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
     }
-    await tester.runAsync(() async {
-      await tester.pumpWidget(
-        MultiProvider(
-          providers: [
-            ChangeNotifierProvider.value(value: settings),
-            Provider<AppDatabase>.value(value: appDb),
-            Provider<AppPaths>.value(value: DirectoryAppPaths(tmp)),
-            Provider<AppCapabilities>.value(value: AppCapabilities.mobile),
-            Provider<FileDialogPort>.value(
-              value: PlatformFileDialog(useNativeDialogs: false),
-            ),
-          ],
-          child: MaterialApp(
-            localizationsDelegates: appLocalizationsDelegates,
-            supportedLocales: AppLocalizations.supportedLocales,
-            theme: AppTheme.lightTheme,
-            locale: locale,
-            builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(context).copyWith(
-                textScaler: TextScaler.linear(textScale),
-                disableAnimations: disableAnimations,
-              ),
-              child: child!,
-            ),
-            home: home,
+    await pumpLoadedScreen(
+      tester,
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: settings),
+          Provider<AppDatabase>.value(value: appDb),
+          Provider<AppPaths>.value(value: DirectoryAppPaths(tmp)),
+          Provider<AppCapabilities>.value(value: AppCapabilities.mobile),
+          Provider<FileDialogPort>.value(
+            value: PlatformFileDialog(useNativeDialogs: false),
           ),
+        ],
+        child: MaterialApp(
+          localizationsDelegates: appLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          theme: AppTheme.lightTheme,
+          locale: locale,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: TextScaler.linear(textScale),
+              disableAnimations: disableAnimations,
+            ),
+            child: child!,
+          ),
+          home: home,
         ),
-      );
-      await Future<void>.delayed(const Duration(milliseconds: 300));
-    });
-    await tester.pumpAndSettle();
+      ),
+    );
   }
 
   /// Taps [finder] with real async so the SQLite writes it triggers complete.

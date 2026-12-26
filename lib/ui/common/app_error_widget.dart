@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/theme/app_icons.dart';
 import '../../l10n/l10n.dart';
 
 class AppErrorWidget extends StatelessWidget {
@@ -26,9 +27,9 @@ class AppErrorWidget extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(
-                Icons.error_outline_rounded,
+                AppIcons.error,
                 color: Theme.of(context).colorScheme.error,
-                size: 36,
+                size: AppIconSize.emptyState,
               ),
               const SizedBox(height: 12),
               Text(

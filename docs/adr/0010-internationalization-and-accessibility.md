@@ -68,6 +68,6 @@ Custom interactive widgets (choice cards, flashcards, cloze inputs, navigation t
 
 ## 5. Related
 
-- [Documentation Style Guide](../dev/documentation/style-guide.md)
-- [Manual Testing Guide](../dev/manual-testing.md)
+- [Documentation Style Guide](../dev/standards/style.md)
+- [Manual Testing Guide](../dev/guides/manual-testing.md)
 - [ADR-0002: Settings Information Architecture and Navigation Ergonomics](0002-settings-information-architecture-and-navigation.md)

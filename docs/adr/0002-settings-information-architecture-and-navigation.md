@@ -32,7 +32,7 @@ We make a clean break from the legacy monolithic and text-heavy design by adopti
 ### 2.2 Rhythmic 52 dp Single-Line Hub
 - **Single-Line Hub Rows (`SettingsNavTile`)**: Hub entries are strictly single-line items structured as `[Semantic Icon Badge] [Title] [Right-aligned Value / Status] [Chevron]`.
 - **Elimination of In-Tile Subtitle Bloat**: Multi-line descriptive paragraphs within navigation rows are removed. The current state (e.g. `System`, `20 Qs`, `7 Banks`) is communicated succinctly on the right edge.
-- **Dedicated Provider & Key Status Semantics**: In the AI Tutor section, the left side displays the active provider (e.g., `Estuary`, `OpenAI`, `Google Gemini`), while the right side displays the hardware-backed key readiness badge (`[Ready]` or `[No Key]`) followed by the disclosure chevron.
+- **Dedicated Provider & Key Status Semantics**: In the AI Tutor section, the left side displays the active provider (e.g., `DeepSeek`, `OpenAI`, `Google AI Studio`), while the right side displays the hardware-backed key readiness badge (`[Ready]` or `[No Key]`) followed by the disclosure chevron.
 - **Clean Group Headers**: Section headers display crisp category labels without redundant subtitle paragraphs.
 
 ### 2.3 Section Footers Over In-Tile Bloat (Apple HIG Standard)

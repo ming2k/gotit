@@ -9,17 +9,31 @@ import 'quiz_choice_card.dart';
 
 /// Renders the choices of a choice-based question and collects a response.
 ///
-/// Single-answer questions submit on the first tap. Multi-select questions
-/// ([Question.isMultiSelect]) toggle choices locally and submit through an
-/// explicit check button, so a partial selection is never graded.
+/// Single answers submit on tap. Each multi-select edit reports an ordered
+/// draft to the parent, which can place Check outside the scrolling content.
 ///
 /// The view is read-only when [showAnswer] is true or [onSubmit] is null.
 class ChoiceQuestionView extends StatefulWidget {
+  static const _spacing = 8.0;
+  static const _headingGap = 8.0;
+  static double _headingHeight(BuildContext context) =>
+      MediaQuery.textScalerOf(context).scale(24);
+
+  /// Shared reference for the first answer, independent of the actual number
+  /// of options. Extra rows and multiline answers can scroll below it.
+  static double fourRowHeight(BuildContext context) =>
+      _headingHeight(context) +
+      _headingGap +
+      4 * QuizChoiceCard.minHeight +
+      3 * _spacing;
+
   final Question question;
 
-  /// The last submitted response, in choice order.
+  /// The saved response or current draft, in choice order.
   final List<String> responses;
   final bool showAnswer;
+  final bool showSubmitButton;
+  final ValueChanged<List<String>>? onDraftChanged;
   final ValueChanged<List<String>>? onSubmit;
   final VoidCallback? onSelectionChanged;
   final String? imageBasePath;
@@ -29,6 +43,8 @@ class ChoiceQuestionView extends StatefulWidget {
     required this.question,
     required this.responses,
     required this.showAnswer,
+    this.showSubmitButton = true,
+    this.onDraftChanged,
     this.onSubmit,
     this.onSelectionChanged,
     this.imageBasePath,
@@ -51,6 +67,19 @@ class ChoiceQuestionView extends StatefulWidget {
         ),
       )
       ..add(IntProperty('responseCount', responses.length))
+      ..add(
+        FlagProperty(
+          'showSubmitButton',
+          value: showSubmitButton,
+          ifFalse: 'external submission',
+        ),
+      )
+      ..add(
+        ObjectFlagProperty<ValueChanged<List<String>>>.has(
+          'onDraftChanged',
+          onDraftChanged,
+        ),
+      )
       ..add(
         ObjectFlagProperty<VoidCallback>.has(
           'onSelectionChanged',
@@ -107,6 +136,42 @@ class _ChoiceQuestionViewState extends State<ChoiceQuestionView> {
       if (!_selection.remove(key)) _selection.add(key);
     });
     widget.onSelectionChanged?.call();
+    widget.onDraftChanged?.call(_orderedSelection);
+  }
+
+  String _result(AppLocalizations strings) {
+    final question = widget.question;
+    if (widget.responses.isEmpty) {
+      return strings.correctAnswer(question.answerLabel);
+    }
+    final missed = <String>[];
+    final wrong = <String>[];
+    for (final choice in question.choices) {
+      final selected = _selection.contains(choice.key);
+      final correct = question.isCorrectChoiceKey(choice.key);
+      if (correct && !selected) missed.add(choice.key);
+      if (!correct && selected) wrong.add(choice.key);
+    }
+    if (missed.isEmpty && wrong.isEmpty) return strings.correct;
+    return [
+      if (wrong.isNotEmpty) strings.wrongChoices(wrong.join(', ')),
+      if (missed.isNotEmpty) strings.missedChoices(missed.join(', ')),
+    ].join(' · ');
+  }
+
+  Widget _heading(AppLocalizations strings) {
+    if (!widget.question.isMultiSelect) return Text(strings.singleChoice);
+    if (widget.showAnswer) {
+      return Semantics(liveRegion: true, child: Text(_result(strings)));
+    }
+    return Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      spacing: 12,
+      children: [
+        Text(strings.multiSelect),
+        Text(strings.selectionCount(_selection.length)),
+      ],
+    );
   }
 
   @override
@@ -118,33 +183,37 @@ class _ChoiceQuestionViewState extends State<ChoiceQuestionView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (isMultiSelect)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: Text(
-              context.l10n.selectAllThatApply,
-              style: theme.textTheme.labelLarge?.copyWith(
-                color: theme.colorScheme.primary,
-              ),
-            ),
+        // Mixed CJK and numeric labels can differ slightly in line height.
+        // Reserve one line across modes, allowing longer feedback to wrap.
+        ConstrainedBox(
+          constraints: BoxConstraints(
+            minHeight: ChoiceQuestionView._headingHeight(context),
           ),
-        for (final choice in question.choices)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: QuizChoiceCard(
-              key: AppKeys.quizChoiceCard(choice.key),
-              choice: choice,
-              multiSelect: isMultiSelect,
-              isSelected: _selection.contains(choice.key),
-              showAnswer: widget.showAnswer,
-              isCorrectChoice: question.isCorrectChoiceKey(choice.key),
-              imageBasePath: widget.imageBasePath,
-              onTap: _isLocked ? null : () => _onChoiceTap(choice.key),
+          child: DefaultTextStyle(
+            style: theme.textTheme.labelLarge!.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
             ),
+            child: _heading(context.l10n),
           ),
-        if (isMultiSelect && !_isLocked)
+        ),
+        const SizedBox(height: ChoiceQuestionView._headingGap),
+        for (final (index, choice) in question.choices.indexed) ...[
+          if (index > 0) const SizedBox(height: ChoiceQuestionView._spacing),
+          QuizChoiceCard(
+            key: AppKeys.quizChoiceCard(choice.key),
+            choice: choice,
+            multiSelect: isMultiSelect,
+            isSelected: _selection.contains(choice.key),
+            showAnswer: widget.showAnswer,
+            hasResponse: widget.responses.isNotEmpty,
+            isCorrectChoice: question.isCorrectChoiceKey(choice.key),
+            imageBasePath: widget.imageBasePath,
+            onTap: _isLocked ? null : () => _onChoiceTap(choice.key),
+          ),
+        ],
+        if (isMultiSelect && !_isLocked && widget.showSubmitButton)
           Padding(
-            padding: const EdgeInsets.only(top: 6),
+            padding: const EdgeInsets.only(top: 16),
             child: FilledButton(
               key: AppKeys.choiceSubmitButton,
               onPressed: _hasPendingChange

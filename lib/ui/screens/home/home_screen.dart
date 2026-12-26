@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../../core/config/app_environment.dart';
 import '../../../core/constants/app_keys.dart';
+import '../../../core/theme/app_icons.dart';
 import '../../../data/database/app_database.dart';
 import '../../../data/models/book.dart';
 import '../../../data/models/practice_scope.dart';
@@ -16,7 +17,7 @@ import '../../../l10n/l10n.dart';
 import '../../common/confirmation_dialog.dart';
 import '../../common/empty_state.dart';
 import '../../common/error_state.dart';
-import '../../common/mnemora_card.dart';
+import '../../common/app_card.dart';
 import '../book_detail/book_detail_screen.dart';
 import '../practice/practice_screen.dart';
 
@@ -73,6 +74,8 @@ class _HomeScreenState extends State<HomeScreen> {
   late final UserAnswerRepository _userAnswerRepository;
 
   List<Book> _books = [];
+  // Search replaces the visible list, but the title always counts the library.
+  int? _libraryCount;
   Map<int, StudySession> _activePractice = {};
   Map<int, BookProgressSummary> _progressSummaries = {};
 
@@ -122,6 +125,7 @@ class _HomeScreenState extends State<HomeScreen> {
   /// Reloads silently over the current content; the spinner is shown only
   /// before the first load and when retrying after an error.
   Future<void> _loadData() async {
+    final query = _searchQuery;
     if (_loadError != null) {
       setState(() {
         _isLoading = true;
@@ -129,7 +133,7 @@ class _HomeScreenState extends State<HomeScreen> {
       });
     }
     try {
-      final books = await widget.bookRepository.getBooks(query: _searchQuery);
+      final books = await widget.bookRepository.getBooks(query: query);
 
       final bookIds = books.map((b) => b.id).toList();
 
@@ -141,17 +145,19 @@ class _HomeScreenState extends State<HomeScreen> {
       final sessions = results[0] as Map<int, StudySession>;
       final progressMap = results[1] as Map<int, BookProgressSummary>;
 
-      if (!mounted) return;
+      if (!mounted || query != _searchQuery) return;
       setState(() {
         _books = books;
+        if (query.isEmpty) _libraryCount = books.length;
         _activePractice = sessions;
         _progressSummaries = progressMap;
         _isLoading = false;
       });
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || query != _searchQuery) return;
       setState(() {
         _isLoading = false;
+        _libraryCount = null;
         _loadError = '$error';
       });
     }
@@ -383,11 +389,9 @@ class _HomeScreenState extends State<HomeScreen> {
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: Icon(
-                      hasActivePractice
-                          ? Icons.play_arrow_rounded
-                          : Icons.edit_note_rounded,
+                      AppIcons.start,
                       color: theme.colorScheme.primary,
-                      size: 22,
+                      size: AppIconSize.list,
                     ),
                   ),
                   title: Text(
@@ -421,9 +425,9 @@ class _HomeScreenState extends State<HomeScreen> {
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: Icon(
-                      Icons.visibility_rounded,
+                      AppIcons.preview,
                       color: theme.colorScheme.tertiary,
-                      size: 22,
+                      size: AppIconSize.list,
                     ),
                   ),
                   title: Text(
@@ -442,9 +446,9 @@ class _HomeScreenState extends State<HomeScreen> {
                 const Divider(height: 1),
                 ListTile(
                   key: AppKeys.sheetViewDetails,
-                  leading: const Icon(Icons.info_outline_rounded),
+                  leading: const Icon(AppIcons.details),
                   title: Text(context.l10n.viewDetailsChapters),
-                  trailing: const Icon(Icons.chevron_right_rounded, size: 20),
+                  trailing: const Icon(AppIcons.next, size: AppIconSize.list),
                   onTap: () {
                     Navigator.of(sheetContext).pop();
                     _openBookDetail(book);
@@ -453,7 +457,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ListTile(
                   key: AppKeys.sheetDeleteBook,
                   leading: Icon(
-                    Icons.delete_outline_rounded,
+                    AppIcons.delete,
                     color: theme.colorScheme.error,
                   ),
                   title: Text(
@@ -476,10 +480,32 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  void _updateSearch(String query) {
+    setState(() => _searchQuery = query);
+    _loadData();
+  }
+
+  void _closeSearch() {
+    _searchController.clear();
+    setState(() {
+      _isSearchActive = false;
+      _searchQuery = '';
+    });
+    _loadData();
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
+        leading: _isSearchActive
+            ? IconButton(
+                key: AppKeys.homeCloseSearchButton,
+                icon: const Icon(AppIcons.back),
+                tooltip: context.l10n.closeSearchTooltip,
+                onPressed: _closeSearch,
+              )
+            : null,
         title: _isSearchActive
             ? TextField(
                 key: AppKeys.homeSearchField,
@@ -488,52 +514,35 @@ class _HomeScreenState extends State<HomeScreen> {
                 decoration: InputDecoration(
                   hintText: context.l10n.searchBooksHint,
                   border: InputBorder.none,
-                  suffixIcon: IconButton(
-                    key: AppKeys.homeClearSearchButton,
-                    icon: const Icon(Icons.clear_rounded),
-                    onPressed: () {
-                      _searchController.clear();
-                      _searchQuery = '';
-                      _loadData();
-                    },
-                  ),
+                  suffixIcon: _searchQuery.isEmpty
+                      ? null
+                      : IconButton(
+                          key: AppKeys.homeClearSearchButton,
+                          icon: const Icon(AppIcons.close),
+                          tooltip: MaterialLocalizations.of(context)
+                              .clearButtonTooltip,
+                          onPressed: () {
+                            _searchController.clear();
+                            _updateSearch('');
+                          },
+                        ),
                 ),
-                onChanged: (val) {
-                  _searchQuery = val;
-                  _loadData();
-                },
+                onChanged: _updateSearch,
               )
-            : Text(
-                context.l10n.navLibrary,
-                style: const TextStyle(fontWeight: FontWeight.bold),
-              ),
+            : _buildLibraryTitle(),
         actions: [
           if (!_isSearchActive)
             IconButton(
               key: AppKeys.homeSearchButton,
-              icon: const Icon(Icons.search_rounded),
+              icon: const Icon(AppIcons.search),
               tooltip: context.l10n.searchTooltip,
               onPressed: () {
                 setState(() => _isSearchActive = true);
               },
-            )
-          else
-            IconButton(
-              key: AppKeys.homeCloseSearchButton,
-              icon: const Icon(Icons.close_rounded),
-              tooltip: context.l10n.closeSearchTooltip,
-              onPressed: () {
-                setState(() {
-                  _isSearchActive = false;
-                  _searchController.clear();
-                  _searchQuery = '';
-                });
-                _loadData();
-              },
             ),
           IconButton(
             key: AppKeys.homeImportButton,
-            icon: const Icon(Icons.file_upload_rounded),
+            icon: const Icon(AppIcons.importFile),
             tooltip: context.l10n.importPackageTooltip,
             onPressed: _importPackage,
           ),
@@ -543,6 +552,40 @@ class _HomeScreenState extends State<HomeScreen> {
         children: [
           RefreshIndicator(onRefresh: _loadData, child: _buildBody()),
           if (_isImporting) _buildImportOverlay(),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLibraryTitle() {
+    final theme = Theme.of(context);
+    final strings = context.l10n;
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: AlignmentDirectional.centerStart,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(strings.navLibrary),
+          if (_libraryCount case final count?) ...[
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              decoration: ShapeDecoration(
+                color: theme.colorScheme.surfaceContainerHighest,
+                shape: const StadiumBorder(),
+              ),
+              child: Text(
+                '$count',
+                key: AppKeys.homeBankCount,
+                semanticsLabel: '${strings.total} $count',
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -559,14 +602,14 @@ class _HomeScreenState extends State<HomeScreen> {
     if (_books.isEmpty) {
       if (_searchQuery.isNotEmpty) {
         return EmptyState(
-          icon: Icons.search_off_rounded,
+          icon: AppIcons.noResults,
           title: context.l10n.noResults(_searchQuery),
           message: context.l10n.tryDifferentSearch,
         );
       }
       final supportsDemo = widget.demoSeeder != null;
       return EmptyState(
-        icon: Icons.auto_stories_rounded,
+        icon: AppIcons.bank,
         title: context.l10n.readyToPractice,
         message: supportsDemo
             ? context.l10n.readyToPracticeMessage
@@ -578,7 +621,7 @@ class _HomeScreenState extends State<HomeScreen> {
               FilledButton.icon(
                 key: AppKeys.homeSeedDemoButton,
                 onPressed: _seedDemoPackages,
-                icon: const Icon(Icons.download_rounded),
+                icon: const Icon(AppIcons.demoBanks),
                 label: Text(context.l10n.loadDemoBanks),
                 style: FilledButton.styleFrom(
                   padding: const EdgeInsets.symmetric(
@@ -594,7 +637,7 @@ class _HomeScreenState extends State<HomeScreen> {
               OutlinedButton.icon(
                 key: AppKeys.homeImportFromFileButton,
                 onPressed: _importPackage,
-                icon: const Icon(Icons.file_upload_rounded),
+                icon: const Icon(AppIcons.importFile),
                 label: Text(context.l10n.importFromFile),
                 style: OutlinedButton.styleFrom(
                   padding: const EdgeInsets.symmetric(
@@ -610,7 +653,7 @@ class _HomeScreenState extends State<HomeScreen> {
               FilledButton.icon(
                 key: AppKeys.homeImportFromFileButton,
                 onPressed: _importPackage,
-                icon: const Icon(Icons.file_upload_rounded),
+                icon: const Icon(AppIcons.importFile),
                 label: Text(context.l10n.importFromFile),
                 style: FilledButton.styleFrom(
                   padding: const EdgeInsets.symmetric(
@@ -630,43 +673,6 @@ class _HomeScreenState extends State<HomeScreen> {
     return ListView(
       padding: const EdgeInsets.only(top: 4, bottom: 20),
       children: [
-        // 1. Bookshelf Header with counters
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 6),
-          child: Row(
-            children: [
-              Flexible(
-                child: Text(
-                  context.l10n.questionBanks,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 0.2,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Text(
-                  '${_books.length}',
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    fontWeight: FontWeight.bold,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-
-        // 2. Bookshelf Items
         ..._books.map((book) {
           final progress = _progressSummaries[book.id];
 
@@ -678,9 +684,9 @@ class _HomeScreenState extends State<HomeScreen> {
               alignment: Alignment.centerRight,
               padding: const EdgeInsets.only(right: 24),
               child: const Icon(
-                Icons.delete_outline_rounded,
+                AppIcons.delete,
                 color: Colors.white,
-                size: 28,
+                size: AppIconSize.action,
               ),
             ),
             confirmDismiss: (_) => ConfirmationDialog.show(
@@ -717,7 +723,7 @@ class _HomeScreenState extends State<HomeScreen> {
       if (lastAnsweredAt > 0) context.relativeTime(lastAnsweredAt),
     ].join(' · ');
 
-    return MnemoraCard(
+    return AppCard(
       key: AppKeys.bookCard(book.id),
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
       padding: EdgeInsets.zero,
@@ -787,7 +793,7 @@ class _HomeScreenState extends State<HomeScreen> {
             right: 4,
             child: IconButton(
               key: AppKeys.bookQuickActions(book.id),
-              icon: const Icon(Icons.more_vert_rounded, size: 20),
+              icon: const Icon(AppIcons.more, size: AppIconSize.list),
               color: theme.colorScheme.onSurfaceVariant,
               tooltip: context.l10n.quickActions,
               onPressed: () => _showBookActionsSheet(book),

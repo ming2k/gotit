@@ -91,19 +91,6 @@ class BookRepository {
     );
   }
 
-  Future<int> updateBookSortOrder(int id, int sortOrder) async {
-    final db = await _db.database;
-    return await db.update(
-      'books',
-      {
-        'sortOrder': sortOrder,
-        'updatedAt': DateTime.now().millisecondsSinceEpoch,
-      },
-      where: 'id = ?',
-      whereArgs: [id],
-    );
-  }
-
   Future<int> deleteBook(int id) async {
     final db = await _db.database;
     return await db.delete('books', where: 'id = ?', whereArgs: [id]);

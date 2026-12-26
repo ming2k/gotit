@@ -44,15 +44,6 @@ class NodeRepository {
     return Node.fromMap(rows.first);
   }
 
-  Future<void> insertNode(Node node) async {
-    final db = await _db.database;
-    await db.insert(
-      'nodes',
-      node.toMap(),
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
-  }
-
   Future<void> insertNodes(List<Node> nodes) async {
     final db = await _db.database;
     final batch = db.batch();

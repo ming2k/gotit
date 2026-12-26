@@ -6,7 +6,7 @@ This guide documents how to run, build, sign, verify, and troubleshoot **GotIt**
 
 ## 1. Flavor & Environment Matrix
 
-GotIt enforces strict separation between development and production at the native identifier, Dart entrypoint, asset bundle, UI, and crash-reporting boundaries (see [ADR-0012](../adr/0012-environment-flavors-and-pure-production.md)):
+GotIt enforces strict separation between development and production at the native identifier, Dart entrypoint, asset bundle, UI, and crash-reporting boundaries (see [ADR-0012](../../adr/0012-environment-flavors-and-pure-production.md)):
 
 | Dimension | `dev` Flavor | `prod` Flavor |
 | :--- | :--- | :--- |
@@ -36,7 +36,7 @@ flutter run --flavor dev -t lib/main_dev.dart
 flutter run --flavor prod -t lib/main_prod.dart
 ```
 
-In VS Code, select **GotIt Dev (Debug)**, **GotIt Dev (Release)**, **GotIt Prod (Debug)**, or **GotIt Prod (Release)** from `.vscode/launch.json`.
+In VS Code, select **GotIt Dev (Debug)**, **GotIt Dev (Offline AI Stream)**, **GotIt Dev (Release)**, **GotIt Prod (Debug)**, or **GotIt Prod (Release)** from `.vscode/launch.json`.
 
 ---
 
@@ -123,7 +123,7 @@ flutter build ipa --release --flavor prod -t lib/main_prod.dart
 
 There is no desktop runner: `linux/`, `windows/`, and `macos/` are absent, and no
 CI job builds them. Desktop support was withdrawn in
-[ADR-0015](../adr/0015-remove-linux-desktop-target.md). The platform-agnostic
+[ADR-0015](../../adr/0015-remove-linux-desktop-target.md). The platform-agnostic
 composition root (`lib/platform/app_services.dart`) keeps its desktop branches, but
 no supported build selects them.
 
@@ -137,7 +137,7 @@ The build system actively blocks flavor/entrypoint mix-ups and insecure release 
 | :--- | :--- | :--- |
 | Running `flutter run` / `flutter build` without `-t` | Flutter CLI | `Target file "lib/main.dart" not found.` |
 | Omitting `--flavor` on Android / iOS | Gradle / Xcode | Refuses ambiguous flavorless build |
-| Passing `-t lib/main_dev.dart` with `--flavor prod` (or vice versa) | `android/app/build.gradle.kts` & Dart startup assertion | Rejects mismatched entrypoint |
+| Passing `-t lib/main_dev.dart` with `--flavor prod` (or any non-`lib/main_dev.dart` target with `devRelease` / non-integration `devDebug`) | `android/app/build.gradle.kts` & Dart startup assertion | Rejects mismatched entrypoint (`dev` debug/profile builds also accept `integration_test/*.dart`) |
 | Building `prodRelease` without `android/key.properties` | `android/app/build.gradle.kts` | Refuses debug-signed or unsigned prod release |
 
 ---
@@ -238,5 +238,5 @@ Two rules keep the output consistent:
 
 - [Local Development Guide](local-dev.md)
 - [Manual Testing & Release Verification](manual-testing.md)
-- [ADR-0009: Release Engineering, Crash Reporting, and Distribution](../adr/0009-release-engineering-and-crash-reporting.md)
-- [ADR-0012: Environment Flavors and Pure Production Builds](../adr/0012-environment-flavors-and-pure-production.md)
+- [ADR-0009: Release Engineering, Crash Reporting, and Distribution](../../adr/0009-release-engineering-and-crash-reporting.md)
+- [ADR-0012: Environment Flavors and Pure Production Builds](../../adr/0012-environment-flavors-and-pure-production.md)

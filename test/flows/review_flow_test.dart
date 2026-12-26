@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:ezp/ezp.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gotit/core/constants/app_keys.dart';
+import 'package:gotit/core/theme/app_icons.dart';
 import 'package:gotit/core/theme/app_theme.dart';
 import 'package:gotit/data/database/app_database.dart';
 import 'package:gotit/data/models/book.dart';
@@ -171,6 +172,24 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  // A pushed route can still be offstage on its first frame. Allow real
+  // database and package reads until the saved results are on screen.
+  Future<void> openHistory(WidgetTester tester, Finder card) async {
+    await tester.runAsync(() async {
+      await tester.tap(card);
+      final result = find.byType(TestResultView);
+      final timer = Stopwatch()..start();
+      while (result.evaluate().isEmpty) {
+        if (timer.elapsed >= const Duration(seconds: 10)) {
+          fail('The saved test did not open');
+        }
+        await tester.pump(const Duration(milliseconds: 16));
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+    });
+    await tester.pumpAndSettle();
+  }
+
   /// Runs [action] then pumps frames with real async, so animations that
   /// trigger SQLite work on completion (route pops, dismissals) can finish.
   Future<void> settleIo(
@@ -266,10 +285,10 @@ void main() {
     await tester.runAsync(seedBook);
     await pump(tester, const PracticeScreen(bookId: 1));
 
-    expect(find.byIcon(Icons.star_border_rounded), findsOneWidget);
+    expect(find.byIcon(AppIcons.star), findsOneWidget);
     await tapAndWait(tester, find.byKey(AppKeys.practiceStarButton));
 
-    expect(find.byIcon(Icons.star_rounded), findsOneWidget);
+    expect(find.byIcon(AppIcons.starred), findsOneWidget);
     expect(await tester.runAsync(() => reviewRepo.getStarredIds(1)), {1});
     expect(await tester.runAsync(() => count('user_answers')), 0);
   });
@@ -497,7 +516,7 @@ void main() {
       expect(find.text('No tests yet'), findsNothing);
 
       // Reopen test result from TestHub history.
-      await tapAndWait(tester, historyTile);
+      await openHistory(tester, historyTile);
       expect(find.byType(TestResultScreen), findsOneWidget);
       expect(find.text('0%'), findsOneWidget);
       expect(find.textContaining('Chem Q'), findsNWidgets(2));
@@ -523,7 +542,7 @@ void main() {
     await tapAndWait(tester, find.byKey(AppKeys.testFinishButton));
     expect(find.byKey(AppKeys.testHubStartButton), findsNothing);
     expect(find.text('Chemistry'), findsOneWidget);
-    await tapAndWait(tester, find.text('Chemistry'));
+    await openHistory(tester, find.text('Chemistry'));
     expect(find.textContaining('Chem Q'), findsNWidgets(2));
     expect(find.byKey(AppKeys.testPracticeMistakesButton), findsNothing);
     final result = tester.widget<TestResultView>(find.byType(TestResultView));

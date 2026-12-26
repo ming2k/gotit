@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/constants/app_keys.dart';
-import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_icons.dart';
 import '../../../data/database/app_database.dart';
 import '../../../data/models/book.dart';
 import '../../../data/models/node.dart';
@@ -22,7 +22,7 @@ import '../../../platform/file_dialog.dart';
 import '../../common/confirmation_dialog.dart';
 import '../../common/error_state.dart';
 import '../../common/metric_card.dart';
-import '../../common/mnemora_card.dart';
+import '../../common/app_card.dart';
 import '../practice/practice_screen.dart';
 
 class BookDetailScreen extends StatefulWidget {
@@ -124,10 +124,18 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
     if (mounted) _loadData();
   }
 
+  Node? _findNode(List<Node> nodes, String nodeId) {
+    for (final node in nodes) {
+      if (node.id == nodeId) return node;
+      final match = _findNode(node.children, nodeId);
+      if (match != null) return match;
+    }
+    return null;
+  }
+
   String _scopeLabel(PracticeScope scope) => switch (scope) {
     ChapterScope(:final nodeId) =>
-      _nodes.where((n) => n.id == nodeId).firstOrNull?.displayTitle ??
-          context.l10n.allQuestions,
+      _findNode(_nodes, nodeId)?.displayTitle ?? context.l10n.allQuestions,
     _ => context.l10n.allQuestions,
   };
 
@@ -213,6 +221,7 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
         actions: [
           PopupMenuButton<String>(
             key: AppKeys.bookDetailMoreMenu,
+            icon: const Icon(AppIcons.more),
             onSelected: (val) {
               if (val == 'reset') _resetAnswers();
               if (val == 'clear') _clearRecords();
@@ -236,7 +245,7 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                 value: 'delete',
                 child: Text(
                   context.l10n.deleteBook,
-                  style: const TextStyle(color: AppColors.errorColor),
+                  style: TextStyle(color: theme.colorScheme.error),
                 ),
               ),
             ],
@@ -247,7 +256,7 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
         padding: const EdgeInsets.only(top: 8, bottom: 40),
         children: [
           // Header
-          MnemoraCard(
+          AppCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -297,7 +306,7 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                       ),
                     ),
                     onPressed: () => _practice(),
-                    icon: const Icon(Icons.play_arrow_rounded),
+                    icon: const Icon(AppIcons.start),
                     label: Text(context.l10n.practice),
                   ),
                 ),
@@ -313,7 +322,10 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                     ),
                     onPressed: () =>
                         _practice(mode: StudySessionRepository.modePreview),
-                    icon: const Icon(Icons.visibility_rounded, size: 18),
+                    icon: const Icon(
+                      AppIcons.preview,
+                      size: AppIconSize.inline,
+                    ),
                     label: Text(context.l10n.preview),
                   ),
                 ),
@@ -330,7 +342,7 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                   alpha: 0.5,
                 ),
                 child: ListTile(
-                  leading: const Icon(Icons.history_toggle_off_rounded),
+                  leading: const Icon(AppIcons.history),
                   title: Text(context.l10n.continuePractice),
                   subtitle: Text(
                     '${_scopeLabel(active.scope)}\n'
@@ -364,7 +376,7 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                   child: MetricCard(
                     label: context.l10n.correct,
                     value: '$correctCount',
-                    valueColor: AppColors.successColor,
+                    valueColor: theme.colorScheme.tertiary,
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -372,7 +384,7 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                   child: MetricCard(
                     label: context.l10n.accuracy,
                     value: '$accuracy%',
-                    valueColor: AppColors.seedColor,
+                    valueColor: theme.colorScheme.primary,
                   ),
                 ),
               ],
@@ -422,7 +434,7 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
             ),
             title: Text(node.displayTitle),
             subtitle: Text(context.l10n.questionCount(node.questionCount)),
-            trailing: const Icon(Icons.chevron_right_rounded, size: 20),
+            trailing: const Icon(AppIcons.next, size: AppIconSize.list),
             onTap: () {
               _practice(scope: ChapterScope(node.id));
             },
@@ -489,7 +501,7 @@ class _ChapterNodeExpansionTileState extends State<_ChapterNodeExpansionTile> {
         duration: const Duration(milliseconds: 200),
         child: Icon(
           key: AppKeys.bookDetailNodeExpandIcon(node.id),
-          Icons.expand_more_rounded,
+          AppIcons.expand,
           color: theme.colorScheme.onSurfaceVariant,
         ),
       ),
@@ -523,8 +535,8 @@ class _ChapterNodeExpansionTileState extends State<_ChapterNodeExpansionTile> {
                   child: Row(
                     children: [
                       Icon(
-                        Icons.auto_stories_rounded,
-                        size: 18,
+                        AppIcons.start,
+                        size: AppIconSize.inline,
                         color: theme.colorScheme.primary,
                       ),
                       const SizedBox(width: 10),
@@ -558,8 +570,8 @@ class _ChapterNodeExpansionTileState extends State<_ChapterNodeExpansionTile> {
                       ),
                       const SizedBox(width: 6),
                       Icon(
-                        Icons.arrow_forward_rounded,
-                        size: 16,
+                        AppIcons.forward,
+                        size: AppIconSize.caption,
                         color: theme.colorScheme.primary,
                       ),
                     ],

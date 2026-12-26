@@ -113,13 +113,6 @@ class MemoryChatRepository implements ChatRepository {
       messages.removeWhere((m) => m.id == messageId);
 
   @override
-  Future<void> clearQuestionChats(int questionId) async {
-    for (final session in await getChatSessions(questionId)) {
-      await deleteSession(session.id);
-    }
-  }
-
-  @override
   Future<void> clearBookChats(int bookId) async {
     sessions.clear();
     messages.clear();

@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/constants/app_keys.dart';
+import '../../../core/theme/app_icons.dart';
 import '../../../data/models/book.dart';
 import '../../../data/models/practice_scope.dart';
 import '../../../data/repositories/book_repository.dart';
@@ -9,7 +10,7 @@ import '../../../data/repositories/review_repository.dart';
 import '../../../l10n/l10n.dart';
 import '../../common/empty_state.dart';
 import '../../common/error_state.dart';
-import '../../common/mnemora_card.dart';
+import '../../common/app_card.dart';
 import '../../common/study_controls.dart';
 import '../practice/practice_screen.dart';
 
@@ -164,9 +165,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
         if (index == 1) {
           if (visible.isEmpty) {
             return EmptyState(
-              icon: mistakes
-                  ? Icons.check_circle_outline_rounded
-                  : Icons.star_outline_rounded,
+              icon: mistakes ? AppIcons.complete : AppIcons.star,
               title: mistakes
                   ? context.l10n.noMistakes
                   : context.l10n.noStarred,
@@ -184,7 +183,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
           );
         }
         final (book, count) = visible[index - 2];
-        return MnemoraCard(
+        return AppCard(
           key: AppKeys.reviewBookTile(book.id),
           margin: const EdgeInsets.only(bottom: 10),
           onTap: () => _practice(book),
@@ -206,8 +205,8 @@ class _ReviewScreenState extends State<ReviewScreen> {
                     Row(
                       children: [
                         Icon(
-                          mistakes ? Icons.replay_rounded : Icons.star_rounded,
-                          size: 18,
+                          mistakes ? AppIcons.reviewMistakes : AppIcons.starred,
+                          size: AppIconSize.inline,
                           color: accent,
                         ),
                         const SizedBox(width: 5),
@@ -226,7 +225,11 @@ class _ReviewScreenState extends State<ReviewScreen> {
                 ),
               ),
               const SizedBox(width: 12),
-              Icon(Icons.chevron_right_rounded, color: scheme.onSurfaceVariant),
+              Icon(
+                AppIcons.next,
+                size: AppIconSize.list,
+                color: scheme.onSurfaceVariant,
+              ),
             ],
           ),
         );

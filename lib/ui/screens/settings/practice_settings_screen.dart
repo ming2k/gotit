@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/constants/app_keys.dart';
+import '../../../core/theme/app_icons.dart';
 import '../../../data/models/haptic_mode.dart';
 import '../../../data/repositories/settings_repository.dart';
 import '../../../l10n/l10n.dart';
@@ -40,8 +41,8 @@ class PracticeSettingsScreen extends StatelessWidget {
                     children: [
                       Icon(
                         option == settings.hapticMode
-                            ? Icons.radio_button_checked
-                            : Icons.radio_button_unchecked,
+                            ? AppIcons.selected
+                            : AppIcons.unselected,
                       ),
                       const SizedBox(width: 12),
                       Expanded(
@@ -87,9 +88,7 @@ class PracticeSettingsScreen extends StatelessWidget {
               children: [
                 SettingsSwitchTile(
                   key: AppKeys.switchAutoAdvance,
-                  leading: const SettingsIconBadge(
-                    icon: Icons.skip_next_rounded,
-                  ),
+                  leading: const SettingsIconBadge(icon: AppIcons.autoAdvance),
                   title: context.l10n.autoAdvance,
                   value: settings.autoAdvance,
                   onChanged: (val) => settings.setAutoAdvance(val),
@@ -97,9 +96,7 @@ class PracticeSettingsScreen extends StatelessWidget {
                 const SettingsDivider(),
                 SettingsSwitchTile(
                   key: AppKeys.switchShowAnalysis,
-                  leading: const SettingsIconBadge(
-                    icon: Icons.lightbulb_rounded,
-                  ),
+                  leading: const SettingsIconBadge(icon: AppIcons.explanation),
                   title: context.l10n.showExplanations,
                   value: settings.showAnalysis,
                   onChanged: (val) => settings.setShowAnalysis(val),
@@ -107,9 +104,7 @@ class PracticeSettingsScreen extends StatelessWidget {
                 const SettingsDivider(),
                 SettingsSwitchTile(
                   key: AppKeys.switchShowProgress,
-                  leading: const SettingsIconBadge(
-                    icon: Icons.linear_scale_rounded,
-                  ),
+                  leading: const SettingsIconBadge(icon: AppIcons.progress),
                   title: context.l10n.progressBar,
                   value: settings.showPracticeProgress,
                   onChanged: (val) => settings.setShowPracticeProgress(val),
@@ -117,9 +112,7 @@ class PracticeSettingsScreen extends StatelessWidget {
                 const SettingsDivider(),
                 SettingsSwitchTile(
                   key: AppKeys.switchSoundEffects,
-                  leading: const SettingsIconBadge(
-                    icon: Icons.volume_up_rounded,
-                  ),
+                  leading: const SettingsIconBadge(icon: AppIcons.sound),
                   title: context.l10n.soundEffects,
                   value: settings.soundEffects,
                   onChanged: (val) => settings.setSoundEffects(val),
@@ -127,9 +120,7 @@ class PracticeSettingsScreen extends StatelessWidget {
                 const SettingsDivider(),
                 SettingsSwitchTile(
                   key: AppKeys.switchContinuousFeedback,
-                  leading: const SettingsIconBadge(
-                    icon: Icons.music_note_rounded,
-                  ),
+                  leading: const SettingsIconBadge(icon: AppIcons.streak),
                   title: context.l10n.ascendingPitch,
                   value: settings.continuousFeedback,
                   enabled: settings.soundEffects,
@@ -139,21 +130,17 @@ class PracticeSettingsScreen extends StatelessWidget {
                   const SettingsDivider(),
                   SettingsTile(
                     key: AppKeys.hapticModeTile,
-                    leading: const SettingsIconBadge(
-                      icon: Icons.vibration_rounded,
-                    ),
+                    leading: const SettingsIconBadge(icon: AppIcons.haptics),
                     title: context.l10n.hapticFeedback,
                     value: _label(context.l10n, settings.hapticMode),
-                    trailing: const Icon(Icons.chevron_right),
+                    trailing: const Icon(AppIcons.next, size: AppIconSize.list),
                     onTap: () => _chooseHaptics(context),
                   ),
                 ],
                 const SettingsDivider(),
                 SettingsSwitchTile(
                   key: AppKeys.switchConfettiEffect,
-                  leading: const SettingsIconBadge(
-                    icon: Icons.celebration_rounded,
-                  ),
+                  leading: const SettingsIconBadge(icon: AppIcons.celebration),
                   title: context.l10n.confettiCelebration,
                   value: settings.confettiEffect,
                   onChanged: (val) => settings.setConfettiEffect(val),

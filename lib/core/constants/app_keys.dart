@@ -13,6 +13,7 @@ abstract final class AppKeys {
   static const navSettings = Key('nav_destination_settings');
 
   // ── Library / Home Screen ────────────────────────────────────────────────
+  static const homeBankCount = Key('home_bank_count');
   static const homeSearchField = Key('home_search_field');
   static const homeSearchButton = Key('home_search_button');
   static const homeClearSearchButton = Key('home_clear_search_button');

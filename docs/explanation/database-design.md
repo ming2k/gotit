@@ -21,7 +21,7 @@ The current schema is **version 4** (`AppDatabase.schemaVersion`). Version 1 was
 | 3 | [ADR-0021](../adr/0021-retire-scheduling.md) | Remove obsolete scheduling data and indexes |
 | 4 | `AppDatabase._migrateToV4` | Archive test papers and retain submitted attempts when a book is deleted |
 
-Every migration is verified by `test/unit/database_migration_test.dart`, which builds v1 from `test/fixtures/schema_v1.dart`, uses the registered migration to construct v2 and checks that the upgraded database matches a clean install column for column, index for index, and foreign key for foreign key.
+Every migration is verified by `test/unit/database_migration_test.dart`, which builds v1 from `test/fixtures/schema_v1.dart`, runs the registered migrations through the current `AppDatabase.schemaVersion` (v4), verifies each intermediate upgrade (`v1 → v2`, `v2 → v3`, `v3 → v4`), and checks that the upgraded database matches a clean install column for column, index for index, and foreign key for foreign key.
 
 ---
 
@@ -145,7 +145,17 @@ CREATE UNIQUE INDEX index_study_sessions_active
   ON study_sessions (bookId, mode, IFNULL(nodeId, '')) WHERE isActive = 1;
 ```
 
-### 6. `starred_questions`
+### 6. `test_questions`
+
+Archived question payloads for each simulated test attempt. Keeping one row per question prevents loading an entire paper into a single SQLite cursor cell and lets submitted test results survive deletion of the source book.
+
+| Column | Type | Constraints | Description |
+| :--- | :--- | :--- | :--- |
+| `sessionId` | INTEGER | PK (composite), FK `study_sessions(id)` ON DELETE CASCADE | Owning test session |
+| `questionId` | INTEGER | PK (composite), NOT NULL | Original question ID referenced by `study_sessions.answersJson` |
+| `payload` | TEXT | NOT NULL | JSON snapshot of the question row including `parentContent`, choices, answer, and explanation |
+
+### 7. `starred_questions`
 
 Questions the learner starred: the **Starred** review set. Starring is independent of answering, so resetting answers or clearing study records keeps stars.
 
@@ -155,7 +165,7 @@ Questions the learner starred: the **Starred** review set. Starring is independe
 | `bookId` | INTEGER | NOT NULL, FK `books(id)` ON DELETE CASCADE | Owning book |
 | `starredAt` | INTEGER | NOT NULL | When the star was added (ms) |
 
-### 7. `ai_chat_sessions` & `ai_chat_history`
+### 8. `ai_chat_sessions` & `ai_chat_history`
 
 Conversational history with the AI tutor. Sessions record settled scroll anchors (`lastScrollIndex`, `lastScrollOffset`, `lastScrollAtBottom`); history rows carry the sender role (`isUser`) and interruption status.
 

@@ -101,7 +101,7 @@ target, but no supported build selects them.
   desktop packaging path.
 - `integration_test/` runs only on a device, simulator, or emulator. The
   nightly **Integration** workflow covers Android (API 34 emulator); iOS is
-  verified manually per the [Manual Testing Guide](../dev/manual-testing.md).
+  verified manually.
 - Window chrome, resizing, and keyboard-shortcut behavior are outside the verified
   surface.
 
@@ -111,6 +111,3 @@ target, but no supported build selects them.
 
 - [ADR-0015: Removal of the Linux Desktop Target](../adr/0015-remove-linux-desktop-target.md)
 - [ADR-0014: Multi-Platform Runtime and Desktop Support](../adr/0014-multi-platform-runtime-and-desktop-support.md) (superseded)
-- [Build & Release Guide](../dev/build-and-release.md)
-- [Local Development Guide](../dev/local-dev.md)
-- [Manual Testing Guide](../dev/manual-testing.md)

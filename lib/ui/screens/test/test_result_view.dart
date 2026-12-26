@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/constants/app_keys.dart';
+import '../../../core/theme/app_icons.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../data/database/app_database.dart';
@@ -17,8 +18,9 @@ import '../../../platform/app_paths.dart';
 import '../../common/error_state.dart';
 import '../../common/markdown_view.dart';
 import '../../common/confirmation_dialog.dart';
-import '../../common/mnemora_card.dart';
+import '../../common/app_card.dart';
 import '../../common/study_controls.dart';
+import '../practice/components/choice_question_view.dart';
 import '../practice/practice_screen.dart';
 
 /// Score, counts, and per-question review of one simulated test.
@@ -61,7 +63,7 @@ class TestResultView extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        MnemoraCard(
+        AppCard(
           key: AppKeys.testScoreCard,
           margin: EdgeInsets.zero,
           padding: const EdgeInsets.fromLTRB(16, 20, 16, 18),
@@ -291,7 +293,7 @@ class _ReviewTile extends StatelessWidget {
               : theme.colorScheme.onErrorContainer);
     final noBorder = const RoundedRectangleBorder(side: BorderSide.none);
 
-    return MnemoraCard(
+    return AppCard(
       margin: const EdgeInsets.only(bottom: 8),
       padding: EdgeInsets.zero,
       child: ExpansionTile(
@@ -345,11 +347,15 @@ class _ReviewTile extends StatelessWidget {
           if (question.displayPassage case final passage?)
             MarkdownView(data: passage, imageBasePath: imageBasePath),
           MarkdownView(data: stem, imageBasePath: imageBasePath),
-          for (final choice in question.choices)
-            MarkdownView(
-              data: '${choice.key}. ${choice.content}',
+          if (question.choices.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            ChoiceQuestionView(
+              question: question,
+              responses: answer?.responses ?? const [],
+              showAnswer: true,
               imageBasePath: imageBasePath,
             ),
+          ],
           if (question.explanation.isNotEmpty) ...[
             const SizedBox(height: 12),
             Container(
@@ -509,7 +515,7 @@ class _TestResultScreenState extends State<TestResultScreen> {
             IconButton(
               key: AppKeys.testResultDeleteButton,
               tooltip: context.l10n.delete,
-              icon: const Icon(Icons.delete_outline_rounded),
+              icon: const Icon(AppIcons.delete),
               onPressed: _delete,
             ),
           const SizedBox(width: 4),

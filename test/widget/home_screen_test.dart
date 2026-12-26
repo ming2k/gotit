@@ -25,7 +25,7 @@ import '../support/sqlite.dart';
 import '../support/test_app.dart';
 
 void main() {
-  setUpAll(useFfiSqlite);
+  setUpAll(useWidgetSqlite);
 
   late Database db;
   late AppDatabase appDb;
@@ -79,30 +79,73 @@ void main() {
         ..devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
     }
-    await tester.runAsync(() async {
-      await tester.pumpWidget(
-        MaterialApp(
-          localizationsDelegates: appLocalizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          theme: AppTheme.lightTheme,
-          locale: locale,
-          builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(context)
-                .copyWith(textScaler: TextScaler.linear(textScale)),
-            child: child!,
-          ),
-          home: HomeScreen(
-            bookRepository: bookRepo,
-            sessionRepository: sessionRepo,
-            packageService: packageService,
-            userAnswerRepository: userAnswerRepo,
-          ),
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: appLocalizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        theme: AppTheme.lightTheme,
+        locale: locale,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(textScale)),
+          child: child!,
         ),
-      );
-      await Future.delayed(const Duration(milliseconds: 300));
-    });
+        home: HomeScreen(
+          bookRepository: bookRepo,
+          sessionRepository: sessionRepo,
+          packageService: packageService,
+          userAnswerRepository: userAnswerRepo,
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
   }
+
+  final count = find.byKey(AppKeys.homeBankCount);
+
+  void expectLibraryCount(WidgetTester tester, int total) {
+    final strings = tester.element(count).l10n;
+    final title = find.text(strings.navLibrary);
+    expect(title, findsOneWidget);
+    expect(
+      find.descendant(of: find.byType(AppBar), matching: count),
+      findsOneWidget,
+    );
+    expect(tester.widget<Text>(count).data, '$total');
+    expect(tester.getCenter(count).dx, greaterThan(tester.getCenter(title).dx));
+    expect(
+      tester.getCenter(count).dx,
+      lessThan(tester.getTopLeft(find.byKey(AppKeys.homeSearchButton)).dx),
+    );
+    expect(
+      find.bySemanticsLabel(
+        RegExp('${strings.navLibrary}\\s+${strings.total} $total'),
+      ),
+      findsOneWidget,
+    );
+  }
+
+  testWidgets('an archived test does not add a bank to the library', (
+    tester,
+  ) async {
+    await tester.runAsync(
+      () => db.insert(
+        'study_sessions',
+        const StudySession(
+          bookId: null,
+          mode: StudySessionRepository.modeTest,
+          startTime: 1,
+          lastActiveTime: 2,
+          isCompleted: true,
+          isActive: false,
+          testBookName: 'Archived book',
+        ).toMap(),
+      ),
+    );
+    await pumpHomeScreen(tester);
+    expectLibraryCount(tester, 0);
+    expect(find.text('Archived book'), findsNothing);
+  });
 
   for (final locale in AppLocalizations.supportedLocales) {
     testWidgets('batch results scroll at large text in $locale', (
@@ -153,9 +196,8 @@ void main() {
 
     await pumpHomeScreen(tester);
 
-    // Verify clean bookshelf header
-    expect(find.text('Question Banks'), findsOneWidget);
-    expect(find.text('1'), findsOneWidget); // counter badge
+    expectLibraryCount(tester, 1);
+    expect(find.text('Question Banks'), findsNothing);
     expect(find.text('Computer Networks'), findsOneWidget);
     expect(find.text('5 chapters · 50 questions'), findsOneWidget);
     expect(find.text('Not started'), findsOneWidget);
@@ -307,33 +349,42 @@ void main() {
 
     expect(find.text('Algorithms'), findsOneWidget);
     expect(find.text('Discrete Math'), findsOneWidget);
+    expectLibraryCount(tester, 2);
 
     // Tap search icon via AppKeys
     expect(find.byKey(AppKeys.homeSearchButton), findsOneWidget);
     await tester.tap(find.byKey(AppKeys.homeSearchButton));
     await tester.pumpAndSettle();
 
-    // Enter query via AppKeys
-    expect(find.byKey(AppKeys.homeSearchField), findsOneWidget);
-    await tester.runAsync(() async {
-      await tester.enterText(find.byKey(AppKeys.homeSearchField), 'Math');
-      await Future.delayed(const Duration(milliseconds: 300));
-    });
-    await tester.pumpAndSettle();
+    final field = find.byKey(AppKeys.homeSearchField);
+    final clear = find.byKey(AppKeys.homeClearSearchButton);
+    expect(field, findsOneWidget);
+    expect(clear, findsNothing);
 
+    await tester.enterText(field, 'Math');
+    await tester.pumpAndSettle();
     expect(find.text('Discrete Math'), findsOneWidget);
     expect(find.text('Algorithms'), findsNothing);
+    expect(count, findsNothing);
+    expect(find.text('Question Banks'), findsNothing);
+    expect(clear, findsOneWidget);
+    expect(tester.getSize(clear).shortestSide, greaterThanOrEqualTo(48));
 
-    // Close search via AppKeys
-    expect(find.byKey(AppKeys.homeCloseSearchButton), findsOneWidget);
-    await tester.runAsync(() async {
-      await tester.tap(find.byKey(AppKeys.homeCloseSearchButton));
-      await Future.delayed(const Duration(milliseconds: 300));
-    });
+    await tester.tap(clear);
     await tester.pumpAndSettle();
+    expect(clear, findsNothing);
+    expect(field, findsOneWidget);
+    expect(find.text('Algorithms'), findsOneWidget);
+    expect(count, findsNothing);
 
+    await tester.enterText(field, 'Math');
+    await tester.pumpAndSettle();
+    expect(find.text('Algorithms'), findsNothing);
+    await tester.tap(find.byKey(AppKeys.homeCloseSearchButton));
+    await tester.pumpAndSettle();
     expect(find.text('Discrete Math'), findsOneWidget);
     expect(find.text('Algorithms'), findsOneWidget);
+    expectLibraryCount(tester, 2);
   });
 
   testWidgets(
@@ -395,6 +446,7 @@ void main() {
           locale: locale,
           surface: compactPhoneSize,
         );
+        expectLibraryCount(tester, 0);
       });
 
       testWidgets('bookshelf with a long title ($variant)', (tester) async {
@@ -419,6 +471,21 @@ void main() {
           locale: locale,
           surface: compactPhoneSize,
         );
+        expectLibraryCount(tester, 1);
+        await tester.tap(find.byKey(AppKeys.homeSearchButton));
+        await tester.pumpAndSettle();
+        final field = find.byKey(AppKeys.homeSearchField);
+        await tester.enterText(field, 'Chemistry');
+        await tester.pumpAndSettle();
+        for (final key in [
+          AppKeys.homeCloseSearchButton,
+          AppKeys.homeClearSearchButton,
+          AppKeys.homeImportButton,
+        ]) {
+          final button = find.byKey(key);
+          expect(button.hitTestable(), findsOneWidget);
+          expect(tester.getSize(button).shortestSide, greaterThanOrEqualTo(48));
+        }
       });
     }
   });

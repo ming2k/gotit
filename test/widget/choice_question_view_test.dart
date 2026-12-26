@@ -1,6 +1,7 @@
 import 'package:ezp/ezp.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gotit/core/constants/app_keys.dart';
+import 'package:gotit/core/theme/app_icons.dart';
 import 'package:gotit/data/models/question.dart';
 import 'package:gotit/l10n/l10n.dart';
 import 'package:gotit/ui/screens/practice/components/choice_question_view.dart';
@@ -66,7 +67,7 @@ void main() {
     await _pump(tester, question: _single, onSubmit: submitted.add);
 
     expect(find.byKey(AppKeys.choiceSubmitButton), findsNothing);
-    expect(find.text('Select all that apply'), findsNothing);
+    expect(find.text('Multi-select'), findsNothing);
 
     await tester.tap(find.byKey(AppKeys.quizChoiceCard('B')));
     expect(submitted, [
@@ -74,19 +75,51 @@ void main() {
     ]);
   });
 
+  testWidgets(
+    'a correct single answer keeps the text and following row in place',
+    (tester) async {
+      await _pump(tester, question: _single, onSubmit: (_) {});
+      final selected = find.byKey(AppKeys.quizChoiceCard('B'));
+      final last = find.byKey(AppKeys.quizChoiceCard('C'));
+      final labelRect = tester.getRect(find.text('Four'));
+      final lastRect = tester.getRect(last);
+      expect(tester.getSize(selected).height, 56);
+      expect(lastRect.top - tester.getBottomLeft(selected).dy, 8);
+
+      await _pump(
+        tester,
+        question: _single,
+        responses: const ['B'],
+        showAnswer: true,
+      );
+      await tester.pumpAndSettle();
+      expect(tester.getRect(find.text('Four')), labelRect);
+      expect(tester.getRect(last), lastRect);
+      expect(find.byIcon(AppIcons.correct), findsOneWidget);
+      expect(find.text('Correct'), findsNothing);
+      expect(
+        tester.getSemantics(selected),
+        isSemantics(value: 'Correct', isSelected: true),
+      );
+    },
+  );
+
   testWidgets('multi-select toggles locally and submits only on check', (
     tester,
   ) async {
     final submitted = <List<String>>[];
     await _pump(tester, question: _multi, onSubmit: submitted.add);
 
-    expect(find.text('Select all that apply'), findsOneWidget);
+    expect(find.text('Multi-select'), findsOneWidget);
     expect(_checkButton(tester).onPressed, isNull);
 
     await tester.tap(find.byKey(AppKeys.quizChoiceCard('C')));
     await tester.pump();
     expect(submitted, isEmpty);
     expect(_checkButton(tester).onPressed, isNotNull);
+    expect(find.byIcon(AppIcons.check), findsOneWidget);
+    expect(find.text('Correct'), findsNothing);
+    expect(find.text('Missed'), findsNothing);
 
     await tester.tap(find.byKey(AppKeys.quizChoiceCard('A')));
     await tester.tap(find.byKey(AppKeys.quizChoiceCard('B')));
@@ -137,9 +170,27 @@ void main() {
     await tester.pump();
     expect(submitted, isEmpty);
 
-    // The missed correct choice and the selected correct choice both show
-    // the success mark.
-    expect(find.byIcon(Icons.check_circle_rounded), findsNWidgets(2));
+    expect(find.byIcon(AppIcons.correct), findsOneWidget);
+    expect(find.text('Correct'), findsOneWidget);
+    expect(find.text('Missed'), findsOneWidget);
+    expect(
+      tester.getSemantics(find.byKey(AppKeys.quizChoiceCard('C'))),
+      isSemantics(
+        label: 'C. Seven',
+        value: 'Missed',
+        hasCheckedState: true,
+        isChecked: false,
+        hasTapAction: false,
+      ),
+    );
+  });
+
+  testWidgets('preview shows answers without marking omissions', (
+    tester,
+  ) async {
+    await _pump(tester, question: _multi, showAnswer: true);
+    expect(find.text('Correct answer'), findsNWidgets(2));
+    expect(find.text('Missed'), findsNothing);
   });
 
   testWidgets('multi-select choices expose checkbox semantics', (tester) async {

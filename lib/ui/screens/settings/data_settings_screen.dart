@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -11,6 +10,8 @@ import '../../../core/config/app_environment.dart';
 import '../../../core/constants/app_keys.dart';
 import '../../../core/errors/crash_reporter.dart';
 import '../../../core/state/app_data_revision.dart';
+import '../../../core/theme/app_icons.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../data/database/app_database.dart';
 import '../../../domain/services/backup_service.dart';
 import '../../../domain/services/package_service.dart';
@@ -225,27 +226,20 @@ class _DataSettingsScreenState extends State<DataSettingsScreen> {
           .replaceAll('.', '-');
       final suggestedName = 'GotIt-$stamp.gotitbackup';
 
-      final File destination;
-      if (services.capabilities.saveFileDialog) {
-        final chosen = await services.fileDialog.saveFile(
-          suggestedName: suggestedName,
-          extensions: const ['gotitbackup'],
-          title: l10n.exportBackup,
-        );
-        if (chosen == null) {
-          if (mounted) {
-            setState(() {
-              _isBackingUp = false;
-              _backupStatus = '';
-              _backupProgress = null;
-            });
-          }
-          return;
+      final destination = await services.fileDialog.saveFile(
+        suggestedName: suggestedName,
+        extensions: const ['gotitbackup'],
+        title: l10n.exportBackup,
+      );
+      if (destination == null) {
+        if (mounted) {
+          setState(() {
+            _isBackingUp = false;
+            _backupStatus = '';
+            _backupProgress = null;
+          });
         }
-        destination = chosen;
-      } else {
-        final directory = await getTemporaryDirectory();
-        destination = File(p.join(directory.path, suggestedName));
+        return;
       }
 
       final result = await service.exportTo(
@@ -443,7 +437,7 @@ class _DataSettingsScreenState extends State<DataSettingsScreen> {
                 children: [
                   Row(
                     children: [
-                      const SettingsIconBadge(icon: Icons.folder_zip_rounded),
+                      const SettingsIconBadge(icon: AppIcons.data),
                       const SizedBox(width: 14),
                       Expanded(
                         child: Text(
@@ -502,7 +496,10 @@ class _DataSettingsScreenState extends State<DataSettingsScreen> {
                       child: FilledButton.tonalIcon(
                         key: AppKeys.dataSeedDemoButton,
                         onPressed: _seedDemoPackages,
-                        icon: const Icon(Icons.file_download_rounded, size: 18),
+                        icon: const Icon(
+                          AppIcons.demoBanks,
+                          size: AppIconSize.inline,
+                        ),
                         label: Text(context.l10n.importDemoBanks),
                         style: FilledButton.styleFrom(
                           padding: const EdgeInsets.symmetric(vertical: 11),
@@ -534,7 +531,10 @@ class _DataSettingsScreenState extends State<DataSettingsScreen> {
                     onPressed: _isBackingUp || _isRestoring
                         ? null
                         : _exportBackup,
-                    icon: const Icon(Icons.archive_outlined, size: 18),
+                    icon: const Icon(
+                      AppIcons.exportFile,
+                      size: AppIconSize.inline,
+                    ),
                     label: Text(context.l10n.exportBackup),
                     style: FilledButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 11),
@@ -552,7 +552,10 @@ class _DataSettingsScreenState extends State<DataSettingsScreen> {
                     onPressed: _isBackingUp || _isRestoring
                         ? null
                         : _exportDiagnostics,
-                    icon: const Icon(Icons.bug_report_outlined, size: 18),
+                    icon: const Icon(
+                      AppIcons.exportFile,
+                      size: AppIconSize.inline,
+                    ),
                     label: Text(context.l10n.exportDiagnostics),
                     style: OutlinedButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 11),
@@ -570,7 +573,10 @@ class _DataSettingsScreenState extends State<DataSettingsScreen> {
                     onPressed: _isBackingUp || _isRestoring
                         ? null
                         : _restoreBackup,
-                    icon: const Icon(Icons.unarchive_outlined, size: 18),
+                    icon: const Icon(
+                      AppIcons.importFile,
+                      size: AppIconSize.inline,
+                    ),
                     label: Text(context.l10n.restoreBackup),
                     style: OutlinedButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 11),
@@ -617,7 +623,10 @@ class _DataSettingsScreenState extends State<DataSettingsScreen> {
           footerText: context.l10n.storageMetricsDescription,
           child: SettingsCard(
             padding: const EdgeInsets.all(16),
-            child: _buildStorageStatsChips(theme),
+            child: SizedBox(
+              width: double.infinity,
+              child: _buildStorageStatsChips(theme),
+            ),
           ),
         ),
 
@@ -640,7 +649,7 @@ class _DataSettingsScreenState extends State<DataSettingsScreen> {
                 Row(
                   children: [
                     SettingsIconBadge(
-                      icon: Icons.delete_forever_rounded,
+                      icon: AppIcons.eraseData,
                       color: theme.colorScheme.error,
                     ),
                     const SizedBox(width: 14),
@@ -663,8 +672,8 @@ class _DataSettingsScreenState extends State<DataSettingsScreen> {
                     key: AppKeys.dataClearAllButton,
                     onPressed: _clearAllData,
                     icon: Icon(
-                      Icons.delete_outline_rounded,
-                      size: 18,
+                      AppIcons.delete,
+                      size: AppIconSize.inline,
                       color: theme.colorScheme.error,
                     ),
                     label: Text(
@@ -698,22 +707,22 @@ class _DataSettingsScreenState extends State<DataSettingsScreen> {
       (
         label: context.l10n.banks,
         count: _dbStats['books'] ?? 0,
-        icon: Icons.auto_stories_rounded,
+        icon: AppIcons.bank,
       ),
       (
         label: context.l10n.questions,
         count: _dbStats['questions'] ?? 0,
-        icon: Icons.quiz_rounded,
+        icon: AppIcons.questions,
       ),
       (
         label: context.l10n.sessions,
         count: _dbStats['sessions'] ?? 0,
-        icon: Icons.history_rounded,
+        icon: AppIcons.history,
       ),
       (
         label: context.l10n.records,
         count: _dbStats['answers'] ?? 0,
-        icon: Icons.assignment_turned_in_rounded,
+        icon: AppIcons.submittedTests,
       ),
     ];
 
@@ -724,19 +733,15 @@ class _DataSettingsScreenState extends State<DataSettingsScreen> {
         return Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
           decoration: BoxDecoration(
-            color: theme.colorScheme.surface.withValues(alpha: 0.9),
+            color: theme.colorScheme.inset,
             borderRadius: BorderRadius.circular(8),
-            border: Border.all(
-              color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
-              width: 0.8,
-            ),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(
                 item.icon,
-                size: 14,
+                size: AppIconSize.caption,
                 color: theme.colorScheme.onSurfaceVariant,
               ),
               const SizedBox(width: 6),

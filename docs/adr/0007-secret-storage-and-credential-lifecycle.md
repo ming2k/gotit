@@ -77,5 +77,5 @@ A single plaintext preference read therefore exposed all configured provider cre
 ## 5. Related
 
 - [Architecture Overview](../explanation/architecture-overview.md)
-- [Manual Testing Guide](../dev/manual-testing.md)
+- [Manual Testing Guide](../dev/guides/manual-testing.md)
 - [ADR-0009: Release Engineering, Crash Reporting, and Distribution](0009-release-engineering-and-crash-reporting.md)

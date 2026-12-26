@@ -60,9 +60,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get retry => '重试';
 
   @override
-  String get backToBook => '返回题库';
-
-  @override
   String get manage => '管理';
 
   @override
@@ -222,12 +219,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get startPractice => '开始练习';
 
   @override
-  String get simulatedTest => '模拟测试';
-
-  @override
-  String get simulatedTestSubtitle => '限时模拟考试，并生成评分报告';
-
-  @override
   String get previewFlashcards => '预览闪卡';
 
   @override
@@ -352,7 +343,43 @@ class AppLocalizationsZh extends AppLocalizations {
   String get tapToFlipBack => '点击翻回正面';
 
   @override
-  String get selectAllThatApply => '选择所有正确答案';
+  String selectionCount(int count) {
+    return '已选 $count 项';
+  }
+
+  @override
+  String missedChoices(String keys) {
+    return '漏选 $keys';
+  }
+
+  @override
+  String wrongChoices(String keys) {
+    return '错选 $keys';
+  }
+
+  @override
+  String get nextWithoutChecking => '保留选择，下一题';
+
+  @override
+  String get practiceUpdateFailed => '保存更改失败，请重试。';
+
+  @override
+  String get singleChoice => '单选题';
+
+  @override
+  String get multiSelect => '多选题';
+
+  @override
+  String get choiceCorrect => '选对';
+
+  @override
+  String get choiceIncorrect => '错选';
+
+  @override
+  String get choiceMissed => '漏选';
+
+  @override
+  String get choiceAnswer => '正确答案';
 
   @override
   String get checkAnswer => '检查答案';
@@ -531,7 +558,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get studyQuizExperience => '学习与答题体验';
 
   @override
-  String get studyQuizDescription => '答对后自动前进；连续答对时音调逐步升高；提交后显示作者解析。';
+  String get studyQuizDescription =>
+      '答对后自动前进。多选题或已显示解析时停留在当前题，滚动也会暂停翻题。连续答对时提示音逐步升高。';
 
   @override
   String get autoAdvance => '自动前进';
@@ -570,18 +598,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get confettiCelebration => '彩带庆祝';
 
   @override
-  String get examTestMode => '考试与测试模式';
-
-  @override
-  String get examDescription => '开始模拟考试时从当前题库抽取的默认题目数量。';
-
-  @override
   String get testQuestionCount => '测试题目数量';
-
-  @override
-  String items(int count) {
-    return '$count 道';
-  }
 
   @override
   String get customModel => '自定义模型…';
@@ -969,15 +986,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get continuePractice => '继续练习';
 
   @override
-  String get recentTests => '最近测试';
-
-  @override
   String testHistorySummary(int correct, int total, String time) {
     return '答对 $correct/$total · 用时 $time';
   }
-
-  @override
-  String get practiceMistakes => '练习错题';
 
   @override
   String get aiTutorEmptyTitle => '关于这道题，想了解什么？';

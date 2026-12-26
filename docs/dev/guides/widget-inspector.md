@@ -31,7 +31,7 @@ Every public widget in `lib/ui` that takes configuration overrides `debugFillPro
 | Modes and boolean state | `FlagProperty` with `ifTrue`/`ifFalse` | `FlashcardView`: `revealed` |
 | Enumerations | `EnumProperty` | `ChoiceQuestionView`: `questionType` |
 | Sizes, counts, progress | `IntProperty`, `DoubleProperty`, `PercentProperty` | `OverviewSheet`: `totalQuestions`, `currentIndex` |
-| Whether callbacks are wired | `ObjectFlagProperty.has` | `MnemoraCard`: `has onTap` |
+| Whether callbacks are wired | `ObjectFlagProperty.has` | `AppCard`: `has onTap` |
 | Colors and geometry | `ColorProperty`, `DiagnosticsProperty<EdgeInsetsGeometry>` | `SettingsIconBadge`: `color`, `size` |
 
 Conventions:
@@ -68,4 +68,4 @@ When adding a widget, add its `debugFillProperties` override and, if it renders 
 
 - [Local Development](local-dev.md)
 - [Manual Testing Guide](manual-testing.md)
-- [Architecture Overview](../explanation/architecture-overview.md)
+- [Architecture Overview](../../explanation/architecture-overview.md)

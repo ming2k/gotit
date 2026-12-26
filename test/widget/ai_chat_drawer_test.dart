@@ -42,8 +42,9 @@ void main() {
       await SharedPreferences.getInstance(),
       InMemorySecretStore(),
     );
-    await repo.switchProvider('estuary');
-    await repo.setAiModel('gemini-2.5-pro');
+    await repo.switchProvider('custom');
+    await repo.setAiBaseUrl('https://gateway.example.test');
+    await repo.setAiModel('gpt-4o');
     if (apiKey.isNotEmpty) await repo.setAiApiKey(apiKey);
     return repo;
   }
@@ -135,7 +136,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byKey(AppKeys.aiChatModelLabel),
-        matching: find.text('Gemini 2.5 Pro'),
+        matching: find.text('GPT-4o'),
       ),
       findsOneWidget,
     );
@@ -386,7 +387,7 @@ void main() {
       (request, _) async => http.StreamedResponse(body.stream, 200),
     );
     final repoSettings = await settings(apiKey: 'sk-test');
-    await repoSettings.setAiModel('gemini-3.8-flash'); // a reasoning preset
+    await repoSettings.setAiModel('deepseek-reasoner'); // a reasoning preset
     final service = AiService(repoSettings, client: client);
     addTearDown(service.dispose);
     final repo = MemoryChatRepository();

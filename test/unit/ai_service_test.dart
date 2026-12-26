@@ -21,7 +21,7 @@ void main() {
     AiProtocol protocol = AiProtocol.responses,
     String baseUrl = 'https://api.test',
     String model = 'test-model',
-    String provider = 'estuary',
+    String provider = 'custom',
   }) async {
     final prefs = await SharedPreferences.getInstance();
     final settings = SettingsRepository(prefs, InMemorySecretStore());

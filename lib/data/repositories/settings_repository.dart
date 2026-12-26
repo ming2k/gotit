@@ -23,8 +23,6 @@ class SettingsRepository extends ChangeNotifier {
   static const String keyAiModel = 'ai_model';
   static const String keyAiProtocol = 'ai_protocol';
   static const String keyAiBaseUrl = 'ai_base_url';
-  static const String keyAiProjectId = 'ai_project_id';
-  static const String keyAiLocation = 'ai_location';
   static const String keyAiSystemPrompt = 'ai_system_prompt';
   static const String keyAiContextStem = 'ai_context_include_stem';
   static const String keyAiContextOptions = 'ai_context_include_options';
@@ -73,9 +71,45 @@ class SettingsRepository extends ChangeNotifier {
       resolvedPrefs,
       secretStore ?? const FlutterSecureSecretStore(),
     );
+    await repo._removeRetiredProvider();
     repo._aiApiKey =
         await repo._secretStore.read(secretKeyFor(repo.aiProvider)) ?? '';
     return repo;
+  }
+
+  Future<void> _removeRetiredProvider() async {
+    const retiredId = 'estuary';
+    const migrationKey = 'ai_provider_cleanup_v1';
+    final selected = _prefs.getString(keyAiProvider);
+    if (selected != retiredId && _prefs.getBool(migrationKey) == true) return;
+
+    final profiles = aiConnectionProfiles;
+    // The old default had no explicit selection until the first switch.
+    // Restore the new provider directly, without saving the old endpoint
+    // or model as part of the new provider's profile.
+    final implicitDefault =
+        selected == null &&
+        (profiles.containsKey(retiredId) ||
+            _prefs.containsKey(keyAiBaseUrl) ||
+            _prefs.containsKey(keyAiProtocol) ||
+            _prefs.containsKey(keyAiModel));
+    if (selected == retiredId || implicitDefault) {
+      await _restoreConnection(AiProviderCatalog.providers.first);
+    }
+    if (profiles.remove(retiredId) != null) {
+      await _prefs.setString(
+        keyAiConnectionProfiles,
+        AiConnectionProfile.encodeProfilesJson(profiles),
+      );
+    }
+
+    // Keychain entries can outlive preferences. Retry after a degraded start.
+    if (_secretStore is UnavailableSecretStore) return;
+    final key = secretKeyFor(retiredId);
+    if (await _secretStore.read(key) != null) {
+      await _secretStore.delete(key);
+    }
+    await _prefs.setBool(migrationKey, true);
   }
 
   /// Folds the retired thinking-mode switch and effort keys into
@@ -114,10 +148,11 @@ class SettingsRepository extends ChangeNotifier {
       HapticMode.standard;
 
   bool get continuousFeedback => _prefs.getBool(keyContinuousFeedback) ?? true;
-  bool get confettiEffect => _prefs.getBool(keyConfettiEffect) ?? true;
+  bool get confettiEffect => _prefs.getBool(keyConfettiEffect) ?? false;
   int get testQuestionCount => _prefs.getInt(keyTestQuestionCount) ?? 20;
 
-  String get aiProvider => _prefs.getString(keyAiProvider) ?? 'estuary';
+  String get aiProvider =>
+      _prefs.getString(keyAiProvider) ?? AiProviderCatalog.defaultProviderId;
 
   AiProtocol get aiProtocol {
     final rawProto = _prefs.getString(keyAiProtocol);
@@ -128,11 +163,12 @@ class SettingsRepository extends ChangeNotifier {
   }
 
   String get aiModel =>
-      _prefs.getString(keyAiModel) ?? 'gemini-3.8-flash-tiered';
+      _prefs.getString(keyAiModel) ??
+      AiProviderCatalog.defaultModelFor(aiProvider);
   String get aiApiKey => _aiApiKey;
-  String get aiBaseUrl => _prefs.getString(keyAiBaseUrl) ?? '';
-  String get aiProjectId => _prefs.getString(keyAiProjectId) ?? '';
-  String get aiLocation => _prefs.getString(keyAiLocation) ?? '';
+  String get aiBaseUrl =>
+      _prefs.getString(keyAiBaseUrl) ??
+      AiProviderCatalog.resolve(aiProvider).defaultBaseUrl;
   String get aiSystemPrompt =>
       _prefs.getString(keyAiSystemPrompt) ?? defaultSystemPrompt;
   bool get aiContextIncludeStem => _prefs.getBool(keyAiContextStem) ?? true;
@@ -156,8 +192,6 @@ class SettingsRepository extends ChangeNotifier {
           baseUrl: aiBaseUrl,
           protocol: aiProtocol.id,
           selectedModel: aiModel,
-          projectId: aiProjectId,
-          location: aiLocation,
           reasoning: aiReasoning.id,
         );
   }
@@ -223,9 +257,13 @@ class SettingsRepository extends ChangeNotifier {
 
     // Persist the current provider's non-secret connection metadata.
     await _saveCurrentProfile();
+    await _restoreConnection(def);
+    _aiApiKey = targetKey;
+    notifyListeners();
+  }
 
-    final profiles = aiConnectionProfiles;
-    final savedProfile = profiles[normalizedId];
+  Future<void> _restoreConnection(AiProviderDef def) async {
+    final savedProfile = aiConnectionProfiles[def.id];
 
     final baseUrl = savedProfile?.baseUrl.isNotEmpty == true
         ? savedProfile!.baseUrl
@@ -237,20 +275,12 @@ class SettingsRepository extends ChangeNotifier {
         ? savedProfile!.selectedModel
         : def.presetModels.first.id;
 
-    await _prefs.setString(keyAiProvider, normalizedId);
     await _prefs.setString(keyAiBaseUrl, baseUrl);
     await _prefs.setString(keyAiProtocol, protocol);
     await _prefs.setString(keyAiModel, model);
-    await _prefs.setString(keyAiProjectId, savedProfile?.projectId ?? '');
-    await _prefs.setString(keyAiLocation, savedProfile?.location ?? '');
     await _prefs.setString(keyAiReasoning, savedProfile?.reasoning ?? 'auto');
 
-    _aiApiKey = targetKey;
-    notifyListeners();
-  }
-
-  Future<void> setAiProvider(String value) async {
-    await switchProvider(value);
+    await _prefs.setString(keyAiProvider, def.id);
   }
 
   Future<void> setAiModel(String value) async {
@@ -280,18 +310,6 @@ class SettingsRepository extends ChangeNotifier {
   Future<void> setAiBaseUrl(String value) async {
     await _prefs.setString(keyAiBaseUrl, value);
     await _saveCurrentProfile(baseUrl: value);
-    notifyListeners();
-  }
-
-  Future<void> setAiProjectId(String value) async {
-    await _prefs.setString(keyAiProjectId, value);
-    await _saveCurrentProfile(projectId: value);
-    notifyListeners();
-  }
-
-  Future<void> setAiLocation(String value) async {
-    await _prefs.setString(keyAiLocation, value);
-    await _saveCurrentProfile(location: value);
     notifyListeners();
   }
 
@@ -330,8 +348,6 @@ class SettingsRepository extends ChangeNotifier {
     String? baseUrl,
     String? protocol,
     String? selectedModel,
-    String? projectId,
-    String? location,
     String? reasoning,
   }) async {
     final current = getActiveAiProfile();
@@ -339,8 +355,6 @@ class SettingsRepository extends ChangeNotifier {
       baseUrl: baseUrl,
       protocol: protocol,
       selectedModel: selectedModel,
-      projectId: projectId,
-      location: location,
       reasoning: reasoning,
     );
     final profiles = Map<String, AiConnectionProfile>.from(

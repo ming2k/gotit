@@ -334,9 +334,12 @@ class PackageService {
       if (await _bookRepository.referencesPackage(packageId)) return;
       final root = await packagesRoot();
       await _deleteDirectory(Directory(p.join(root.path, packageId)));
-      await _deleteDirectory(
-        Directory(p.join(root.path, '.pending', packageId)),
-      );
+      final pendingDir = Directory(p.join(root.path, '.pending'));
+      final pendingMarker = File(p.join(pendingDir.path, packageId));
+      if (await pendingMarker.exists()) {
+        await pendingMarker.delete();
+      }
+      await _deleteIfEmpty(pendingDir);
       await _deleteDirectory(
         Directory(p.join(root.path, '.staging', packageId)),
       );

@@ -23,19 +23,19 @@ void main() {
       .confettiController
       .state;
 
-  // SQLite completes on the real clock. Pump frames until the keyed emitter
-  // appears without advancing the animation clock or assuming a disk latency.
+  // Start the tap on the test's fake clock so the 450 ms cleanup timer cannot
+  // expire under CPU load while SQLite finishes on the real clock.
   Future<void> tapForBurst(WidgetTester tester, int burst) async {
     final emitter = find.byKey(AppKeys.practiceConfettiBurst(burst));
-    await tester.runAsync(() async {
-      await tester.tap(find.byKey(AppKeys.quizChoiceCard('A')).hitTestable());
-      final wait = Stopwatch()..start();
-      do {
-        await tester.pump();
-        if (emitter.evaluate().isNotEmpty) return;
-        await Future<void>.delayed(const Duration(milliseconds: 10));
-      } while (wait.elapsed < const Duration(seconds: 5));
-    });
+    await tester.tap(find.byKey(AppKeys.quizChoiceCard('A')).hitTestable());
+    final wait = Stopwatch()..start();
+    do {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump();
+      if (emitter.evaluate().isNotEmpty) break;
+    } while (wait.elapsed < const Duration(seconds: 5));
     expect(emitter, findsOneWidget);
   }
 
@@ -60,7 +60,11 @@ void main() {
       const PracticeScreen(bookId: 1),
       disableAnimations: disableAnimations,
     );
-    expect(confettiState(tester), ConfettiControllerState.stopped);
+    if (confettiEnabled && !disableAnimations) {
+      expect(confettiState(tester), ConfettiControllerState.stopped);
+    } else {
+      expect(find.byType(ConfettiWidget), findsNothing);
+    }
     if (choice == 'A' && confettiEnabled && !disableAnimations) {
       await tapForBurst(tester, 1);
       return;
@@ -87,11 +91,14 @@ void main() {
     await tester.pump();
     expect(find.text('2 / 2'), findsOneWidget);
     expect(tester.state(overlay), same(first));
+    expect(confettiState(tester), isNot(ConfettiControllerState.playing));
 
     await tapForBurst(tester, 2);
     expect(tester.state(overlay), isNot(same(first)));
     expect(confettiState(tester), ConfettiControllerState.playing);
     expect(tester.widget<ConfettiWidget>(overlay).emissionFrequency, 0);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(confettiState(tester), isNot(ConfettiControllerState.playing));
     await harness.drain(tester);
   });
 
@@ -103,48 +110,56 @@ void main() {
 
   testWidgets('stays still when disabled in settings', (tester) async {
     await answer(tester, choice: 'A', confettiEnabled: false);
-    expect(confettiState(tester), ConfettiControllerState.stopped);
+    expect(find.byType(ConfettiWidget), findsNothing);
     await harness.drain(tester);
   });
 
   testWidgets('stays still when the OS asks to reduce motion', (tester) async {
     await answer(tester, choice: 'A', disableAnimations: true);
-    expect(confettiState(tester), ConfettiControllerState.stopped);
+    expect(find.byType(ConfettiWidget), findsNothing);
     await harness.drain(tester);
   });
 
-  testWidgets('overlay never intercepts taps or reaches semantics', (
-    tester,
-  ) async {
-    await answer(tester, choice: 'A');
-    final confetti = find.byKey(AppKeys.practiceConfetti);
-    expect(
-      find.ancestor(
-        of: confetti,
-        matching: find.byWidgetPredicate(
-          (w) => w is IgnorePointer && w.ignoring,
+  testWidgets(
+    'decoration is clipped inside Next and ignores taps and semantics',
+    (tester) async {
+      await answer(tester, choice: 'A');
+      final confetti = find.byKey(AppKeys.practiceConfetti);
+      final next = find.byKey(AppKeys.practiceNextButton);
+      final clip = find.byKey(AppKeys.practiceConfettiBurst(1));
+      expect(find.ancestor(of: confetti, matching: next), findsOneWidget);
+      expect(tester.widget<ClipRect>(clip).clipBehavior, isNot(Clip.none));
+      final bounds = tester.getRect(clip);
+      expect(bounds.width, lessThanOrEqualTo(40));
+      expect(tester.getRect(next).intersect(bounds), bounds);
+      expect(
+        find.ancestor(
+          of: confetti,
+          matching: find.byWidgetPredicate(
+            (w) => w is IgnorePointer && w.ignoring,
+          ),
         ),
-      ),
-      findsOneWidget,
-    );
-    expect(
-      find.ancestor(
-        of: confetti,
-        matching: find.byWidgetPredicate(
-          (w) => w is ExcludeSemantics && w.excluding,
+        findsOneWidget,
+      );
+      expect(
+        find.ancestor(
+          of: confetti,
+          matching: find.byWidgetPredicate(
+            (w) => w is ExcludeSemantics && w.excluding,
+          ),
         ),
-      ),
-      findsOneWidget,
-    );
+        findsOneWidget,
+      );
 
-    // The next button under the overlay still responds while it plays.
-    await harness.tapWithIo(
-      tester,
-      find.byKey(AppKeys.practiceNextButton),
-      settle: false,
-    );
-    await tester.pump(const Duration(milliseconds: 400));
-    expect(find.text('2 / 2'), findsOneWidget);
-    await harness.drain(tester);
-  });
+      // The button still responds while the decoration plays.
+      await harness.tapWithIo(
+        tester,
+        find.byKey(AppKeys.practiceNextButton),
+        settle: false,
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('2 / 2'), findsOneWidget);
+      await harness.drain(tester);
+    },
+  );
 }

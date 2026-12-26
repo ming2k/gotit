@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -376,5 +377,39 @@ void main() {
       ];
       expect(texts, ['Hi', 'Again']);
     });
+
+    test(
+      'cancelling a silent stream immediately cancels the upstream response',
+      () async {
+        var upstreamCancelled = false;
+        final body = StreamController<List<int>>(
+          onCancel: () {
+            upstreamCancelled = true;
+          },
+        );
+        final client = MockClient.streaming(
+          (request, _) async => http.StreamedResponse(body.stream, 200),
+        );
+        final service = AiService(
+          await settings(),
+          client: client,
+          idleTimeout: const Duration(seconds: 60),
+        );
+        addTearDown(service.dispose);
+
+        final started = Completer<void>();
+        final subscription = service
+            .streamChatEvents(question: question, history: const [])
+            .listen((event) {
+              if (event is AiResponseStarted && !started.isCompleted) {
+                started.complete();
+              }
+            });
+
+        await started.future.timeout(const Duration(seconds: 2));
+        await subscription.cancel().timeout(const Duration(seconds: 2));
+        expect(upstreamCancelled, isTrue);
+      },
+    );
   });
 }

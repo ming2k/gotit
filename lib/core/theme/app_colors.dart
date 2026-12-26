@@ -12,9 +12,6 @@ class AppColors {
   /// Semantic warning color
   static const Color warningColor = Color(0xFFFF9500);
 
-  /// Semantic info color
-  static const Color infoColor = Color(0xFF5AC8FA);
-
   /// Semantic error color
   static const Color errorColor = Color(0xFFFF3B30);
 }

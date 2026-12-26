@@ -1,8 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/theme/app_colors.dart';
-
 class DopamineProgressBar extends StatelessWidget {
   final double progress; // 0.0 to 1.0
   final double height;
@@ -10,42 +8,32 @@ class DopamineProgressBar extends StatelessWidget {
   const DopamineProgressBar({
     super.key,
     required this.progress,
-    this.height = 4.0,
+    this.height = 2.0,
   });
 
   @override
   Widget build(BuildContext context) {
-    final clamped = progress.clamp(0.0, 1.0);
-    final theme = Theme.of(context);
-
-    return Container(
-      width: double.infinity,
-      height: height,
-      color: theme.colorScheme.surfaceContainerHighest,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          return Stack(
-            children: [
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 300),
-                curve: Curves.easeOutCubic,
-                width: constraints.maxWidth * clamped,
-                height: height,
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [
-                      AppColors.seedColor,
-                      if (clamped > 0.6)
-                        AppColors.successColor
-                      else
-                        AppColors.infoColor,
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          );
-        },
+    final colors = Theme.of(context).colorScheme;
+    final track = colors.surfaceContainerHighest;
+    // The app bar already announces the current question and total.
+    return ExcludeSemantics(
+      child: SizedBox(
+        width: double.infinity,
+        height: height,
+        child: ColoredBox(
+          color: track,
+          child: AnimatedFractionallySizedBox(
+            alignment: AlignmentDirectional.centerStart,
+            widthFactor: progress.clamp(0.0, 1.0),
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 180),
+            curve: Curves.easeOutCubic,
+            child: ColoredBox(
+              color: Color.lerp(track, colors.onSurface, 0.56)!,
+            ),
+          ),
+        ),
       ),
     );
   }

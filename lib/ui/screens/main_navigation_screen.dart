@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/config/app_environment.dart';
 import '../../core/constants/app_keys.dart';
+import '../../core/theme/app_icons.dart';
 import '../../data/repositories/book_repository.dart';
 import '../../data/repositories/review_repository.dart';
 import '../../data/repositories/study_session_repository.dart';
@@ -127,6 +128,9 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     }
   }
 
+  static Widget _destinationIcon(IconData icon) =>
+      Padding(padding: const EdgeInsets.only(top: 2), child: Icon(icon));
+
   void _handleBackNavigation(bool didPop) {
     if (didPop) return;
     final currentNav = _navigatorKeys[_currentIndex].currentState;
@@ -147,7 +151,6 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
       canPop: false,
       onPopInvokedWithResult: (didPop, result) => _handleBackNavigation(didPop),
       child: Scaffold(
-        resizeToAvoidBottomInset: false,
         body: IndexedStack(
           index: _currentIndex,
           children: [
@@ -206,60 +209,31 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
           ),
           child: NavigationBar(
             key: AppKeys.mainNavigationBar,
-            height: 50,
-            indicatorColor: Colors.transparent,
-            overlayColor: const WidgetStatePropertyAll<Color>(
-              Colors.transparent,
-            ),
             selectedIndex: _currentIndex,
             onDestinationSelected: _onDestinationSelected,
             destinations: [
               NavigationDestination(
                 key: AppKeys.navLibrary,
-                icon: const Padding(
-                  padding: EdgeInsets.only(top: 2),
-                  child: Icon(Icons.book_rounded),
-                ),
-                selectedIcon: const Padding(
-                  padding: EdgeInsets.only(top: 2),
-                  child: Icon(Icons.book_rounded),
-                ),
+                icon: _destinationIcon(AppIcons.library),
+                selectedIcon: _destinationIcon(AppIcons.librarySelected),
                 label: context.l10n.navLibrary,
               ),
               NavigationDestination(
                 key: AppKeys.navReview,
-                icon: const Padding(
-                  padding: EdgeInsets.only(top: 2),
-                  child: Icon(Icons.bookmark_outline_rounded),
-                ),
-                selectedIcon: const Padding(
-                  padding: EdgeInsets.only(top: 2),
-                  child: Icon(Icons.bookmark_rounded),
-                ),
+                icon: _destinationIcon(AppIcons.review),
+                selectedIcon: _destinationIcon(AppIcons.reviewSelected),
                 label: context.l10n.navReview,
               ),
               NavigationDestination(
                 key: AppKeys.navTest,
-                icon: const Padding(
-                  padding: EdgeInsets.only(top: 2),
-                  child: Icon(Icons.timer_outlined),
-                ),
-                selectedIcon: const Padding(
-                  padding: EdgeInsets.only(top: 2),
-                  child: Icon(Icons.timer_rounded),
-                ),
+                icon: _destinationIcon(AppIcons.test),
+                selectedIcon: _destinationIcon(AppIcons.testSelected),
                 label: context.l10n.navTest,
               ),
               NavigationDestination(
                 key: AppKeys.navSettings,
-                icon: const Padding(
-                  padding: EdgeInsets.only(top: 2),
-                  child: Icon(Icons.settings_rounded),
-                ),
-                selectedIcon: const Padding(
-                  padding: EdgeInsets.only(top: 2),
-                  child: Icon(Icons.settings_rounded),
-                ),
+                icon: _destinationIcon(AppIcons.settings),
+                selectedIcon: _destinationIcon(AppIcons.settingsSelected),
                 label: context.l10n.navSettings,
               ),
             ],

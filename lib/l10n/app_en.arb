@@ -15,7 +15,6 @@
   "next": "Next",
   "reload": "Reload",
   "retry": "Retry",
-  "backToBook": "Back to Book",
   "manage": "Manage",
   "system": "System",
   "light": "Light",
@@ -144,8 +143,6 @@
   "viewDetailsChapters": "View Details & Chapters",
   "resumePractice": "Resume Practice",
   "startPractice": "Start Practice",
-  "simulatedTest": "Simulated Test",
-  "simulatedTestSubtitle": "Timed mock exam with scored assessment report",
   "previewFlashcards": "Preview Flashcards",
   "previewFlashcardsSubtitle": "Browse questions, formulations, and answers freely",
   "questionsChaptersInline": "Total {questions} Questions • {chapters} Chapters",
@@ -247,7 +244,38 @@
   "questionFront": "QUESTION / FRONT",
   "tapToFlip": "Tap to flip and reveal answer",
   "tapToFlipBack": "Tap to flip back",
-  "selectAllThatApply": "Select all that apply",
+  "selectionCount": "{count} selected",
+  "@selectionCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "missedChoices": "Missed {keys}",
+  "@missedChoices": {
+    "placeholders": {
+      "keys": {
+        "type": "String"
+      }
+    }
+  },
+  "wrongChoices": "Incorrect {keys}",
+  "@wrongChoices": {
+    "placeholders": {
+      "keys": {
+        "type": "String"
+      }
+    }
+  },
+  "nextWithoutChecking": "Next question, keep selection",
+  "practiceUpdateFailed": "Could not save this change. Try again.",
+  "singleChoice": "Single choice",
+  "multiSelect": "Multi-select",
+  "choiceCorrect": "Correct",
+  "choiceIncorrect": "Incorrect",
+  "choiceMissed": "Missed",
+  "choiceAnswer": "Correct answer",
   "checkAnswer": "Check",
   "typeAnswerHint": "Type your answer here...",
   "answerForBlankHint": "Answer for blank {index}...",
@@ -414,7 +442,7 @@
   "language": "Language",
   "languageDescription": "Choose your preferred display language for navigation, controls, and prompts.",
   "studyQuizExperience": "Study & Quiz Experience",
-  "studyQuizDescription": "Auto Advance proceeds immediately on correct answers. Ascending Pitch elevates chime frequency during consecutive streaks. Explanations reveal author notes upon submission.",
+  "studyQuizDescription": "Auto Advance moves on after a correct answer unless you have multiple selections or an explanation to read. Scrolling pauses it. Ascending Pitch raises the chime during a correct streak.",
   "autoAdvance": "Auto Advance",
   "showExplanations": "Show Explanations",
   "progressBar": "Progress Bar",
@@ -427,17 +455,7 @@
   "hapticStandardHint": "Selections, answers and streaks",
   "hapticFeedback": "Haptic Feedback",
   "confettiCelebration": "Confetti Celebration",
-  "examTestMode": "Exam & Test Mode",
-  "examDescription": "Default number of questions sampled from the active bank when starting a mock examination.",
   "testQuestionCount": "Test Question Count",
-  "items": "{count} items",
-  "@items": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "customModel": "Custom Model...",
   "customModelHint": "Enter model ID (e.g. deepseek-flash, gpt-6-luna)",
   "customBaseUrl": "Custom Base URL",
@@ -656,7 +674,6 @@
   },
   "notStarted": "Not started",
   "continuePractice": "Continue Practice",
-  "recentTests": "Recent Tests",
   "testHistorySummary": "{correct}/{total} correct · {time}",
   "@testHistorySummary": {
     "placeholders": {
@@ -671,7 +688,6 @@
       }
     }
   },
-  "practiceMistakes": "Practice Mistakes",
   "aiTutorEmptyTitle": "How can I help with this question?",
   "aiTutorEmptySubtitle": "Pick a starting point below, or ask anything in your own words.",
   "aiPromptExplain": "Explain this question",

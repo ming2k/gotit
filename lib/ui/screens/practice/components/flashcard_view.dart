@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/constants/app_keys.dart';
+import '../../../../core/theme/app_icons.dart';
 import '../../../../data/models/question.dart';
 import '../../../common/markdown_view.dart';
 import '../../../../l10n/l10n.dart';
@@ -150,10 +151,6 @@ class _FlashcardViewState extends State<FlashcardView>
             ? theme.colorScheme.surface
             : theme.colorScheme.surfaceContainerHigh,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: theme.colorScheme.outlineVariant.withValues(alpha: 0.8),
-          width: 1.2,
-        ),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.04),
@@ -195,8 +192,8 @@ class _FlashcardViewState extends State<FlashcardView>
               ),
               const SizedBox(width: 8),
               Icon(
-                Icons.flip_rounded,
-                size: 20,
+                AppIcons.flip,
+                size: AppIconSize.list,
                 color: theme.colorScheme.onSurfaceVariant.withValues(
                   alpha: 0.7,
                 ),

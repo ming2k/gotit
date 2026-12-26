@@ -53,3 +53,21 @@ Future<void> pumpLocalized(
   );
   await tester.pump();
 }
+
+/// Allow real directory reads and database queries to finish before handing
+/// animations back to the test clock. A busy spinner never settles by itself.
+Future<void> pumpLoadedScreen(WidgetTester tester, Widget app) async {
+  await tester.runAsync(() async {
+    await tester.pumpWidget(app);
+    final loading = find.byType(CircularProgressIndicator);
+    final timer = Stopwatch()..start();
+    while (loading.evaluate().isNotEmpty) {
+      if (timer.elapsed >= const Duration(seconds: 10)) {
+        fail('Screen still loading after 10 seconds: $loading');
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      await tester.pump();
+    }
+  });
+  await tester.pumpAndSettle();
+}

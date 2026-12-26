@@ -154,117 +154,219 @@ class AiService {
   /// of [AiReasoningProgress] and [AiTextDelta]. Failures, including an
   /// [AiStreamFailure] reported mid-stream, surface as typed [AiException]s.
   ///
+  /// Built on a [StreamController] so cancelling the subscription closes the
+  /// production [http.Client] and drops the upstream connection immediately,
+  /// even while the model is silent during reasoning (ADR-0020).
+  ///
   /// Messages flagged `isInterrupted` (failed turns) are not sent back to the
   /// model, so an error text never becomes part of the conversation.
   Stream<AiStreamEvent> streamChatEvents({
     required Question question,
     required List<ChatMessage> history,
-  }) async* {
-    final providerDef = AiProviderCatalog.resolve(_settings.aiProvider);
-    final protocol = _settings.aiProtocol;
-    final model = _settings.aiModel;
-    final apiKey = _settings.aiApiKey.trim();
-    final systemPrompt = _settings.aiSystemPrompt.trim();
-    final context = buildQuestionContext(question);
+  }) {
+    late final StreamController<AiStreamEvent> controller;
+    StreamSubscription<String>? lineSubscription;
+    Completer<void>? streamDone;
+    http.Client? ownedClient;
+    var cancelled = false;
 
-    if (apiKey.isEmpty) {
-      throw const AiConfigurationException(
-        'API Key is not configured. Please configure it in Settings.',
+    void completeDone() {
+      final done = streamDone;
+      if (done != null && !done.isCompleted) {
+        done.complete();
+      }
+    }
+
+    void closeOwnedClient() {
+      final client = ownedClient;
+      ownedClient = null;
+      client?.close();
+    }
+
+    Future<void> run() async {
+      final providerDef = AiProviderCatalog.resolve(_settings.aiProvider);
+      final protocol = _settings.aiProtocol;
+      final model = _settings.aiModel;
+      final apiKey = _settings.aiApiKey.trim();
+      final systemPrompt = _settings.aiSystemPrompt.trim();
+      final context = buildQuestionContext(question);
+
+      if (apiKey.isEmpty) {
+        controller.addError(
+          const AiConfigurationException(
+            'API Key is not configured. Please configure it in Settings.',
+          ),
+        );
+        await controller.close();
+        return;
+      }
+
+      var baseUrl = _settings.aiBaseUrl.trim();
+      if (baseUrl.isEmpty) {
+        baseUrl = providerDef.defaultBaseUrl;
+      }
+      if (baseUrl.endsWith('/')) {
+        baseUrl = baseUrl.substring(0, baseUrl.length - 1);
+      }
+
+      final endpoint = protocol.buildStreamEndpoint(
+        baseUrl: baseUrl,
+        model: model,
       );
-    }
+      final headers = _buildHeaders(
+        provider: providerDef,
+        protocol: protocol,
+        apiKey: apiKey,
+      );
+      final body = protocol.buildStreamRequestBody(
+        model: model,
+        systemPrompt: systemPrompt,
+        context: context,
+        history: [
+          for (final m in history)
+            if (!m.isInterrupted) m,
+        ],
+        reasoning: AiProviderCatalog.effectiveReasoning(
+          providerDef.id,
+          model,
+          _settings.aiReasoning,
+        ),
+        modelReasons: modelReasons,
+      );
 
-    String baseUrl = _settings.aiBaseUrl.trim();
-    if (baseUrl.isEmpty) {
-      baseUrl = providerDef.defaultBaseUrl;
-    }
-    if (baseUrl.endsWith('/')) {
-      baseUrl = baseUrl.substring(0, baseUrl.length - 1);
-    }
+      final request = http.Request('POST', Uri.parse(endpoint))
+        ..headers.addAll(headers)
+        ..body = body;
 
-    final endpoint = protocol.buildStreamEndpoint(
-      baseUrl: baseUrl,
-      model: model,
-    );
-    final headers = _buildHeaders(
-      provider: providerDef,
-      protocol: protocol,
-      apiKey: apiKey,
-    );
-    final body = protocol.buildStreamRequestBody(
-      model: model,
-      systemPrompt: systemPrompt,
-      context: context,
-      history: [
-        for (final m in history)
-          if (!m.isInterrupted) m,
-      ],
-      reasoning: AiProviderCatalog.effectiveReasoning(
-        providerDef.id,
-        model,
-        _settings.aiReasoning,
-      ),
-      modelReasons: modelReasons,
-    );
-
-    final request = http.Request('POST', Uri.parse(endpoint))
-      ..headers.addAll(headers)
-      ..body = body;
-
-    final client = _injectedClient ?? http.Client();
-    try {
-      final http.StreamedResponse response;
+      final client = _injectedClient ?? (ownedClient = http.Client());
       try {
-        response = await client.send(request).timeout(connectTimeout);
-      } on TimeoutException {
-        throw const AiTimeoutException(
-          'The AI provider did not respond in time. Check your network and try again.',
-        );
-      } on http.ClientException catch (error) {
-        throw AiRequestException(_redact(error.message, apiKey));
-      }
-
-      if (response.statusCode != 200) {
-        final errorText = await response.stream.bytesToString().timeout(
-          const Duration(seconds: 15),
-        );
-        throw AiRequestException(
-          _providerError(response.statusCode, errorText, apiKey),
-          statusCode: response.statusCode,
-        );
-      }
-
-      yield const AiResponseStarted();
-
-      final lineStream = response.stream
-          .transform(utf8.decoder)
-          .transform(const LineSplitter());
-
-      try {
-        await for (final line in lineStream.timeout(idleTimeout)) {
-          final trimmed = line.trim();
-          if (!trimmed.startsWith('data:')) continue;
-          final dataContent = trimmed.substring(5).trim();
-          if (dataContent == '[DONE]') break;
-
-          for (final event in protocol.parseSseEvents(dataContent)) {
-            if (event is AiStreamFailure) {
-              throw AiRequestException(_redact(event.message, apiKey));
-            }
-            yield event;
+        final http.StreamedResponse response;
+        try {
+          response = await client.send(request).timeout(connectTimeout);
+        } on TimeoutException {
+          if (!cancelled) {
+            controller.addError(
+              const AiTimeoutException(
+                'The AI provider did not respond in time. Check your network and try again.',
+              ),
+            );
           }
+          return;
+        } on http.ClientException catch (error) {
+          if (!cancelled) {
+            controller.addError(
+              AiRequestException(_redact(error.message, apiKey)),
+            );
+          }
+          return;
         }
-      } on TimeoutException {
-        throw const AiTimeoutException(
-          'The AI response stalled. The partial answer was kept so you can retry.',
+
+        if (cancelled) return;
+
+        if (response.statusCode != 200) {
+          final errorText = await response.stream.bytesToString().timeout(
+            const Duration(seconds: 15),
+          );
+          if (!cancelled) {
+            controller.addError(
+              AiRequestException(
+                _providerError(response.statusCode, errorText, apiKey),
+                statusCode: response.statusCode,
+              ),
+            );
+          }
+          return;
+        }
+
+        controller.add(const AiResponseStarted());
+
+        final lineStream = response.stream
+            .transform(utf8.decoder)
+            .transform(const LineSplitter())
+            .timeout(idleTimeout);
+
+        final done = Completer<void>();
+        streamDone = done;
+        lineSubscription = lineStream.listen(
+          (line) {
+            if (cancelled || done.isCompleted) return;
+            final trimmed = line.trim();
+            if (!trimmed.startsWith('data:')) return;
+            final dataContent = trimmed.substring(5).trim();
+            if (dataContent == '[DONE]') {
+              completeDone();
+              return;
+            }
+            for (final event in protocol.parseSseEvents(dataContent)) {
+              if (event is AiStreamFailure) {
+                controller.addError(
+                  AiRequestException(_redact(event.message, apiKey)),
+                );
+                completeDone();
+                return;
+              }
+              controller.add(event);
+            }
+          },
+          onError: (Object error, StackTrace stack) {
+            if (!cancelled && !done.isCompleted) {
+              if (error is TimeoutException) {
+                controller.addError(
+                  const AiTimeoutException(
+                    'The AI response stalled. The partial answer was kept so you can retry.',
+                  ),
+                  stack,
+                );
+              } else if (error is http.ClientException) {
+                controller.addError(
+                  AiRequestException(_redact(error.message, apiKey)),
+                  stack,
+                );
+              } else {
+                controller.addError(error, stack);
+              }
+            }
+            completeDone();
+          },
+          onDone: completeDone,
+          cancelOnError: true,
         );
-      } on http.ClientException catch (error) {
-        throw AiRequestException(_redact(error.message, apiKey));
-      }
-    } finally {
-      if (_injectedClient == null) {
-        client.close();
+
+        await done.future;
+      } catch (error, stack) {
+        if (!cancelled && !controller.isClosed) {
+          controller.addError(error, stack);
+        }
+      } finally {
+        final sub = lineSubscription;
+        lineSubscription = null;
+        if (sub != null) {
+          unawaited(sub.cancel());
+        }
+        closeOwnedClient();
+        if (!controller.isClosed) {
+          await controller.close();
+        }
       }
     }
+
+    controller = StreamController<AiStreamEvent>(
+      onListen: () {
+        unawaited(run());
+      },
+      onCancel: () async {
+        cancelled = true;
+        final sub = lineSubscription;
+        lineSubscription = null;
+        completeDone();
+        closeOwnedClient();
+        if (sub != null) {
+          await sub.cancel();
+        }
+      },
+    );
+
+    return controller.stream;
   }
 
   Future<String> testConnection({

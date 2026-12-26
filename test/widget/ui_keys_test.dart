@@ -5,11 +5,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gotit/core/config/app_environment.dart';
 import 'package:gotit/core/constants/app_keys.dart';
 import 'package:gotit/core/errors/crash_reporter.dart';
+import 'package:gotit/core/theme/app_icons.dart';
 import 'package:gotit/core/theme/app_theme.dart';
 import 'package:gotit/data/database/app_database.dart';
 import 'package:gotit/data/models/book.dart';
 import 'package:gotit/data/models/node.dart';
 import 'package:gotit/data/models/question.dart';
+import 'package:gotit/data/models/study_session.dart';
 import 'package:gotit/data/models/user_answer.dart';
 import 'package:gotit/data/repositories/book_repository.dart';
 import 'package:gotit/data/repositories/review_repository.dart';
@@ -41,9 +43,10 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../support/app_harness.dart' show quietPreferences;
 import '../support/sqlite.dart';
+import '../support/test_app.dart';
 
 void main() {
-  setUpAll(useFfiSqlite);
+  setUpAll(useWidgetSqlite);
 
   late Database db;
   late AppDatabase appDb;
@@ -122,14 +125,58 @@ void main() {
     tester.view.devicePixelRatio = 1.0;
     addTearDown(() => tester.view.resetPhysicalSize());
 
-    await tester.runAsync(() async {
-      await tester.pumpWidget(buildAppWrapper(child));
-      await Future.delayed(const Duration(milliseconds: 300));
-    });
-    await tester.pumpAndSettle();
+    await pumpLoadedScreen(tester, buildAppWrapper(child));
+  }
+
+  Finder glyph(Key key, IconData icon) =>
+      find.descendant(of: find.byKey(key), matching: find.byIcon(icon));
+
+  void expectToolbar(WidgetTester tester, Map<Key, IconData> actions) {
+    for (final entry in actions.entries) {
+      final button = find.byKey(entry.key);
+      expect(tester.getSize(button).shortestSide, greaterThanOrEqualTo(48));
+      final icon = glyph(entry.key, entry.value);
+      expect(tester.getSize(icon), const Size.square(24));
+      expect(
+        IconTheme.of(tester.element(icon)).color,
+        AppTheme.lightTheme.colorScheme.onSurface,
+      );
+    }
   }
 
   group('Main Navigation Shell Keys', () {
+    testWidgets('search results use the full space above the keyboard', (
+      tester,
+    ) async {
+      await pumpScreen(
+        tester,
+        MainNavigationScreen(
+          bookRepository: bookRepo,
+          sessionRepository: sessionRepo,
+          reviewRepository: reviewRepo,
+          packageService: packageService,
+        ),
+        size: compactPhoneSize,
+      );
+      await tester.tap(find.byKey(AppKeys.homeSearchButton));
+      const keyboard = 260.0;
+      tester.view.viewInsets = const FakeViewPadding(bottom: keyboard);
+      addTearDown(tester.view.resetViewInsets);
+      await tester.pumpAndSettle();
+
+      final results = find.byType(RefreshIndicator);
+      expect(
+        tester.getBottomLeft(results).dy,
+        compactPhoneSize.height - keyboard,
+      );
+      tester.view.resetViewInsets();
+      await tester.pumpAndSettle();
+      expect(
+        tester.getBottomLeft(results).dy,
+        tester.getTopLeft(find.byKey(AppKeys.mainNavigationBar)).dy,
+      );
+    });
+
     testWidgets('mounts keys on navigation bar and destinations', (
       tester,
     ) async {
@@ -144,10 +191,24 @@ void main() {
       );
 
       expect(find.byKey(AppKeys.mainNavigationBar), findsOneWidget);
-      expect(find.byKey(AppKeys.navLibrary), findsOneWidget);
-      expect(find.byKey(AppKeys.navReview), findsOneWidget);
-      expect(find.byKey(AppKeys.navTest), findsOneWidget);
-      expect(find.byKey(AppKeys.navSettings), findsOneWidget);
+      expect(
+        glyph(AppKeys.navLibrary, AppIcons.librarySelected),
+        findsOneWidget,
+      );
+      expect(glyph(AppKeys.navReview, AppIcons.review), findsOneWidget);
+      expect(glyph(AppKeys.navTest, AppIcons.test), findsOneWidget);
+      expect(glyph(AppKeys.navSettings, AppIcons.settings), findsOneWidget);
+      expect(
+        glyph(AppKeys.homeImportFromFileButton, AppIcons.importFile),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(AppKeys.navSettings));
+      await tester.pumpAndSettle();
+      expect(glyph(AppKeys.navLibrary, AppIcons.library), findsOneWidget);
+      expect(
+        glyph(AppKeys.navSettings, AppIcons.settingsSelected),
+        findsOneWidget,
+      );
     });
   });
 
@@ -179,8 +240,10 @@ void main() {
         ),
       );
 
-      expect(find.byKey(AppKeys.homeImportButton), findsOneWidget);
-      expect(find.byKey(AppKeys.homeSearchButton), findsOneWidget);
+      expectToolbar(tester, {
+        AppKeys.homeSearchButton: AppIcons.search,
+        AppKeys.homeImportButton: AppIcons.importFile,
+      });
       expect(find.byKey(AppKeys.bookCard(1)), findsOneWidget);
       expect(find.byKey(AppKeys.bookQuickActions(1)), findsOneWidget);
 
@@ -189,8 +252,11 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byKey(AppKeys.homeSearchField), findsOneWidget);
-      expect(find.byKey(AppKeys.homeClearSearchButton), findsOneWidget);
-      expect(find.byKey(AppKeys.homeCloseSearchButton), findsOneWidget);
+      expect(find.byKey(AppKeys.homeClearSearchButton), findsNothing);
+      expectToolbar(tester, {
+        AppKeys.homeCloseSearchButton: AppIcons.back,
+        AppKeys.homeImportButton: AppIcons.importFile,
+      });
 
       // Close search and open quick actions sheet
       await tester.tap(find.byKey(AppKeys.homeCloseSearchButton));
@@ -283,6 +349,61 @@ void main() {
         findsOneWidget,
       );
     });
+
+    testWidgets('shows nested chapter title in continue practice card', (
+      tester,
+    ) async {
+      final now = DateTime.now().millisecondsSinceEpoch;
+      await tester.runAsync(() async {
+        await bookRepo.insertBook(
+          Book(
+            id: 1,
+            contentHash: 'cs_nested',
+            sourceName: 'cs_nested.ezp',
+            name: 'Data Structures',
+            totalQuestions: 10,
+            totalNodes: 2,
+            createdAt: now,
+            updatedAt: now,
+          ),
+        );
+        await nodeRepo.insertNodes([
+          const Node(
+            id: 'node_ch1',
+            bookId: 1,
+            title: 'Root Chapter',
+            questionCount: 10,
+            sortOrder: 0,
+            depth: 0,
+          ),
+          const Node(
+            id: 'node_sec1',
+            parentId: 'node_ch1',
+            bookId: 1,
+            title: 'Nested Subchapter',
+            questionCount: 4,
+            sortOrder: 0,
+            depth: 1,
+          ),
+        ]);
+        await sessionRepo.saveSession(
+          StudySession(
+            bookId: 1,
+            mode: StudySessionRepository.modePractice,
+            startTime: now,
+            lastActiveTime: now,
+            currentIndex: 1,
+            totalQuestions: 4,
+            nodeId: 'node_sec1',
+          ),
+        );
+      });
+
+      await pumpScreen(tester, const BookDetailScreen(bookId: 1));
+
+      expect(find.byKey(AppKeys.bookDetailResumeButton), findsOneWidget);
+      expect(find.textContaining('Nested Subchapter'), findsOneWidget);
+    });
   });
 
   group('Practice Screen Keys', () {
@@ -336,10 +457,12 @@ void main() {
         const PracticeScreen(bookId: 1, mode: 'Practice'),
       );
 
-      expect(find.byKey(AppKeys.practiceChaptersButton), findsOneWidget);
-      expect(find.byKey(AppKeys.practiceOverviewButton), findsOneWidget);
-      expect(find.byKey(AppKeys.practiceResetButton), findsOneWidget);
-      expect(find.byKey(AppKeys.practiceStarButton), findsOneWidget);
+      expectToolbar(tester, {
+        AppKeys.practiceStarButton: AppIcons.star,
+        AppKeys.practiceChaptersButton: AppIcons.chapters,
+        AppKeys.practiceOverviewButton: AppIcons.overview,
+        AppKeys.practiceResetButton: AppIcons.reset,
+      });
       expect(find.byKey(AppKeys.practicePrevButton), findsOneWidget);
       expect(find.byKey(AppKeys.practiceNextButton), findsOneWidget);
       expect(find.byKey(AppKeys.practiceAskAiButton), findsOneWidget);
@@ -347,7 +470,7 @@ void main() {
         find.byKey(AppKeys.practiceAskAiButton),
       );
       expect(aiBtn.icon, isA<Icon>());
-      expect((aiBtn.icon as Icon).icon, Icons.auto_awesome_rounded);
+      expect((aiBtn.icon as Icon).icon, AppIcons.tutor);
 
       expect(find.byKey(AppKeys.quizChoiceCard('A')), findsOneWidget);
       expect(find.byKey(AppKeys.quizChoiceCard('B')), findsOneWidget);
@@ -402,9 +525,6 @@ void main() {
         await tester.pump();
       }
       await tester.tap(find.byKey(AppKeys.choiceSubmitButton));
-      await tester.runAsync(
-        () => Future.delayed(const Duration(milliseconds: 300)),
-      );
       await tester.pumpAndSettle();
     }
 
@@ -464,6 +584,7 @@ void main() {
     });
 
     testWidgets('mounts keys on AI Tutor settings fields', (tester) async {
+      await settingsRepo.switchProvider('custom');
       await pumpScreen(
         tester,
         const AiTutorSettingsScreen(),
@@ -472,6 +593,7 @@ void main() {
 
       expect(find.byKey(AppKeys.aiProviderDropdown), findsOneWidget);
       expect(find.byKey(AppKeys.aiProtocolDropdown), findsOneWidget);
+      expect(find.byKey(AppKeys.aiBaseUrlField), findsOneWidget);
       expect(find.byKey(AppKeys.aiModelDropdown), findsOneWidget);
       expect(find.byKey(AppKeys.aiApiKeyField), findsOneWidget);
       expect(find.byKey(AppKeys.aiTestConnectionButton), findsOneWidget);
@@ -493,9 +615,18 @@ void main() {
 
       expect(find.byKey(AppKeys.dataSeedDemoButton), findsNothing);
       expect(find.byKey(AppKeys.dataClearAllButton), findsOneWidget);
-      expect(find.byKey(AppKeys.dataExportBackupButton), findsOneWidget);
-      expect(find.byKey(AppKeys.dataRestoreBackupButton), findsOneWidget);
-      expect(find.byKey(AppKeys.dataExportDiagnosticsButton), findsOneWidget);
+      expect(
+        glyph(AppKeys.dataExportBackupButton, AppIcons.exportFile),
+        findsOneWidget,
+      );
+      expect(
+        glyph(AppKeys.dataRestoreBackupButton, AppIcons.importFile),
+        findsOneWidget,
+      );
+      expect(
+        glyph(AppKeys.dataExportDiagnosticsButton, AppIcons.exportFile),
+        findsOneWidget,
+      );
 
       await pumpScreen(
         tester,

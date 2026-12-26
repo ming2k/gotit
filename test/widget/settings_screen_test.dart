@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gotit/core/config/app_environment.dart';
 import 'package:gotit/core/constants/app_keys.dart';
 import 'package:gotit/core/errors/crash_reporter.dart';
+import 'package:gotit/core/theme/app_icons.dart';
 import 'package:gotit/data/database/app_database.dart';
 import 'package:gotit/data/repositories/settings_repository.dart';
 import 'package:gotit/domain/services/ai_provider_catalog.dart';
@@ -13,6 +14,7 @@ import 'package:gotit/l10n/l10n.dart';
 import 'package:gotit/platform/app_capabilities.dart';
 import 'package:gotit/platform/app_paths.dart';
 import 'package:gotit/platform/file_dialog.dart';
+import 'package:gotit/ui/screens/settings/components/settings_widgets.dart';
 import 'package:gotit/ui/screens/settings/settings_screen.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -152,13 +154,13 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.descendant(of: aiTile, matching: find.text('Estuary')),
+      find.descendant(of: aiTile, matching: find.text('DeepSeek')),
       findsOneWidget,
     );
     expect(find.text('No Key'), findsNothing);
 
     // All chevrons in the hub rows are consistently pinned to the far-right edge
-    final chevrons = find.byIcon(Icons.chevron_right_rounded);
+    final chevrons = find.byIcon(AppIcons.next);
     expect(chevrons, findsNWidgets(4));
     final firstChevronRight = tester.getRect(chevrons.at(0)).right;
     for (int i = 1; i < 4; i++) {
@@ -221,10 +223,17 @@ void main() {
     await tester.pumpAndSettle();
     expect(settingsRepo.autoAdvance, false);
 
-    expect(settingsRepo.confettiEffect, true);
-    await tester.tap(find.text('Confetti Celebration'));
-    await tester.pumpAndSettle();
-    expect(settingsRepo.confettiEffect, false);
+    expect(settingsRepo.confettiEffect, isFalse);
+    for (final enabled in [true, false]) {
+      await tester.tap(find.byKey(AppKeys.switchConfettiEffect));
+      await tester.pumpAndSettle();
+      expect(settingsRepo.confettiEffect, enabled);
+      final reopened = await SettingsRepository.create(
+        secretStore: InMemorySecretStore(),
+      );
+      expect(reopened.confettiEffect, enabled);
+      reopened.dispose();
+    }
 
     expect(settingsRepo.showAnalysis, true);
     await tester.tap(find.text('Show Explanations'));
@@ -248,7 +257,7 @@ void main() {
     tester,
   ) async {
     await pumpSettings(tester, size: const Size(800, 3200));
-    await settingsRepo.setAiModel('gemini-3.8-flash-tiered');
+    expect(settingsRepo.aiModel, 'deepseek-flash');
 
     await openSettingsPage(tester, 'AI Tutor');
 
@@ -316,14 +325,17 @@ void main() {
 
     await tester.tap(find.byKey(AppKeys.aiProviderDropdown));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(AppKeys.aiPickerOption('deepseek')));
+    for (final provider in AiProviderCatalog.providers) {
+      expect(find.byKey(AppKeys.aiPickerOption(provider.id)), findsOneWidget);
+    }
+    await tester.tap(find.byKey(AppKeys.aiPickerOption('opencode-go')));
     await tester.pumpAndSettle();
 
-    expect(settingsRepo.aiProvider, 'deepseek');
+    expect(settingsRepo.aiProvider, 'opencode-go');
     expect(
       find.descendant(
         of: find.byKey(AppKeys.aiProviderDropdown),
-        matching: find.text('DeepSeek'),
+        matching: find.text('OpenCode Go'),
       ),
       findsOneWidget,
     );
@@ -403,6 +415,8 @@ void main() {
     expect(find.text('DATA MANAGEMENT'), findsOneWidget);
     expect(find.text('Reset All Data'), findsOneWidget);
     expect(find.textContaining('Questions'), findsWidgets);
+    final cards = tester.renderObjectList<RenderBox>(find.byType(SettingsCard));
+    expect(cards.map((card) => card.size.width).toSet(), hasLength(1));
 
     await pumpSettings(
       tester,
@@ -454,6 +468,15 @@ void main() {
           await tester.ensureVisible(find.byKey(key));
           await tester.tap(find.byKey(key));
           await tester.pumpAndSettle();
+
+          if (key == AppKeys.settingsTileAiTutor) {
+            final picker = find.byKey(AppKeys.aiProviderDropdown);
+            await tester.ensureVisible(picker);
+            await tester.tap(picker);
+            await tester.pumpAndSettle();
+            final option = find.byKey(AppKeys.aiPickerOption('opencode-go'));
+            expect(tester.getSize(option).height, greaterThanOrEqualTo(48));
+          }
         });
       }
     }

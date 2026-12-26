@@ -222,6 +222,21 @@ void main() {
 
     expect(await orphan.exists(), isFalse);
   });
+
+  test('deletePackage removes stale pending marker file', () async {
+    final fixture = await _AtomicityFixture.create();
+    addTearDown(fixture.dispose);
+
+    final pending = Directory(p.join(fixture.packagesRoot.path, '.pending'));
+    await pending.create(recursive: true);
+    final marker = File(p.join(pending.path, 'stale-hash'));
+    await marker.writeAsString('{}');
+
+    await fixture.service.deletePackage('stale-hash');
+
+    expect(await marker.exists(), isFalse);
+    expect(await pending.exists(), isFalse);
+  });
 }
 
 class _AtomicityFixture {

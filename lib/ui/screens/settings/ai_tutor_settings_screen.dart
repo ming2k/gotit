@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/constants/app_keys.dart';
+import '../../../core/theme/app_icons.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../data/repositories/settings_repository.dart';
 import '../../../domain/services/ai_provider_catalog.dart';
@@ -255,9 +256,7 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
                   const SettingsDivider(),
                   SettingsNavTile(
                     key: AppKeys.aiProtocolDropdown,
-                    leading: const SettingsIconBadge(
-                      icon: Icons.settings_ethernet_rounded,
-                    ),
+                    leading: const SettingsIconBadge(icon: AppIcons.endpoint),
                     title: context.l10n.aiProtocolLabel,
                     value: settings.aiProtocol.shortName,
                     valueMaxWidth: 200,
@@ -300,9 +299,9 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
                         key: AppKeys.aiApiKeyVisibilityToggle,
                         icon: Icon(
                           _obscureApiKey
-                              ? Icons.visibility_off_rounded
-                              : Icons.visibility_rounded,
-                          size: 20,
+                              ? AppIcons.hideSecret
+                              : AppIcons.showSecret,
+                          size: AppIconSize.list,
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
                         onPressed: () {
@@ -334,9 +333,7 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
               children: [
                 SettingsNavTile(
                   key: AppKeys.aiModelDropdown,
-                  leading: const SettingsIconBadge(
-                    icon: Icons.auto_awesome_rounded,
-                  ),
+                  leading: const SettingsIconBadge(icon: AppIcons.tutor),
                   title: context.l10n.aiModelLabel,
                   value: modelLabel,
                   valueMaxWidth: 220,
@@ -382,7 +379,7 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
           trailing: TextButton.icon(
             key: AppKeys.aiResetPromptButton,
             onPressed: () => _resetSystemPrompt(settings),
-            icon: const Icon(Icons.restart_alt_rounded, size: 14),
+            icon: const Icon(AppIcons.reset, size: AppIconSize.caption),
             label: Text(
               context.l10n.reset,
               style: const TextStyle(fontSize: 12),
@@ -418,9 +415,7 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
               children: [
                 SettingsSwitchTile(
                   key: AppKeys.switchAiIncludeStem,
-                  leading: const SettingsIconBadge(
-                    icon: Icons.help_outline_rounded,
-                  ),
+                  leading: const SettingsIconBadge(icon: AppIcons.help),
                   title: context.l10n.questionStem,
                   value: settings.aiContextIncludeStem,
                   onChanged: (val) => settings.setAiContextIncludeStem(val),
@@ -428,9 +423,7 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
                 const SettingsDivider(),
                 SettingsSwitchTile(
                   key: AppKeys.switchAiIncludeOptions,
-                  leading: const SettingsIconBadge(
-                    icon: Icons.format_list_bulleted_rounded,
-                  ),
+                  leading: const SettingsIconBadge(icon: AppIcons.choices),
                   title: context.l10n.answerChoices,
                   value: settings.aiContextIncludeOptions,
                   onChanged: (val) => settings.setAiContextIncludeOptions(val),
@@ -438,9 +431,7 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
                 const SettingsDivider(),
                 SettingsSwitchTile(
                   key: AppKeys.switchAiIncludeAnswer,
-                  leading: const SettingsIconBadge(
-                    icon: Icons.check_circle_outline_rounded,
-                  ),
+                  leading: const SettingsIconBadge(icon: AppIcons.complete),
                   title: context.l10n.correctAnswerLabel,
                   value: settings.aiContextIncludeAnswer,
                   onChanged: (val) => settings.setAiContextIncludeAnswer(val),
@@ -448,9 +439,7 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
                 const SettingsDivider(),
                 SettingsSwitchTile(
                   key: AppKeys.switchAiIncludeExplanation,
-                  leading: const SettingsIconBadge(
-                    icon: Icons.menu_book_rounded,
-                  ),
+                  leading: const SettingsIconBadge(icon: AppIcons.explanation),
                   title: context.l10n.officialExplanation,
                   value: settings.aiContextIncludeExplanation,
                   onChanged: (val) =>
@@ -611,7 +600,7 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
         children: [
           Row(
             children: [
-              const SettingsIconBadge(icon: Icons.psychology_rounded),
+              const SettingsIconBadge(icon: AppIcons.reasoning),
               const SizedBox(width: 12),
               Text(
                 context.l10n.reasoning,
@@ -674,7 +663,7 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
                   height: 16,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
-              : const Icon(Icons.speed_rounded, size: 18),
+              : const Icon(AppIcons.testConnection, size: AppIconSize.inline),
           label: Text(
             _isTestingConnection
                 ? context.l10n.testingConnection
@@ -697,10 +686,8 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Icon(
-                  result.success
-                      ? Icons.check_circle_rounded
-                      : Icons.error_outline_rounded,
-                  size: 16,
+                  result.success ? AppIcons.correct : AppIcons.error,
+                  size: AppIconSize.caption,
                   color: resultColor,
                 ),
                 const SizedBox(width: 8),
@@ -879,7 +866,11 @@ class _SheetOptionTile extends StatelessWidget {
                 SizedBox(
                   width: 20,
                   child: isSelected
-                      ? Icon(Icons.check_rounded, size: 20, color: primary)
+                      ? Icon(
+                          AppIcons.check,
+                          size: AppIconSize.list,
+                          color: primary,
+                        )
                       : null,
                 ),
               ],

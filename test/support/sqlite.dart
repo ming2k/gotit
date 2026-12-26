@@ -6,3 +6,10 @@ void useFfiSqlite() {
   sqfliteFfiInit();
   databaseFactory = databaseFactoryFfi;
 }
+
+/// Keep SQLite queries on the widget test isolate so pumpAndSettle can drain
+/// their futures without waiting on messages from a separate isolate.
+void useWidgetSqlite() {
+  sqfliteFfiInit();
+  databaseFactory = databaseFactoryFfiNoIsolate;
+}

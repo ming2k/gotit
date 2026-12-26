@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/constants/app_keys.dart';
+import '../../../core/theme/app_icons.dart';
 import '../../../data/repositories/settings_repository.dart';
 import '../../../l10n/l10n.dart';
 import 'components/settings_page_scaffold.dart';
@@ -111,10 +112,8 @@ class _ThemeModePreviewGroup extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Icon(
-                        isSelected
-                            ? Icons.radio_button_checked_rounded
-                            : Icons.radio_button_unchecked_rounded,
-                        size: 14,
+                        isSelected ? AppIcons.selected : AppIcons.unselected,
+                        size: AppIconSize.list,
                         color: isSelected
                             ? Theme.of(context).colorScheme.primary
                             : Theme.of(context).colorScheme.onSurfaceVariant
@@ -245,10 +244,6 @@ class _ThemeMockupCard extends StatelessWidget {
               decoration: BoxDecoration(
                 color: cardBg,
                 borderRadius: BorderRadius.circular(5),
-                border: Border.all(
-                  color: textMuted.withValues(alpha: 0.25),
-                  width: 0.5,
-                ),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -331,8 +326,8 @@ class _LanguageRow extends StatelessWidget {
               ),
               if (isSelected)
                 Icon(
-                  Icons.check_rounded,
-                  size: 20,
+                  AppIcons.check,
+                  size: AppIconSize.list,
                   color: theme.colorScheme.primary,
                 ),
             ],

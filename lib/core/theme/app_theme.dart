@@ -1,17 +1,15 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app_colors.dart';
+import 'app_icons.dart';
 
 abstract final class AppShapes {
   static const control = BorderRadius.all(Radius.circular(12));
   static const card = BorderRadius.all(Radius.circular(16));
   static const sheet = BorderRadius.vertical(top: Radius.circular(20));
 
-  static RoundedRectangleBorder cardShape(ColorScheme scheme) =>
-      RoundedRectangleBorder(
-        borderRadius: card,
-        side: BorderSide(color: scheme.outlineVariant, width: 0.8),
-      );
+  static const cardShape = RoundedRectangleBorder(borderRadius: card);
 }
 
 extension AppSurfaces on ColorScheme {
@@ -91,6 +89,10 @@ class AppTheme {
   }
 
   static ThemeData _build(ColorScheme scheme, Color background) {
+    final toolbarIcons = IconThemeData(
+      color: scheme.onSurface,
+      size: AppIconSize.action,
+    );
     const control = RoundedRectangleBorder(borderRadius: AppShapes.control);
     const field = OutlineInputBorder(
       borderRadius: AppShapes.control,
@@ -99,11 +101,15 @@ class AppTheme {
     return ThemeData(
       useMaterial3: true,
       colorScheme: scheme,
+      actionIconTheme: ActionIconThemeData(
+        backButtonIconBuilder: (_) => const Icon(AppIcons.back),
+        closeButtonIconBuilder: (_) => const Icon(AppIcons.close),
+      ),
       scaffoldBackgroundColor: background,
       cardTheme: CardThemeData(
         color: scheme.surface,
         elevation: 0,
-        shape: AppShapes.cardShape(scheme),
+        shape: AppShapes.cardShape,
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
@@ -131,10 +137,18 @@ class AppTheme {
       ),
       dialogTheme: DialogThemeData(
         backgroundColor: scheme.surface,
-        shape: const RoundedRectangleBorder(borderRadius: AppShapes.card),
+        shape: AppShapes.cardShape,
       ),
       appBarTheme: AppBarTheme(
         backgroundColor: Colors.transparent,
+        // Transparent app bars cannot infer icon contrast from their own fill.
+        systemOverlayStyle: SystemUiOverlayStyle(
+          statusBarColor: Colors.transparent,
+          statusBarBrightness: scheme.brightness,
+          statusBarIconBrightness: scheme.brightness == Brightness.light
+              ? Brightness.dark
+              : Brightness.light,
+        ),
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
@@ -143,7 +157,8 @@ class AppTheme {
           fontSize: 20,
           fontWeight: FontWeight.bold,
         ),
-        iconTheme: IconThemeData(color: scheme.onSurface),
+        iconTheme: toolbarIcons,
+        actionsIconTheme: toolbarIcons,
       ),
       navigationBarTheme: _navigationBarTheme(
         backgroundColor: scheme.surfaceContainerLowest,
@@ -167,7 +182,7 @@ class AppTheme {
     required Color unselectedColor,
   }) {
     return NavigationBarThemeData(
-      height: 56,
+      height: 50,
       elevation: 0,
       backgroundColor: backgroundColor,
       surfaceTintColor: Colors.transparent,
@@ -180,7 +195,7 @@ class AppTheme {
       labelPadding: EdgeInsets.zero,
       iconTheme: WidgetStateProperty.resolveWith((states) {
         return IconThemeData(
-          size: 24,
+          size: AppIconSize.action,
           color: states.contains(WidgetState.selected)
               ? selectedColor
               : unselectedColor,

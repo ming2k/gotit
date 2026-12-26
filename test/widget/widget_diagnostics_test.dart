@@ -12,7 +12,7 @@ import 'package:gotit/ui/common/empty_state.dart';
 import 'package:gotit/ui/common/error_state.dart';
 import 'package:gotit/ui/common/markdown_view.dart';
 import 'package:gotit/ui/common/metric_card.dart';
-import 'package:gotit/ui/common/mnemora_card.dart';
+import 'package:gotit/ui/common/app_card.dart';
 import 'package:gotit/ui/screens/practice/components/choice_question_view.dart';
 import 'package:gotit/ui/screens/practice/components/cloze_input_view.dart';
 import 'package:gotit/ui/screens/practice/components/flashcard_view.dart';
@@ -232,7 +232,7 @@ void main() {
         allOf(containsPair('label', 'Accuracy'), containsPair('value', '80%')),
       );
       expect(
-        _describe(MnemoraCard(onTap: () {}, child: const SizedBox())),
+        _describe(AppCard(onTap: () {}, child: const SizedBox())),
         containsPair('onTap', 'has onTap'),
       );
       expect(
@@ -334,7 +334,7 @@ void main() {
       missing,
       isEmpty,
       reason:
-          'Add debugFillProperties (see docs/dev/widget-inspector.md) or, if '
+          'Add debugFillProperties (see docs/dev/guides/widget-inspector.md) or, if '
           'the widget takes no configuration, list it in '
           '_widgetsWithoutConfiguration.',
     );

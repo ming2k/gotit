@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/constants/app_keys.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_icons.dart';
 import '../../../../data/models/question.dart';
 import '../../../../l10n/l10n.dart';
 
@@ -90,7 +91,7 @@ class OverviewSheet extends StatelessWidget {
                         ),
                         IconButton(
                           key: AppKeys.overviewCloseButton,
-                          icon: const Icon(Icons.close_rounded),
+                          icon: const Icon(AppIcons.close),
                           onPressed: () => Navigator.of(context).pop(),
                         ),
                       ],
@@ -135,72 +136,80 @@ class OverviewSheet extends StatelessWidget {
             ),
             SliverPadding(
               padding: const EdgeInsets.all(16),
-              sliver: SliverGrid.builder(
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 6,
-                  crossAxisSpacing: 10,
-                  mainAxisSpacing: 10,
-                ),
-                itemCount: totalQuestions,
-                itemBuilder: (context, index) {
-                  final status = getStatus(index);
-                  final isCurrent = index == currentIndex;
+              sliver: SliverLayoutBuilder(
+                builder: (context, constraints) {
+                  const spacing = 10.0;
+                  final columns =
+                      (constraints.crossAxisExtent + spacing) ~/
+                      (kMinInteractiveDimension + spacing);
+                  return SliverGrid.builder(
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: columns.clamp(1, 6),
+                      crossAxisSpacing: spacing,
+                      mainAxisSpacing: spacing,
+                    ),
+                    itemCount: totalQuestions,
+                    itemBuilder: (context, index) {
+                      final status = getStatus(index);
+                      final isCurrent = index == currentIndex;
 
-                  Color bg;
-                  Color textCol = Colors.white;
+                      Color bg;
+                      Color textCol = Colors.white;
 
-                  switch (status) {
-                    case QuestionStatus.correct:
-                      bg = AppColors.successColor;
-                      break;
-                    case QuestionStatus.wrong:
-                      bg = AppColors.errorColor;
-                      break;
-                    case QuestionStatus.starred:
-                      bg = AppColors.warningColor;
-                      break;
-                    case QuestionStatus.unanswered:
-                      bg = theme.colorScheme.surfaceContainerHighest;
-                      textCol = theme.colorScheme.onSurface;
-                      break;
-                  }
+                      switch (status) {
+                        case QuestionStatus.correct:
+                          bg = AppColors.successColor;
+                          break;
+                        case QuestionStatus.wrong:
+                          bg = AppColors.errorColor;
+                          break;
+                        case QuestionStatus.starred:
+                          bg = AppColors.warningColor;
+                          break;
+                        case QuestionStatus.unanswered:
+                          bg = theme.colorScheme.surfaceContainerHighest;
+                          textCol = theme.colorScheme.onSurface;
+                          break;
+                      }
 
-                  return InkWell(
-                    key: AppKeys.overviewItem(index),
-                    onTap: () {
-                      onSelectQuestion(index);
-                      Navigator.of(context).pop();
-                    },
-                    borderRadius: BorderRadius.circular(10),
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: bg,
+                      return InkWell(
+                        key: AppKeys.overviewItem(index),
+                        onTap: () {
+                          onSelectQuestion(index);
+                          Navigator.of(context).pop();
+                        },
                         borderRadius: BorderRadius.circular(10),
-                        border: isCurrent
-                            ? Border.all(
-                                color: theme.colorScheme.primary,
-                                width: 2.5,
-                              )
-                            : null,
-                      ),
-                      alignment: Alignment.center,
-                      padding: const EdgeInsets.all(2),
-                      // Cells have a fixed size; large text scales shrink the
-                      // number to fit rather than painting past the cell.
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(
-                          '${index + 1}',
-                          style: TextStyle(
-                            color: textCol,
-                            fontWeight: isCurrent
-                                ? FontWeight.bold
-                                : FontWeight.w500,
-                            fontSize: 14,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: bg,
+                            borderRadius: BorderRadius.circular(10),
+                            border: isCurrent
+                                ? Border.all(
+                                    color: theme.colorScheme.primary,
+                                    width: 2.5,
+                                  )
+                                : null,
+                          ),
+                          alignment: Alignment.center,
+                          padding: const EdgeInsets.all(2),
+                          // Cells have a fixed size; large text scales shrink the
+                          // number to fit rather than painting past the cell.
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              '${index + 1}',
+                              style: TextStyle(
+                                color: textCol,
+                                fontWeight: isCurrent
+                                    ? FontWeight.bold
+                                    : FontWeight.w500,
+                                fontSize: 14,
+                              ),
+                            ),
                           ),
                         ),
-                      ),
-                    ),
+                      );
+                    },
                   );
                 },
               ),

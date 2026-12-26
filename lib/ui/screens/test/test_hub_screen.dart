@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/constants/app_keys.dart';
+import '../../../core/theme/app_icons.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../data/database/app_database.dart';
@@ -20,7 +21,7 @@ import '../../../l10n/l10n.dart';
 import '../../common/confirmation_dialog.dart';
 import '../../common/empty_state.dart';
 import '../../common/error_state.dart';
-import '../../common/mnemora_card.dart';
+import '../../common/app_card.dart';
 import '../../common/study_controls.dart';
 import 'test_result_view.dart';
 import 'test_screen.dart';
@@ -235,7 +236,7 @@ class _TestHubScreenState extends State<TestHubScreen> {
           SizedBox(
             height: 420,
             child: EmptyState(
-              icon: Icons.quiz_outlined,
+              icon: AppIcons.questions,
               title: context.l10n.noBanksForTest,
               message: context.l10n.noBanksForTestMessage,
             ),
@@ -335,9 +336,9 @@ class _TestHubScreenState extends State<TestHubScreen> {
                 borderRadius: AppShapes.control,
               ),
               child: Icon(
-                book ? Icons.menu_book_rounded : Icons.account_tree_outlined,
+                book ? AppIcons.bank : AppIcons.chapter,
                 color: scheme.onPrimaryContainer,
-                size: 21,
+                size: AppIconSize.list,
               ),
             ),
             const SizedBox(width: 12),
@@ -364,7 +365,7 @@ class _TestHubScreenState extends State<TestHubScreen> {
               ),
             ),
             const SizedBox(width: 8),
-            Icon(Icons.chevron_right_rounded, color: scheme.onSurfaceVariant),
+            Icon(AppIcons.next, color: scheme.onSurfaceVariant),
           ],
         ),
       ),
@@ -384,7 +385,7 @@ class _TestHubScreenState extends State<TestHubScreen> {
       children: [
         StudyHeading(context.l10n.newTest),
         const SizedBox(height: 10),
-        MnemoraCard(
+        AppCard(
           margin: EdgeInsets.zero,
           padding: EdgeInsets.zero,
           child: Column(
@@ -423,7 +424,7 @@ class _TestHubScreenState extends State<TestHubScreen> {
           key: AppKeys.testHubStartButton,
           style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
           onPressed: () => _startTest(count),
-          icon: const Icon(Icons.play_arrow_rounded),
+          icon: const Icon(AppIcons.start),
           label: Text(context.l10n.startTest),
         ),
       ],
@@ -432,7 +433,7 @@ class _TestHubScreenState extends State<TestHubScreen> {
 
   Widget _buildHistoryEmpty(BuildContext context) {
     final theme = Theme.of(context);
-    return MnemoraCard(
+    return AppCard(
       margin: EdgeInsets.zero,
       padding: const EdgeInsets.symmetric(horizontal: _gutter, vertical: 24),
       color: theme.colorScheme.surfaceContainerLow,
@@ -490,7 +491,7 @@ class _TestHubScreenState extends State<TestHubScreen> {
           ),
         ),
       ),
-      child: MnemoraCard(
+      child: AppCard(
         margin: EdgeInsets.zero,
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         onTap: () => _openResult(session),

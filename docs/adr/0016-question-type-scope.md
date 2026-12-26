@@ -29,8 +29,11 @@ graded correct and rated `good` by SRS.
   (`Question.isMultiSelect`). There is no new type string and no format change.
 - `ChoiceQuestionView` (`lib/ui/screens/practice/components/`) is the only
   choice renderer, used by both practice and test. In single-answer mode it
-  submits on tap. In multi-select mode, choices toggle and **Check**
-  (`AppKeys.choiceSubmitButton`) submits the selection in choice order.
+  submits on tap. Each multi-select toggle reports the draft in choice order.
+  Practice keeps drafts by question ID for the lifetime of the route. **Check**
+  (`AppKeys.choiceSubmitButton`) in the action bar commits the practice answer.
+  Simulated tests update the session snapshot on every toggle, remove empty
+  responses and reveal results only after submission.
 - `Question.isCorrectResponse` is the only grading entry point. It compares
   choice keys as a set and every other type's responses in order. The response
   must match exactly; there is no partial credit, because `UserAnswer.isCorrect`
@@ -84,4 +87,4 @@ ordered comparison. Image hotspot fails criterion 4.
 ## 5. References
 
 - [EZP Package Format](../reference/package-format.md#multiple_choice--true_false)
-- [Manual Testing — Scenario 3.6](../dev/manual-testing.md#scenario-36-multi-select-choice)
+- [Manual Testing — Scenario 3.6](../dev/guides/manual-testing.md#scenario-36-multi-select-choice)

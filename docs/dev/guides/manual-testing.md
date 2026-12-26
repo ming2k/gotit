@@ -19,7 +19,7 @@ Manual verification complements automated testing (`flutter test`, `flutter anal
 4. **`[INV-SEC-01]` Hardware Keystore Protection**:
    Sensitive credentials (AI API keys) must be sealed using platform-native hardware keystores (Android KeyStore AES-GCM / iOS Keychain) via `SecretStore`. Keys must never be stored in plaintext preferences, backups, logs, or crash reports.
 5. **`[INV-UI-01]` Tactile Physics & Feedback**:
-   Answering questions must produce responsive physical feedback: choice cards must spring-scale on press, wrong submissions must trigger an error shake animation, and correct streaks must play ascending audio scales (streak 1 to 6) alongside haptic impulses and confetti particle bursts.
+   With motion enabled, choice cards scale on press and wrong submissions shake. Check streak sounds, haptics and optional confetti against the learner's settings.
 6. **`[INV-AI-01]` ADR-0008 AI Tutor Scroll Discipline**:
    The AI Tutor companion drawer must occupy 72% of the viewport with the keyboard closed. The message list must follow chronological order (`reverseLayout = false`) with smart follow-or-pin scrolling to prevent viewport jitter during streaming generation.
 7. **`[INV-KEY-01]` Critical UI Node Key Mounting**:
@@ -52,7 +52,8 @@ flutter clean
 flutter pub get
 
 # 4. Verify static analysis and tests pass
-flutter analyze
+flutter analyze --fatal-infos
+(cd packages/ezp && dart analyze --fatal-infos && dart test)
 flutter test
 
 # 5. Launch the dev flavor (auto-seeds 7 demo banks on clean install) or prod flavor (clean library)
@@ -121,7 +122,7 @@ flutter run --flavor dev -t lib/main_dev.dart
 
 #### Scenario 2.3: Manual File Picker Import
 - **Action**:
-  1. In the **Library** top bar, tap the **Import** icon (`Icons.file_upload_outlined`).
+  1. In the **Library** top bar, tap the **Import** icon (`AppIcons.importFile`).
   2. In the native file picker, select a valid `.ezp` file.
 - **Expected Outcome**:
   - The package is unpacked, images are copied to `<app_doc_dir>/packages/<package_id>/`, and questions are committed into SQLite.
@@ -139,13 +140,10 @@ flutter run --flavor dev -t lib/main_dev.dart
   4. Press and hold option **A** ("16").
   5. Release on option **A**.
 - **Expected Outcome**:
-  - While pressing, the choice card responds with a spring-damped press scale animation (`0.98x`).
-  - Upon release, option **A** is submitted:
-    - Option **A** turns soft red with red border and `X` cancel badge.
-    - An error shake animation vibrates the card horizontally.
-    - Correct option **B** ("25") illuminates in soft green with green border and checkmark badge.
-    - A wrong answer audio effect (`wrong.mp3`) plays.
-    - An explanation container smoothly expands below with an **Ask AI** chip.
+  - Each choice has a borderless surface. Holding a choice scales it down slightly.
+  - After the save, **A** shows a red cross and the incorrect label, and **B** ("25") shows a green check and the correct answer label.
+  - With motion enabled, the incorrect choice shakes. With reduced motion, the labels and icons remain visible without the shake or press animation.
+  - With sound enabled, the app plays `wrong.mp3`. When the question has an explanation, it appears below the choices or behind the explanation button according to **Show Explanations**.
 
 #### Scenario 3.2: LaTeX Formula Rendering
 - **Action**:
@@ -175,7 +173,7 @@ flutter run --flavor dev -t lib/main_dev.dart
   5. Tap **Submit Answers**.
 - **Expected Outcome**:
   - Both blanks validate as correct with green badges and checkmark icons.
-  - Streak audio plays, haptic impulse fires, and confetti triggers.
+  - Streak audio and haptics follow the learner's settings.
 
 #### Scenario 3.5: Reading Comprehension / Passage Sub-Questions
 - **Action**:
@@ -190,16 +188,28 @@ flutter run --flavor dev -t lib/main_dev.dart
   1. Open *综合测试题库* and tap **Practice**.
   2. Open **Chapters** and select *Section 2.1: 选择题 (Single & Multi-select)*.
   3. Navigate to `"以下哪些数是**质数**？（多选）"`.
-  4. Tap **A** ("2") only, then tap **Check**.
-  5. Tap **More** → **Reset this question**. Tap **A** and **C**, then tap **B** twice, then tap **Check**.
-  6. Repeat steps 3–5 in **Simulated Test** mode, then submit the test.
+  4. Tap **A** ("2"), advance with the arrow and return. Verify the selection, then tap **Check**.
+  5. Tap **Reset this question** in the top bar. Tap **A** and **C**, toggle **B** twice and tap **Check**.
+  6. Repeat with large text on a small phone and check reachability on a tall phone.
+  7. In **Simulated Test**, select **A**, navigate away and back, deselect it, then choose **C** and **A** and submit the test.
 - **Expected Outcome**:
-  - A "Select all that apply" hint appears above the choices, and choice badges are rounded squares rather than circles.
-  - Tapping a choice toggles its selection without grading. **Check** is disabled until at least one choice is selected.
-  - Step 4 is graded **wrong**: **A** shows a green check, the missed **C** shows a green check, and the wrong-answer sound plays. Choices can no longer be tapped.
-  - Step 5 is graded **correct**: **B** is not part of the submitted answer.
-  - In test mode, **Check** re-enables whenever the selection differs from the saved answer, and the results review shows the answer as `A, C`.
-  - With TalkBack or VoiceOver, each choice is announced as a checkbox with its checked state.
+  - In practice, page between short questions with different choice counts. The prompt, first choice and primary button should keep their positions. Longer passages push the choices down and scroll above the fixed action bar. The whole row responds to taps, with a checkmark and updated selection count.
+  - **Check** stays disabled until a choice is selected. Leaving the question preserves the draft within this practice route without grading it.
+  - Step 4 locks the choices. **A** shows a green check and **C** shows an amber missed state. The summary identifies **C** as missed. TalkBack or VoiceOver announces the selection and result of each choice.
+  - Step 5 grades **A** and **C** as correct. The page waits for **Next** even with **Auto Advance** enabled. On the last question the primary button opens **Overview**.
+  - In a simulated test each toggle updates the response without revealing the result. Clearing every choice restores the unanswered state. There is no per-question **Check**. The submitted review shows `A, C`.
+
+#### Scenario 3.7: Reading and quick practice
+
+1. Enable **Auto Advance** and **Show Explanations**. Correctly answer a single-answer question with an explanation. Confirm the page stays open for reading.
+2. Disable **Show Explanations** and correctly answer another single-answer question. With no interaction, expect the next question after about 900 ms.
+3. Repeat while scrolling, opening the explanation or entering the AI tutor. Verify the question stays in place.
+
+#### Scenario 3.8: Practice images and spacing
+
+1. Open *综合测试题库* in practice and use **Overview** to jump to question 5. Check the SVG in light and dark mode. The green circle, red star, gold rectangle and labels must render.
+2. Scroll to the last choice. Check that **D** sits just above the fixed controls. Select **B** and verify it is correct.
+3. Jump to question 10. Check the short prompt starts close to the progress bar and all four choices are reachable on a phone at normal text size.
 
 ---
 
@@ -215,8 +225,8 @@ flutter run --flavor dev -t lib/main_dev.dart
   - Question 4 correct: Plays `streak_4.mp3`.
   - Question 5 correct: Plays `streak_5.mp3`.
   - Question 6 correct: Plays `streak_ace.mp3` (celebratory chord).
-  - A confetti particle explosion radiates from the top center of the screen.
-  - Top dopamine progress bar smoothly animates forward.
+  - Confetti is off by default. Enable **Confetti Celebration** in **Practice & Feedback** and answer correctly again. A single burst stays within the leading edge of the bottom button for less than half a second. Changing pages clears it immediately. System reduced motion suppresses it.
+  - The thin neutral progress bar follows the question number. With reduced motion enabled it updates immediately.
 
 #### Scenario 4.2: Streak Reset on Error
 - **Action**:
@@ -272,7 +282,7 @@ Use physical Android and iOS phones with system haptics enabled. Record the devi
 
 #### Scenario 7.1: Open AI Tutor & Viewport Preservation
 - **Action**:
-  1. In Practice mode, tap the floating AI Tutor icon (`Icons.auto_awesome_rounded`) or the **Ask AI** chip in the explanation box.
+  1. In Practice mode, tap the sparkle icon for the AI Tutor in the bottom action bar.
 - **Expected Outcome**:
   - A companion drawer uses 72% of the viewport with the keyboard closed. When the keyboard opens, the drawer grows by the keyboard inset up to the top safe area.
   - The top 28% of the screen remains visible, keeping the question stem in sight.
@@ -321,11 +331,11 @@ Use physical Android and iOS phones with system haptics enabled. Record the devi
 #### Scenario 7.6: Unified Reasoning Setting (ADR-0020)
 - **Action**:
   1. In **Settings** → **AI Tutor**, select `Google AI Studio` → `Gemini 4 Neon`.
-  2. Switch to `OpenCode Go` → `DeepSeek V4.1 Flash`, then to `Google AI Studio` → `Gemini 3.5 Flash-Lite`.
+  2. Switch to `OpenCode Go` → `DeepSeek V4.1 Flash`, then to `Custom Gateway` → `GPT-4o`.
 - **Expected Outcome**:
   - The page opens directly on **Connection** (no provider summary card) and shows no "Thinking Mode" wording.
   - `Gemini 4 Neon` shows one **Reasoning** row with `Auto · Low · Medium · High`; `Auto` is selected on a fresh install.
-  - `DeepSeek V4.1 Flash` offers `Auto · Low · High` only; `Gemini 3.5 Flash-Lite` shows no Reasoning row.
+  - `DeepSeek V4.1 Flash` offers `Auto · Low · High` only; `GPT-4o` (a non-reasoning preset) shows no Reasoning row.
 
 ---
 
@@ -333,9 +343,9 @@ Use physical Android and iOS phones with system haptics enabled. Record the devi
 
 #### Scenario 8.1: Star Toggle Survives Resets
 - **Action**:
-  1. In Practice mode, tap the **Star** button at the leading edge of the bottom bar on Question 3.
+  1. In Practice mode, tap the **Star** button in the top bar on Question 3.
   2. Tap the **Overview** icon to open the Question Grid.
-  3. Open the **⋮** menu and choose **Reset this question**, then **Reset all questions**.
+  3. Tap **Reset this question** (`AppIcons.reset`) in the practice top bar, then return to **Book Detail**, open the **⋮** menu, and choose **Reset all questions**.
   4. Open the **Review** tab.
 - **Expected Outcome**:
   - The star fills solid amber, and Question 3 shows the amber Starred status in the grid.
@@ -428,7 +438,7 @@ Use physical Android and iOS phones with system haptics enabled. Record the devi
 
 | Test Case | Procedure | Expected Resilience Behavior |
 | :--- | :--- | :--- |
-| **Corrupted Zip File** | Attempt to import a non-zip file renamed to `.ezp`. | Graceful error SnackBar: `"Invalid package: data.json not found."` No crash, no database corruption. |
+| **Corrupted Zip File** | Attempt to import a non-zip file renamed to `.ezp`. | Graceful error SnackBar: `"Invalid ZIP archive: the file does not start with a ZIP signature."` No crash, no database corruption. |
 | **Rapid Double Tap** | Rapidly double tap choice cards or submit buttons. | Only the first tap registers. Duplicate submissions are debounced. |
 | **Network Loss in AI Stream** | Disconnect Wi-Fi while AI Tutor is streaming tokens. | The stream aborts cleanly, keeps the partial answer as a normal reply, and shows an error card with a **Retry** button that replaces both. |
 | **Empty Blanks in Cloze** | Submit a cloze question with all blanks left empty. | The submit button remains disabled or warns the user without recording an empty crash. |
@@ -452,13 +462,14 @@ Use physical Android and iOS phones with system haptics enabled. Record the devi
 1. Attempt to restore a truncated or renamed non-ZIP file with the `.gotitbackup` extension.
 2. Verify a clear error appears and the existing library remains unchanged.
 
-### Scenario 5.3: Schema Upgrade Preservation (v1 → v3)
+### Scenario 5.3: Schema Upgrade Preservation (v1 → v4)
 
-1. Install a 1.0.x build (schema v1). Answer several questions, bookmark one question, add a different question to a collection, and practice part of a collection.
+1. Install a 1.0.x build (schema v1). Answer several questions, bookmark one question, add a different question to a collection, practice part of a collection, and submit a simulated test.
 2. Install the new build without uninstalling.
-3. Verify the app opens normally and every answer and AI chat is still present.
+3. Verify the app opens normally and every answer, submitted test, and AI chat is still present.
 4. Verify both the bookmarked and the collected question appear under **Review → Starred**, and the Library card's answered count matches the questions actually answered.
 5. Verify the whole-book practice position resumes where it was; the collection's practice position is no longer offered.
+6. Delete the source book and verify the submitted test remains readable in **Test History** with its archived questions intact.
 
 ### Scenario 5.4: Restore an Older Backup
 
@@ -479,18 +490,18 @@ Use physical Android and iOS phones with system haptics enabled. Record the devi
 
 Before certifying a release candidate for production deployment, verify all gates:
 
-- [ ] **Static Code Analysis**: `flutter analyze` returns `No issues found!`.
-- [ ] **Automated Tests**: `flutter test` completes with a 100% pass rate (all suites green, including the settings hub navigation and AI Tutor sub-page suites).
+- [ ] **Static Code Analysis**: `flutter analyze --fatal-infos` and `(cd packages/ezp && dart analyze --fatal-infos)` return zero issues.
+- [ ] **Automated Tests**: `flutter test` and `(cd packages/ezp && dart test)` complete with a 100% pass rate, and `tool/check_release_readiness.sh --tag vX.Y.Z` passes.
 - [ ] **Cold Start**: Clean app launch succeeds without unhandled exceptions or render overflow bars.
-- [ ] **All 7 Question Types**: Verified interactive answering on all 7 built-in demo packages.
-- [ ] **Audio & Haptics**: Ascending streak sounds (1~6), short error tone, and confetti render without audio latency.
+- [ ] **All 6 Question Types (7 Demo Packages)**: Verified interactive answering on all 7 built-in demo packages covering multiple choice (single and multi-select), true/false, fill-in-the-blank, cloze, flashcards, and passages.
+- [ ] **Audio & Haptics**: Check ascending streak sounds (1–6), the short error tone and the optional button celebration.
 - [ ] **AI Tutor Integration**: Verified streaming generation, stopping, and ADR-0008 follow-or-pin scrolling.
 - [ ] **Dark & Light Mode**: Verified visual contrast and typography across both modes.
 - [ ] **Hardware Security**: Verified an API key persists through app restart, is absent from every SharedPreferences value, and survives provider switching without a plaintext copy.
 - [ ] **Package Import**: Verified `.ezp` question banks import cleanly with image assets, duplicate imports are idempotent, and a corrupt archive leaves no book row.
 - [ ] **Review Loop**: Scenarios 8.1–8.3 and 9.1–9.2 pass: stars survive resets, mistakes leave the set when answered correctly, scoped resume positions stay independent, and tests grade only on submit.
 - [ ] **Backup Round-Trip**: Export a `.gotitbackup`, mutate the library, restore the backup, and verify banks, answers, starred questions, test history, AI history, and package images are exactly restored.
-- [ ] **Upgrade Preservation**: Scenarios 5.3 and 5.4 pass: a v1 database and a v1 backup both upgrade to v3 with bookmarks and collected questions starred.
+- [ ] **Upgrade Preservation**: Scenarios 5.3 and 5.4 pass: a v1 database and a v1 backup both upgrade to v4 with bookmarks and collected questions starred and submitted test papers archived.
 - [ ] **Localization**: Switch between System, English, and 中文; verify navigation, settings, practice, review, test, and dialogs update immediately.
 - [ ] **Crash Recovery**: Force a startup secure-store/database failure and verify the retry screen appears without a white screen; verify a recorded diagnostic exists in the app support directory.
 - [ ] **Flavor Purity & Coexistence**: Confirm `dev` (`com.hihusky.gotit.dev`) and `prod` (`com.hihusky.gotit`) coexist with isolated data; confirm `prod` contains no demo banks, no QA seeding UI, and hides internal startup error details.
