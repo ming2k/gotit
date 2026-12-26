@@ -6,6 +6,31 @@ semantic versioning.
 
 ## [Unreleased]
 
+## [1.2.2] - 2026-12-27
+
+### Added
+
+- Centralized icon definitions (`AppIcons`, `AppIconSize`) and SVG rendering in `MarkdownView`.
+- Live multi-select headings with selection counts and missed/wrong choice summaries in `ChoiceQuestionView`, plus live draft syncing across questions in simulated tests.
+- Project governance charter ([docs/governance.md](docs/governance.md)) and structured engineering documentation under `docs/dev/guides/` and `docs/dev/standards/`.
+
+### Changed
+
+- Extracted `PracticeSessionController`, `PracticeFeedbackController`, `PracticeQuestionLayout`, `PracticeActionBar`, and `QuestionStem` from `PracticeScreen`, keeping primary controls fixed at thumb height and pausing auto-advance on user scroll.
+- Replaced raster PNG provider logos with SVG assets via `flutter_svg`, renamed `MnemoraCard` to `AppCard`, simplified `DopamineProgressBar`, and defaulted confetti celebration to off.
+- Refactored `AiService.streamChatEvents` onto a `StreamController` so cancelling a turn immediately closes the HTTP client even during silent reasoning phases.
+- Allowed `integration_test/*.dart` entrypoints for non-release `dev` Android builds in `android/app/build.gradle.kts`.
+
+### Fixed
+
+- Fall back to recursive copy-and-delete in `BackupService` when moving restored packages across filesystem mount points (`EXDEV`).
+- Delete `.pending/<packageId>` marker files rather than treating them as directories during orphan package cleanup, and route `LocalCrashReporter` through `AppPaths`.
+- Keep the Library screen bank count stable across search queries.
+
+### Removed
+
+- Retired the `estuary` AI provider preset with automatic settings and secure-storage cleanup on startup, and removed the unused `cupertino_icons` dependency.
+
 ## [1.2.1] - 2026-12-21
 
 ### Fixed
