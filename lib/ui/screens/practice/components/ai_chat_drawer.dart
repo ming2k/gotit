@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/constants/app_keys.dart';
@@ -20,12 +21,14 @@ class AiChatDrawer extends StatefulWidget {
 
   final UserAnswer? answer;
   final bool preview;
+  final bool autofocusComposer;
 
   const AiChatDrawer({
     super.key,
     required this.controller,
     this.answer,
     this.preview = false,
+    this.autofocusComposer = false,
   });
 
   @override
@@ -36,6 +39,13 @@ class AiChatDrawer extends StatefulWidget {
     super.debugFillProperties(properties);
     properties
       ..add(IntProperty('questionId', controller.question.id))
+      ..add(
+        FlagProperty(
+          'autofocusComposer',
+          value: autofocusComposer,
+          ifTrue: 'autofocus',
+        ),
+      )
       ..add(FlagProperty('preview', value: preview, ifTrue: 'preview'))
       ..add(
         FlagProperty('hasAnswer', value: answer != null, ifTrue: 'answered'),
@@ -47,7 +57,7 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
   final TextEditingController _textController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
 
-  final _drafts = <int, String>{};
+  final _inputFocus = FocusNode(debugLabel: 'Tutor input');
   List<ChatSession> _sessions = [];
   ChatSession? _currentSession;
   bool _isDetachedFromBottom = false;
@@ -79,6 +89,8 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
     _chat.removeListener(_onTurnChanged);
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
+    _saveDraft();
+    _inputFocus.dispose();
     _textController.dispose();
     super.dispose();
   }
@@ -127,6 +139,7 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
     final selected =
         sessions.where((s) => s.id == _chat.sessionId).firstOrNull ??
         sessions.firstOrNull;
+    if (selected?.id != _currentSession?.id) _switchDraft(selected?.id);
     setState(() {
       _sessions = sessions;
       _currentSession = selected;
@@ -144,6 +157,13 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
     });
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _currentSession?.id != sessionId) return;
+      if (_configured &&
+          widget.autofocusComposer &&
+          !_isLoading &&
+          (_messages.isEmpty || _textController.text.isNotEmpty)) {
+        _inputFocus.requestFocus();
+      }
       if (!_scrollController.hasClients) return;
       if (_currentSession != null && !_currentSession!.lastScrollAtBottom) {
         final offset = _currentSession!.lastScrollOffset.toDouble();
@@ -169,12 +189,19 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
     });
   }
 
-  void _switchDraft(int nextId) {
-    final previous = _currentSession;
-    if (previous != null && _textController.text.isNotEmpty) {
-      _drafts[previous.id] = _textController.text;
-    }
-    _textController.text = _drafts.remove(nextId) ?? '';
+  void _saveDraft() {
+    final id = _currentSession?.id;
+    if (id != null) _chat.saveDraft(id, _textController.text);
+  }
+
+  void _switchDraft(int? nextId) {
+    _saveDraft();
+    final text = nextId == null ? '' : _chat.draft(nextId);
+    _textController.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+    if (_inputFocus.hasFocus) _inputFocus.unfocus();
   }
 
   Future<void> _createSession() async {
@@ -205,6 +232,7 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
     await _chat.repository.deleteSession(sessionId);
     if (!mounted) return;
     _textController.clear();
+    _chat.saveDraft(sessionId, '');
     final remaining = _sessions.where((s) => s.id != sessionId).toList();
     if (remaining.isEmpty) {
       await _loadSessions();
@@ -226,7 +254,11 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
         !_chat.service.isConfigured) {
       return;
     }
-    if (textToSend == null) _textController.clear();
+    if (textToSend == null) {
+      _textController.clear();
+      _saveDraft();
+      _inputFocus.unfocus();
+    }
     _isDetachedFromBottom = false;
     final sent = await _chat.send(context.l10n, text: text);
     if (mounted && !sent) {
@@ -300,8 +332,76 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
     ];
   }
 
+  KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
+    final keyboard = HardwareKeyboard.instance;
+    if (event is KeyUpEvent ||
+        keyboard.isAltPressed ||
+        keyboard.isControlPressed ||
+        keyboard.isMetaPressed ||
+        ModalRoute.isCurrentOf(context) != true) {
+      return KeyEventResult.ignored;
+    }
+    final key = event.logicalKey;
+    final enter =
+        key == LogicalKeyboardKey.enter ||
+        key == LogicalKeyboardKey.numpadEnter;
+    final value = _textController.value;
+    // The IME owns confirmation and cancellation while composing text.
+    if ((enter || key == LogicalKeyboardKey.escape) &&
+        _inputFocus.hasFocus &&
+        !value.composing.isCollapsed) {
+      return KeyEventResult.skipRemainingHandlers;
+    }
+    if (key == LogicalKeyboardKey.escape) {
+      if (event is KeyDownEvent) {
+        if (_inputFocus.hasFocus) {
+          _inputFocus.unfocus();
+        } else {
+          Navigator.of(context).maybePop();
+        }
+      }
+      return KeyEventResult.handled;
+    }
+    if (!_inputFocus.hasFocus) {
+      if (key == LogicalKeyboardKey.slash &&
+          !keyboard.isShiftPressed &&
+          _configured &&
+          _historyReady) {
+        if (event is KeyDownEvent) _inputFocus.requestFocus();
+        return KeyEventResult.handled;
+      }
+      return KeyEventResult.ignored;
+    }
+    if (!enter) {
+      return KeyEventResult.ignored;
+    }
+    if (event is KeyDownEvent) {
+      if (keyboard.isShiftPressed) {
+        final selection = value.selection;
+        if (selection.isValid) {
+          _textController.value = value
+              .replaced(selection, '\n')
+              .copyWith(
+                selection: TextSelection.collapsed(offset: selection.start + 1),
+              );
+        }
+      } else {
+        _sendMessage();
+      }
+    }
+    return KeyEventResult.handled;
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => FocusScope(
+    debugLabel: 'Tutor panel',
+    autofocus: true,
+    skipTraversal: true,
+    onKeyEvent: _handleKey,
+    child: _buildPanel(context),
+  );
+
+  Widget _buildPanel(BuildContext context) {
     final theme = Theme.of(context);
     final media = MediaQuery.of(context);
     final showEmptyState =
@@ -775,6 +875,8 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
               child: TextField(
                 key: AppKeys.aiChatInputField,
                 controller: _textController,
+                focusNode: _inputFocus,
+                readOnly: !_historyReady,
                 minLines: 1,
                 maxLines: maxLines,
                 textInputAction: TextInputAction.send,

@@ -18,6 +18,18 @@ class AiChatController extends ChangeNotifier {
   final Question question;
   final ChatRepository repository;
   final AiService service;
+  final _drafts = <int, String>{};
+
+  String draft(int id) => _drafts[id] ?? '';
+
+  void saveDraft(int id, String text) {
+    if (text.isEmpty) {
+      _drafts.remove(id);
+    } else {
+      _drafts[id] = text;
+    }
+  }
+
   final _buffer = StringBuffer();
   StreamSubscription<AiStreamEvent>? _subscription;
   late AppLocalizations _l10n;

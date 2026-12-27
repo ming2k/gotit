@@ -39,10 +39,12 @@ abstract interface class DemoSeedPort {
   Future<int> seedDemoPackages({DemoSeedProgressCallback? onProgress});
 }
 
-typedef PracticeTutorFactory =
-    ({AiService service, ChatRepository repository}) Function(
-      SettingsRepository settings,
-    );
+typedef PracticeTutor = ({AiService service, ChatRepository repository});
+
+typedef PracticeTutorFactory = ({
+  bool Function(SettingsRepository settings) enabled,
+  PracticeTutor Function(SettingsRepository settings) create,
+});
 
 /// Immutable runtime configuration injected by the flavor entrypoint.
 class AppEnvironment {

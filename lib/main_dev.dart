@@ -3,8 +3,8 @@ import 'package:flutter/services.dart';
 import 'bootstrap.dart';
 import 'core/config/app_environment.dart';
 import 'data/repositories/book_repository.dart';
+import 'dev/dev_ai_mode.dart';
 import 'dev/dev_demo_seeder.dart';
-import 'dev/simulated_tutor.dart';
 import 'domain/services/package_service.dart';
 
 Future<void> main() async {
@@ -15,12 +15,12 @@ Future<void> main() async {
   }
   await bootstrapApp(
     AppEnvironment.dev(
-      practiceTutorFactory: const bool.fromEnvironment('MOCK_AI_STREAM')
-          ? (settings) => (
-              service: SimulatedTutor(settings),
-              repository: MemoryChatRepository(),
-            )
-          : null,
+      practiceTutorFactory: DevAiMode.parse(
+        const bool.hasEnvironment('AI_MODE')
+            ? const String.fromEnvironment('AI_MODE')
+            : null,
+        legacyMock: const bool.fromEnvironment('MOCK_AI_STREAM'),
+      ).tutorFactory,
       demoSeederFactory: (services) => DevDemoSeeder(
         packageService: PackageService(
           paths: services.paths,

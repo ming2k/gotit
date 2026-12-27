@@ -62,6 +62,29 @@ Mismatches are rejected at two points:
 
 Each flavor installs under its own application ID, so both can sit on one device without sharing a database, package cache, or diagnostics log.
 
+### Practice tutor in development
+
+The dev entrypoint uses `AI_MODE=auto` by default. Without a saved API key,
+Practice shows **模拟流 · Offline** and streams a fixed example. With a key,
+sending a message contacts the configured provider. Adding or removing a key
+switches the open drawer between separate histories and drafts. Simulated
+chats live in memory until you leave Practice.
+
+Use a launch flag to choose a backend for the entire run.
+
+```bash
+# Stay offline in Practice even with a saved key.
+flutter run --flavor dev -t lib/main_dev.dart --dart-define=AI_MODE=mock
+
+# Exercise provider setup, missing credentials and real replies.
+flutter run --flavor dev -t lib/main_dev.dart --dart-define=AI_MODE=real
+```
+
+An explicit `AI_MODE` takes precedence over the legacy
+`--dart-define=MOCK_AI_STREAM=true` flag. Production always uses the real
+provider. The dev flags only affect the Practice tutor. The connection test
+in Settings still contacts the provider.
+
 ---
 
 ## 3. Hot Reload
@@ -84,7 +107,7 @@ While `flutter run` is attached, these keys act on the running app:
 
 ### 4.1 Visual Studio Code
 
-`.vscode/launch.json` defines **GotIt Dev (Debug)**, **GotIt Dev (Offline AI Stream)** (`MOCK_AI_STREAM=true`), **GotIt Dev (Release)**, **GotIt Prod (Debug)**, and **GotIt Prod (Release)**. Each one already passes the matching `--flavor` and entrypoint.
+`.vscode/launch.json` defines **GotIt Dev (Debug)**, **GotIt Dev (Offline AI Stream)** (`AI_MODE=mock`), **GotIt Dev (Real AI)** (`AI_MODE=real`), **GotIt Dev (Release)**, **GotIt Prod (Debug)**, and **GotIt Prod (Release)**. Each one already passes the matching `--flavor` and entrypoint.
 
 1. Install the **Flutter** and **Dart** extensions.
 2. Select a configuration in the Run and Debug view and press `F5`.

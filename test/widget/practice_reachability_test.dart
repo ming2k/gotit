@@ -1,4 +1,5 @@
 import 'package:ezp/ezp.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gotit/core/constants/app_keys.dart';
 import 'package:gotit/data/models/practice_scope.dart';
@@ -6,6 +7,7 @@ import 'package:gotit/data/models/question.dart';
 import 'package:gotit/l10n/l10n.dart';
 import 'package:gotit/ui/common/dopamine_progress_bar.dart';
 import 'package:gotit/ui/screens/practice/components/choice_question_view.dart';
+import 'package:gotit/ui/screens/practice/components/flashcard_view.dart';
 import 'package:gotit/ui/screens/practice/components/question_stem.dart';
 import 'package:gotit/ui/screens/practice/practice_screen.dart';
 import 'package:gotit/ui/screens/test/test_screen.dart';
@@ -43,6 +45,160 @@ void main() {
   Finder choice(String key) => find.byKey(AppKeys.quizChoiceCard(key));
   final check = find.byKey(AppKeys.choiceSubmitButton);
   final next = find.byKey(AppKeys.practiceNextButton);
+
+  Future<void> startKeyboardPractice(WidgetTester tester) async {
+    await harness.pump(
+      tester,
+      const PracticeScreen(bookId: 1, scope: QuestionIdsScope([1, 2])),
+    );
+  }
+
+  ChoiceQuestionView currentView(WidgetTester tester) =>
+      tester.widget<ChoiceQuestionView>(find.byType(ChoiceQuestionView));
+
+  testWidgets('mobile keyboard selects by position and waits after mistakes', (
+    tester,
+  ) async {
+    await harness.db.update('questions', {'answer': '["A"]'}, where: 'id = 1');
+    await startKeyboardPractice(tester);
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit9);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyH);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+    expect(currentView(tester).responses, isEmpty);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyL);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyH);
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(currentView(tester).responses, ['D']);
+    expect(currentView(tester).showAnswer, isTrue);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pumpAndSettle();
+    expect(currentView(tester).question.id, 2);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyJ);
+    await tester.pumpAndSettle();
+    expect(currentView(tester).responses, ['B']);
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pumpAndSettle();
+    expect(find.byKey(AppKeys.overviewCloseButton), findsOneWidget);
+    await harness.drain(tester);
+  });
+
+  testWidgets('multi-select combines taps and shortcuts in choice order', (
+    tester,
+  ) async {
+    await startKeyboardPractice(tester);
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.keyK);
+    await tester.sendKeyRepeatEvent(LogicalKeyboardKey.keyK);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.keyK);
+    await tester.pump();
+    await tester.tap(choice('B'));
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit2);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+    await tester.pump();
+    expect(currentView(tester).responses, ['A', 'C']);
+    expect(currentView(tester).showAnswer, isFalse);
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pumpAndSettle();
+    expect(currentView(tester).showAnswer, isTrue);
+    expect(currentView(tester).responses, ['A', 'C']);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(currentView(tester).question.id, 2);
+    await harness.drain(tester);
+  });
+
+  testWidgets('overview blocks keys and a correct H advances once', (
+    tester,
+  ) async {
+    await harness.db.update('questions', {
+      'answer': '["A"]',
+      'explanation': '',
+    }, where: 'id = 1');
+    await startKeyboardPractice(tester);
+    await tester.tap(find.byKey(AppKeys.practiceOverviewButton));
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyJ);
+    await tester.tap(find.byKey(AppKeys.overviewCloseButton));
+    await tester.pumpAndSettle();
+    expect(currentView(tester).responses, isEmpty);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyH);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(currentView(tester).question.id, 2);
+    expect(currentView(tester).responses, isEmpty);
+    await harness.drain(tester);
+  });
+
+  testWidgets(
+    'space reveals a flashcard then advances and leaves typing alone',
+    (tester) async {
+      await harness.db.update('questions', {
+        'questionType': 'flashcard',
+        'choices': '[]',
+      }, where: 'id = 1');
+      await harness.db.update('questions', {
+        'questionType': 'fill_blank',
+        'choices': '[]',
+      }, where: 'id = 2');
+      await startKeyboardPractice(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<FlashcardView>(find.byType(FlashcardView)).revealed,
+        isTrue,
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.pumpAndSettle();
+      final field = find.byKey(AppKeys.clozeInputField(0));
+      await tester.enterText(field, 'hjkl');
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(field).enabled, isNot(false));
+      expect(await harness.db.query('user_answers'), hasLength(1));
+      await harness.drain(tester);
+    },
+  );
+
+  testWidgets('left hand keys select, reset, star, navigate and reveal', (
+    tester,
+  ) async {
+    await harness.settings.setShowAnalysis(false);
+    await startKeyboardPractice(tester);
+    Future<void> press(LogicalKeyboardKey key) async {
+      await tester.sendKeyEvent(key);
+      await tester.pumpAndSettle();
+    }
+
+    await press(LogicalKeyboardKey.keyA);
+    await press(LogicalKeyboardKey.keyS);
+    await press(LogicalKeyboardKey.keyD);
+    await press(LogicalKeyboardKey.keyF);
+    expect(currentView(tester).responses, ['A', 'B', 'C', 'D']);
+    await press(LogicalKeyboardKey.space);
+    expect(find.text('Explanation'), findsNothing);
+    await press(LogicalKeyboardKey.keyZ);
+    expect(find.text('Explanation'), findsOneWidget);
+    await press(LogicalKeyboardKey.keyR);
+    expect(currentView(tester).responses, isEmpty);
+    expect(currentView(tester).showAnswer, isFalse);
+    await press(LogicalKeyboardKey.keyW);
+    expect(find.byTooltip('Remove star'), findsOneWidget);
+    await press(LogicalKeyboardKey.keyE);
+    expect(currentView(tester).question.id, 2);
+    await press(LogicalKeyboardKey.keyQ);
+    expect(currentView(tester).question.id, 1);
+    await harness.drain(tester);
+  });
 
   void expectTouchTarget(WidgetTester tester, Finder target) {
     final size = tester.getSize(target);

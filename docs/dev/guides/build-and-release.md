@@ -36,7 +36,7 @@ flutter run --flavor dev -t lib/main_dev.dart
 flutter run --flavor prod -t lib/main_prod.dart
 ```
 
-In VS Code, select **GotIt Dev (Debug)**, **GotIt Dev (Offline AI Stream)**, **GotIt Dev (Release)**, **GotIt Prod (Debug)**, or **GotIt Prod (Release)** from `.vscode/launch.json`.
+In VS Code, select **GotIt Dev (Debug)**, **GotIt Dev (Offline AI Stream)**, **GotIt Dev (Real AI)**, **GotIt Dev (Release)**, **GotIt Prod (Debug)**, or **GotIt Prod (Release)** from `.vscode/launch.json`.
 
 ---
 

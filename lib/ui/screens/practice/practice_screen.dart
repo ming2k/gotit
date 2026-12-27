@@ -88,9 +88,9 @@ class _PracticeScreenState extends State<PracticeScreen> {
   late final PracticeSessionController _session;
   late final PracticeFeedbackController _feedback;
   late final AppLifecycleListener _lifecycle;
-  late final ChatRepository _chatRepo;
-  late final AiService _aiService;
-  final _chats = <int, AiChatController>{};
+  late final PracticeTutor _realTutor;
+  PracticeTutor? _alternateTutor;
+  final _chats = <(int, bool), AiChatController>{};
   PageController _pageController = PageController();
   int _round = 0;
   late PracticeScope _scope = widget.scope;
@@ -109,11 +109,10 @@ class _PracticeScreenState extends State<PracticeScreen> {
     final database = context.read<AppDatabase>();
     final paths = context.read<AppPaths>();
     final settings = context.read<SettingsRepository>();
-    final tutor = context.read<AppEnvironment?>()?.practiceTutorFactory?.call(
-      settings,
+    _realTutor = (
+      service: AiService(settings),
+      repository: ChatRepository(database),
     );
-    _chatRepo = tutor?.repository ?? ChatRepository(database);
-    _aiService = tutor?.service ?? AiService(settings);
     _session = PracticeSessionController(
       bookId: widget.bookId,
       mode: widget.mode,
@@ -128,10 +127,6 @@ class _PracticeScreenState extends State<PracticeScreen> {
       widget.feedbackService ?? FeedbackService(),
     );
     _lifecycle = AppLifecycleListener(onInactive: _feedback.leavePage);
-    if (context.read<AppCapabilities>().desktopWindow) {
-      HardwareKeyboard.instance.addHandler(_handleDesktopShortcut);
-    }
-
     _feedback.service
       ..soundEnabled = settings.soundEffects
       ..hapticMode = context.read<AppCapabilities>().haptics
@@ -144,7 +139,6 @@ class _PracticeScreenState extends State<PracticeScreen> {
 
   @override
   void dispose() {
-    HardwareKeyboard.instance.removeHandler(_handleDesktopShortcut);
     _pageController.dispose();
     _lifecycle.dispose();
     _session.dispose();
@@ -152,56 +146,119 @@ class _PracticeScreenState extends State<PracticeScreen> {
     for (final chat in _chats.values) {
       chat.dispose();
     }
-    _aiService.dispose();
+    _realTutor.service.dispose();
+    _alternateTutor?.service.dispose();
     super.dispose();
   }
 
-  /// Desktop keyboard affordances: arrows navigate, Space reveals a
-  /// flashcard, Escape leaves the session.
-  ///
-  /// Text-entry questions keep their native caret behavior: arrows and Space
-  /// are ignored for fill-in-the-blank and cloze so typing never jumps pages.
-  bool _handleDesktopShortcut(KeyEvent event) {
-    if (event is! KeyDownEvent || !mounted || _isLoading) return false;
-    if (_questions.isEmpty || _currentIndex >= _questions.length) return false;
-    final route = ModalRoute.of(context);
-    if (route != null && !route.isCurrent) return false;
+  // Map positions, since imported choices can have arbitrary keys.
+  static final _choiceKeys = {
+    LogicalKeyboardKey.keyH: 0,
+    LogicalKeyboardKey.keyJ: 1,
+    LogicalKeyboardKey.keyK: 2,
+    LogicalKeyboardKey.keyL: 3,
+    LogicalKeyboardKey.keyA: 0,
+    LogicalKeyboardKey.keyS: 1,
+    LogicalKeyboardKey.keyD: 2,
+    LogicalKeyboardKey.keyF: 3,
+    LogicalKeyboardKey.digit1: 0,
+    LogicalKeyboardKey.digit2: 1,
+    LogicalKeyboardKey.digit3: 2,
+    LogicalKeyboardKey.digit4: 3,
+    LogicalKeyboardKey.digit5: 4,
+    LogicalKeyboardKey.digit6: 5,
+    LogicalKeyboardKey.digit7: 6,
+    LogicalKeyboardKey.digit8: 7,
+    LogicalKeyboardKey.digit9: 8,
+  };
+
+  KeyEventResult _handleShortcut(FocusNode node, KeyEvent event) {
+    final keyboard = HardwareKeyboard.instance;
+    if (event is! KeyDownEvent ||
+        keyboard.isControlPressed ||
+        keyboard.isAltPressed ||
+        keyboard.isMetaPressed ||
+        keyboard.isShiftPressed ||
+        ModalRoute.isCurrentOf(context) != true ||
+        !_pageController.hasClients ||
+        _pageController.position.isScrollingNotifier.value) {
+      return KeyEventResult.ignored;
+    }
 
     final key = event.logicalKey;
-    final question = _questions[_currentIndex];
-    final isTextEntry =
-        question.questionType == QuestionType.fillBlank ||
-        question.questionType == QuestionType.cloze;
-
     if (key == LogicalKeyboardKey.escape) {
       Navigator.of(context).maybePop();
-      return true;
+      return KeyEventResult.handled;
     }
 
-    if (key == LogicalKeyboardKey.space &&
-        question.questionType == QuestionType.flashcard) {
-      if (_session.answer(question) == null) {
-        _submit(question, const []);
-        return true;
-      }
-      return false;
+    final q = _session.current;
+    if (!node.hasPrimaryFocus &&
+        (q.questionType == QuestionType.fillBlank ||
+            q.questionType == QuestionType.cloze)) {
+      return KeyEventResult.ignored;
     }
-
-    if (isTextEntry) return false;
-
-    if (key == LogicalKeyboardKey.arrowRight) {
-      if (_currentIndex < _questions.length - 1) {
-        _goToQuestion(_currentIndex + 1);
-      }
-      return true;
-    }
-    if (key == LogicalKeyboardKey.arrowLeft) {
-      if (_currentIndex > 0) {
+    switch (key) {
+      case LogicalKeyboardKey.keyQ:
+      case LogicalKeyboardKey.arrowLeft:
         _goToQuestion(_currentIndex - 1);
-      }
-      return true;
+        return KeyEventResult.handled;
+      case LogicalKeyboardKey.keyE:
+      case LogicalKeyboardKey.arrowRight:
+        _goToQuestion(_currentIndex + 1);
+        return KeyEventResult.handled;
+      case LogicalKeyboardKey.keyW:
+        _toggleStar();
+        return KeyEventResult.handled;
+      case LogicalKeyboardKey.keyR:
+        if (!isPreview && !_session.busy(q)) _resetCurrentQuestion();
+        return KeyEventResult.handled;
+      case LogicalKeyboardKey.keyZ:
+        if (_canExplain(q)) _showExplanation();
+        return KeyEventResult.handled;
+      case LogicalKeyboardKey.keyT:
+        _openAiChat(fromKeyboard: true);
+        return KeyEventResult.handled;
     }
-    return false;
+
+    final answered = isPreview || _session.answer(q) != null;
+    if (key == LogicalKeyboardKey.space || key == LogicalKeyboardKey.enter) {
+      // Let Tab-focused controls keep their normal activation keys.
+      if (!node.hasPrimaryFocus) return KeyEventResult.ignored;
+      if (_session.busy(q)) return KeyEventResult.handled;
+      if (answered) {
+        if (_currentIndex < _questions.length - 1) {
+          _goToQuestion(_currentIndex + 1);
+        } else if (!_session.isSaving) {
+          _openOverview();
+        }
+      } else if (q.questionType == QuestionType.flashcard) {
+        _submit(q, const []);
+      } else if (q.isMultiSelect && _session.responses(q).isNotEmpty) {
+        _submit(q, _session.responses(q));
+      }
+      return KeyEventResult.handled;
+    }
+
+    final index = _choiceKeys[key];
+    if (answered ||
+        _session.busy(q) ||
+        index == null ||
+        index >= q.choices.length) {
+      return KeyEventResult.ignored;
+    }
+    final choice = q.choices[index].key;
+    if (q.isMultiSelect) {
+      final selected = _session.responses(q).toSet();
+      if (!selected.remove(choice)) selected.add(choice);
+      _feedback.service.selection();
+      _session.edit(q, [
+        for (final option in q.choices)
+          if (selected.contains(option.key)) option.key,
+      ]);
+    } else {
+      _submit(q, [choice]);
+    }
+    return KeyEventResult.handled;
   }
 
   void _refresh() => setState(() {});
@@ -324,24 +381,39 @@ class _PracticeScreenState extends State<PracticeScreen> {
     unawaited(_update(_session.reset()));
   }
 
-  void _openAiChat() {
+  void _openAiChat({bool fromKeyboard = false}) {
     _feedback.pause();
-    if (_questions.isEmpty || _currentIndex >= _questions.length) return;
-    final q = _questions[_currentIndex];
-
-    final chat = _chats.putIfAbsent(
-      q.id,
-      () => AiChatController(q, _chatRepo, _aiService),
-    );
+    final q = _session.current;
+    final factory = context.read<AppEnvironment?>()?.practiceTutorFactory;
+    final settings = context.read<SettingsRepository>();
+    final keyboard =
+        fromKeyboard || context.read<AppCapabilities>().desktopWindow;
 
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => AiChatDrawer(
-        controller: chat,
-        answer: isPreview ? null : _session.answer(q),
-        preview: isPreview,
+      builder: (_) => ListenableBuilder(
+        listenable: settings,
+        builder: (_, _) {
+          // A key can be added or removed from the sheet's settings route.
+          // Never reuse a controller or its drafts across storage backends.
+          final alternate = factory != null && factory.enabled(settings);
+          final tutor = alternate
+              ? (_alternateTutor ??= factory.create(settings))
+              : _realTutor;
+          final chat = _chats.putIfAbsent((
+            q.id,
+            alternate,
+          ), () => AiChatController(q, tutor.repository, tutor.service));
+          return AiChatDrawer(
+            key: ObjectKey(chat),
+            controller: chat,
+            answer: isPreview ? null : _session.answer(q),
+            preview: isPreview,
+            autofocusComposer: keyboard,
+          );
+        },
       ),
     );
   }
@@ -438,6 +510,15 @@ class _PracticeScreenState extends State<PracticeScreen> {
       );
     }
 
+    return FocusScope(
+      autofocus: true,
+      skipTraversal: true,
+      onKeyEvent: _handleShortcut,
+      child: _buildPractice(settings),
+    );
+  }
+
+  Widget _buildPractice(SettingsRepository settings) {
     final total = _questions.length;
     final progress = (_currentIndex + 1) / total;
     final current = _session.current;

@@ -6,6 +6,15 @@ semantic versioning.
 
 ## [Unreleased]
 
+### Added
+
+- Choose answers with ASDF, HJKL or number keys in Practice. Press T to open AI Tutor and / to focus the input.
+- Restore unsent tutor drafts per conversation while the practice screen stays open.
+
+### Changed
+
+- Development builds stream an offline example in Practice when no API key is configured. Set `AI_MODE=mock` or `AI_MODE=real` to force a backend.
+
 ## [1.2.4] - 2026-12-28
 
 ### Changed

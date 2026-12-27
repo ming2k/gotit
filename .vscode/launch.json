@@ -15,7 +15,15 @@
       "type": "dart",
       "program": "lib/main_dev.dart",
       "flutterMode": "debug",
-      "toolArgs": ["--flavor", "dev", "--dart-define=MOCK_AI_STREAM=true"]
+      "toolArgs": ["--flavor", "dev", "--dart-define=AI_MODE=mock"]
+    },
+    {
+      "name": "GotIt Dev (Real AI)",
+      "request": "launch",
+      "type": "dart",
+      "program": "lib/main_dev.dart",
+      "flutterMode": "debug",
+      "toolArgs": ["--flavor", "dev", "--dart-define=AI_MODE=real"]
     },
     {
       "name": "GotIt Dev (Release)",

@@ -47,6 +47,26 @@ share a database, package cache, or diagnostics log. See
 [Supported Platforms](docs/reference/supported-platforms.md) for requirements
 and known limitations.
 
+In dev, Practice streams an offline example until you configure an API key.
+See [local development](docs/dev/guides/local-dev.md#practice-tutor-in-development)
+to force offline replies or test provider setup.
+
+### Practice keyboard shortcuts
+
+Use a hardware keyboard or forward keys to Android with `scrcpy -K`.
+
+| Keys | Action |
+| :--- | :--- |
+| `A S D F` or `H J K L` | Choose positions 1–4. Single choice submits immediately. Multi-select toggles each choice. |
+| `1`–`9` | Choose by position. |
+| `Space` or `Enter` | Check a multi-select answer, reveal a flashcard, or advance after answering. The last question opens the overview. |
+| `Q` / `E` or `←` / `→` | Go to the previous or next question. |
+| `W` / `R` / `Z` | Toggle star, reset the current question, or show its explanation when available. |
+| `T` | Open AI Tutor. An empty conversation or unsent draft gets input focus unless a reply is streaming. |
+| `/` | Focus the tutor input while reading. |
+| `Enter` / `Shift+Enter` in the tutor input | Send or insert a line break. |
+| `Esc` | Leave the tutor input, close the drawer, or exit Practice, one step at a time. |
+
 ### Test
 
 ```bash
