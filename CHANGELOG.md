@@ -6,6 +6,13 @@ semantic versioning.
 
 ## [Unreleased]
 
+## [1.2.4] - 2026-12-28
+
+### Changed
+
+- Give answer text more room by removing the status icons and their reserved space from choice cards.
+- Remove the Regenerate button from tutor replies. Failed requests still offer Retry.
+
 ## [1.2.3] - 2026-12-28
 
 ### Added
