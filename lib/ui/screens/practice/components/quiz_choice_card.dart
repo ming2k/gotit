@@ -5,7 +5,6 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/theme/app_colors.dart';
-import '../../../../core/theme/app_icons.dart';
 import '../../../../l10n/l10n.dart';
 import '../../../common/markdown_view.dart';
 
@@ -88,12 +87,10 @@ class _QuizChoiceCardState extends State<QuizChoiceCard> {
 
     var background = colors.surface;
     var accent = colors.onSurfaceVariant;
-    IconData? icon;
     String? result;
     if (incorrect) {
       background = colors.errorContainer;
       accent = colors.onErrorContainer;
-      icon = AppIcons.incorrect;
       result = context.l10n.choiceIncorrect;
     } else if (missed) {
       background = Color.alphaBlend(
@@ -101,19 +98,16 @@ class _QuizChoiceCardState extends State<QuizChoiceCard> {
         colors.surface,
       );
       accent = colors.onSurface;
-      icon = AppIcons.missed;
       result = context.l10n.choiceMissed;
     } else if (revealed && widget.isCorrectChoice) {
       background = colors.tertiaryContainer;
       accent = colors.onTertiaryContainer;
-      icon = AppIcons.correct;
       result = selected
           ? context.l10n.choiceCorrect
           : context.l10n.choiceAnswer;
     } else if (selected) {
       background = colors.primaryContainer;
       accent = colors.onPrimaryContainer;
-      icon = AppIcons.check;
     }
 
     // Imported banks may use words as choice keys. Keep those in the
@@ -157,7 +151,6 @@ class _QuizChoiceCardState extends State<QuizChoiceCard> {
                 imageBasePath: widget.imageBasePath,
                 style: theme.textTheme.bodyLarge?.copyWith(fontSize: 16),
               ),
-              // For a correct single answer the checkmark already says it.
               // Keep the spoken result and avoid moving the answer text.
               if (result != null &&
                   (widget.multiSelect || !selected || !widget.isCorrectChoice))
@@ -170,14 +163,6 @@ class _QuizChoiceCardState extends State<QuizChoiceCard> {
                 ),
             ],
           ),
-        ),
-        // Reserve the checkmark's space so toggling never reflows the choice.
-        const SizedBox(width: 8),
-        SizedBox.square(
-          dimension: AppIconSize.feedback,
-          child: icon == null
-              ? null
-              : Icon(icon, color: accent, size: AppIconSize.feedback),
         ),
       ],
     );

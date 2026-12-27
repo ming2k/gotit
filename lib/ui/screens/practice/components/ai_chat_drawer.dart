@@ -647,14 +647,6 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
 
   Widget _buildConversation(BuildContext context) {
     final showStatus = _isLoading && _streamingDelta.isEmpty;
-    final regenerate =
-        !_isLoading &&
-        _historyReady &&
-        _chat.service.isConfigured &&
-        _messages.isNotEmpty &&
-        !_messages.last.isInterrupted &&
-        _messages.any((m) => m.isUser);
-    final trailing = _isLoading || regenerate ? 1 : 0;
     final l10n = context.l10n;
 
     return Stack(
@@ -681,7 +673,7 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
               AppSpacing.medium,
               AppSpacing.large,
             ),
-            itemCount: _messages.length + trailing,
+            itemCount: _messages.length + (_isLoading ? 1 : 0),
             itemBuilder: (context, index) {
               final isFirst = index == 0;
               if (index < _messages.length) {
@@ -714,20 +706,6 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
                                 )
                               : null,
                         ),
-                );
-              }
-              if (regenerate) {
-                return Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: TextButton.icon(
-                    key: AppKeys.aiRegenerateButton,
-                    icon: const Icon(AppIcons.retry, size: AppIconSize.caption),
-                    label: Text(l10n.aiRegenerate),
-                    onPressed: _retry,
-                    style: TextButton.styleFrom(
-                      minimumSize: const Size(48, 48),
-                    ),
-                  ),
                 );
               }
               return Padding(

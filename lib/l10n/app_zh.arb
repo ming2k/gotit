@@ -365,6 +365,5 @@
   "aiPromptMistake": "我的答案是“{response}”，请分析我错在哪里。",
   "aiPromptMissed": "我选了 {response}，请解释我漏选的选项。",
   "aiPromptEvidence": "请帮我定位原文依据。",
-  "aiRegenerate": "重新生成",
   "aiRequestFailed": "AI 请求失败。请检查连接后重试。"
 }

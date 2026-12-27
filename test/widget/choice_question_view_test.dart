@@ -1,9 +1,9 @@
 import 'package:ezp/ezp.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gotit/core/constants/app_keys.dart';
-import 'package:gotit/core/theme/app_icons.dart';
 import 'package:gotit/data/models/question.dart';
 import 'package:gotit/l10n/l10n.dart';
+import 'package:gotit/ui/common/markdown_view.dart';
 import 'package:gotit/ui/screens/practice/components/choice_question_view.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -82,6 +82,16 @@ void main() {
       final selected = find.byKey(AppKeys.quizChoiceCard('B'));
       final last = find.byKey(AppKeys.quizChoiceCard('C'));
       final labelRect = tester.getRect(find.text('Four'));
+      final content = find.descendant(
+        of: selected,
+        matching: find.byType(MarkdownView),
+      );
+      final availableWidth =
+          tester.getRect(selected).right - tester.getRect(content).left - 14;
+      expect(
+        tester.renderObject<RenderBox>(content).constraints.maxWidth,
+        availableWidth,
+      );
       final lastRect = tester.getRect(last);
       expect(tester.getSize(selected).height, 56);
       expect(lastRect.top - tester.getBottomLeft(selected).dy, 8);
@@ -95,7 +105,14 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.getRect(find.text('Four')), labelRect);
       expect(tester.getRect(last), lastRect);
-      expect(find.byIcon(AppIcons.correct), findsOneWidget);
+      expect(
+        tester.renderObject<RenderBox>(content).constraints.maxWidth,
+        availableWidth,
+      );
+      expect(
+        find.descendant(of: selected, matching: find.byType(Icon)),
+        findsNothing,
+      );
       expect(find.text('Correct'), findsNothing);
       expect(
         tester.getSemantics(selected),
@@ -117,7 +134,10 @@ void main() {
     await tester.pump();
     expect(submitted, isEmpty);
     expect(_checkButton(tester).onPressed, isNotNull);
-    expect(find.byIcon(AppIcons.check), findsOneWidget);
+    expect(
+      tester.getSemantics(find.byKey(AppKeys.quizChoiceCard('C'))),
+      isSemantics(isChecked: true),
+    );
     expect(find.text('Correct'), findsNothing);
     expect(find.text('Missed'), findsNothing);
 
@@ -170,7 +190,13 @@ void main() {
     await tester.pump();
     expect(submitted, isEmpty);
 
-    expect(find.byIcon(AppIcons.correct), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(ChoiceQuestionView),
+        matching: find.byType(Icon),
+      ),
+      findsNothing,
+    );
     expect(find.text('Correct'), findsOneWidget);
     expect(find.text('Missed'), findsOneWidget);
     expect(

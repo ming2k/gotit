@@ -1212,8 +1212,5 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aiPromptEvidence => '请帮我定位原文依据。';
 
   @override
-  String get aiRegenerate => '重新生成';
-
-  @override
   String get aiRequestFailed => 'AI 请求失败。请检查连接后重试。';
 }

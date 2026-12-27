@@ -1263,9 +1263,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aiPromptEvidence => 'Where in the passage can I find evidence?';
 
   @override
-  String get aiRegenerate => 'Regenerate';
-
-  @override
   String get aiRequestFailed =>
       'The AI request failed. Check your connection and try again.';
 }

@@ -846,6 +846,5 @@
     }
   },
   "aiPromptEvidence": "Where in the passage can I find evidence?",
-  "aiRegenerate": "Regenerate",
   "aiRequestFailed": "The AI request failed. Check your connection and try again."
 }

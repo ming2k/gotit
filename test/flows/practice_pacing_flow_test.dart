@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gotit/core/constants/app_keys.dart';
-import 'package:gotit/core/theme/app_icons.dart';
 import 'package:gotit/data/models/practice_scope.dart';
 import 'package:gotit/data/repositories/settings_repository.dart';
 import 'package:gotit/ui/screens/practice/components/quiz_choice_card.dart';
@@ -146,7 +145,13 @@ void main() {
     await tester.tap(find.byKey(AppKeys.quizChoiceCard('B')));
     await tester.pump();
     await grade(tester, check);
-    expect(find.byIcon(AppIcons.correct), findsNWidgets(2));
+    expect(
+      find.descendant(
+        of: find.byType(QuizChoiceCard),
+        matching: find.text('Correct'),
+      ),
+      findsNWidgets(2),
+    );
     await waitForAdvance(tester, 1);
   });
 }

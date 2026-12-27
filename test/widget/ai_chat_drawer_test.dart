@@ -482,54 +482,32 @@ void main() {
     expect(find.byKey(AppKeys.aiChatSuggestion('evidence')), findsNothing);
   });
 
-  testWidgets(
-    'regeneration retains a stopped reply on failure and replaces it once on success',
-    (tester) async {
-      var requests = 0;
-      final requestBodies = <String>[];
-      final service = AiService(
-        await settings(apiKey: 'test'),
-        client: MockClient((request) async {
-          requestBodies.add(request.body);
-          if (++requests == 1) return http.Response('offline', 503);
-          return http.Response('${sse('Fresh reply')}data: [DONE]\n\n', 200);
-        }),
-      );
-      final repo = MemoryChatRepository();
-      addTearDown(service.dispose);
-      final session = await repo.createSession(_question.id);
-      await repo.saveMessage(
-        ChatMessage(
-          sessionId: session.id,
-          text: 'My prompt',
-          isUser: true,
-          timestamp: 1,
-        ),
-      );
-      await repo.saveMessage(
-        ChatMessage(
-          sessionId: session.id,
-          text: 'Old reply (Stopped)',
-          isUser: false,
-          timestamp: 2,
-        ),
-      );
-      await pumpDrawer(tester, service: service, repo: repo);
-      await tester.tap(find.byKey(AppKeys.aiRegenerateButton));
-      await pumpUntil(tester, () => repo.messages.last.isInterrupted);
-      await tester.pumpAndSettle();
-      expect(repo.messages[1].text, 'Old reply (Stopped)');
-      await tester.tap(find.byKey(AppKeys.aiChatRetryButton));
-      await pumpUntil(tester, () => repo.messages.last.text == 'Fresh reply');
-      await tester.pumpAndSettle();
-      expect(repo.messages.map((m) => m.text), ['My prompt', 'Fresh reply']);
-      expect(requestBodies, hasLength(2));
-      for (final body in requestBodies) {
-        expect(body, contains('My prompt'));
-        expect(body, isNot(contains('Old reply')));
-      }
-    },
-  );
+  testWidgets('completed replies have no regeneration action', (tester) async {
+    final service = AiService(await settings(apiKey: 'test'));
+    final repo = MemoryChatRepository();
+    addTearDown(service.dispose);
+    final session = await repo.createSession(_question.id);
+    await repo.saveMessage(
+      ChatMessage(
+        sessionId: session.id,
+        text: 'My prompt',
+        isUser: true,
+        timestamp: 1,
+      ),
+    );
+    await repo.saveMessage(
+      ChatMessage(
+        sessionId: session.id,
+        text: 'Old reply',
+        isUser: false,
+        timestamp: 2,
+      ),
+    );
+    await pumpDrawer(tester, service: service, repo: repo);
+    expect(find.text('Old reply'), findsOneWidget);
+    expect(find.text('Regenerate'), findsNothing);
+    expect(find.byKey(AppKeys.aiChatRetryButton), findsNothing);
+  });
 
   testWidgets('provider errors show their reason and can be retried', (
     tester,
@@ -650,7 +628,7 @@ void main() {
     final stopped = repo.messages.last;
     expect(stopped.text, 'Partial (Stopped)');
     expect(stopped.isInterrupted, isFalse);
-    expect(find.byKey(AppKeys.aiRegenerateButton), findsOneWidget);
+    expect(find.text('Regenerate'), findsNothing);
     expect(find.byKey(AppKeys.aiChatRetryButton), findsNothing);
     unawaited(body.close());
   });

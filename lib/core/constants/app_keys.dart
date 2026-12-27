@@ -104,7 +104,6 @@ abstract final class AppKeys {
   static const aiChatLiveReply = Key('ai_chat_live_reply');
   static const aiChatTurnStatus = Key('ai_chat_turn_status');
   static const aiChatRetryButton = Key('ai_chat_retry_button');
-  static const aiRegenerateButton = Key('ai_regenerate_button');
   static const aiChatOpenSettingsButton = Key('ai_chat_open_settings_button');
   static ValueKey<String> aiChatSuggestion(String id) =>
       ValueKey('ai_chat_suggestion_$id');

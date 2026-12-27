@@ -2235,12 +2235,6 @@ abstract class AppLocalizations {
   /// **'Where in the passage can I find evidence?'**
   String get aiPromptEvidence;
 
-  /// No description provided for @aiRegenerate.
-  ///
-  /// In en, this message translates to:
-  /// **'Regenerate'**
-  String get aiRegenerate;
-
   /// No description provided for @aiRequestFailed.
   ///
   /// In en, this message translates to:
