@@ -166,7 +166,7 @@ The build system actively blocks flavor/entrypoint mix-ups and insecure release 
 Run the gate locally before tagging; CI runs the same script:
 
 ```bash
-tool/check_release_readiness.sh --tag v1.2.2          # full gate
+tool/check_release_readiness.sh --tag v1.2.3          # full gate
 tool/check_release_readiness.sh --metadata-only       # quick version/changelog check
 ```
 

@@ -6,6 +6,8 @@ semantic versioning.
 
 ## [Unreleased]
 
+## [1.2.3] - 2026-12-28
+
 ### Added
 
 - Resume, save and exit, or discard an unfinished test per book or chapter. The timer tracks foreground time.
