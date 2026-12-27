@@ -6,6 +6,8 @@ semantic versioning.
 
 ## [Unreleased]
 
+## [1.2.5] - 2026-12-28
+
 ### Added
 
 - Choose answers with ASDF, HJKL or number keys in Practice. Press T to open AI Tutor and / to focus the input.
