@@ -13,6 +13,8 @@ import '../../platform/file_dialog.dart';
 import '../import/package_preparer.dart';
 import 'book_importer.dart';
 
+enum ImportFailure { type, size, read, archive, write }
+
 enum ImportStatus { success, duplicate, cancelled, failure }
 
 enum ImportPhase { readingFile, verifying, saving, complete }
@@ -23,14 +25,18 @@ class ImportResult {
   final int? bookId;
   final String? errorMessage;
   final List<ImportIssue> issues;
+  final ImportFailure? failure;
+  final String? sourceName;
 
   const ImportResult._(
     this.status,
     this.packageName,
     this.bookId,
     this.errorMessage,
-    this.issues,
-  );
+    this.issues, [
+    this.failure,
+    this.sourceName,
+  ]);
 
   factory ImportResult.success(String packageName, int bookId) =>
       ImportResult._(ImportStatus.success, packageName, bookId, null, const []);
@@ -49,6 +55,8 @@ class ImportResult {
 
   factory ImportResult.failure({
     String? message,
+    ImportFailure failure = ImportFailure.write,
+    String? sourceName,
     List<ImportIssue> issues = const [],
   }) {
     final resolved =
@@ -56,7 +64,15 @@ class ImportResult {
         (issues.isEmpty
             ? 'Import failed.'
             : PackageFormatException(issues).summary);
-    return ImportResult._(ImportStatus.failure, '', null, resolved, issues);
+    return ImportResult._(
+      ImportStatus.failure,
+      '',
+      null,
+      resolved,
+      issues,
+      failure,
+      sourceName,
+    );
   }
 
   bool get isSuccess => status == ImportStatus.success;
@@ -113,15 +129,25 @@ class PackageService {
       final ext = p.extension(file.path).replaceAll('.', '').toLowerCase();
       if (!supportedExtensions.contains(ext)) {
         return ImportResult.failure(
+          failure: ImportFailure.type,
           message: 'Invalid file type. Please select a .ezp file.',
         );
       }
 
       onProgress?.call(ImportPhase.readingFile, 0.1);
+      if (await file.length() > _preparer.limits.maxArchiveBytes) {
+        return ImportResult.failure(
+          failure: ImportFailure.size,
+          message: 'Package is too large.',
+        );
+      }
       final bytes = await file.readAsBytes();
       return await importArchiveBytes(bytes, fileName, onProgress: onProgress);
     } catch (error) {
-      return ImportResult.failure(message: 'Failed to import package: $error');
+      return ImportResult.failure(
+        failure: ImportFailure.read,
+        message: 'Failed to import package: $error',
+      );
     }
   }
 
@@ -138,7 +164,12 @@ class PackageService {
         title: dialogTitle,
       );
     } catch (error) {
-      return [ImportResult.failure(message: 'Picker error: $error')];
+      return [
+        ImportResult.failure(
+          failure: ImportFailure.read,
+          message: 'Picker error: $error',
+        ),
+      ];
     }
 
     final results = <ImportResult>[];
@@ -155,6 +186,8 @@ class PackageService {
       results.add(
         result.isFailure && files.length > 1
             ? ImportResult.failure(
+                sourceName: p.basename(file.path),
+                failure: result.failure!,
                 message: '${p.basename(file.path)}: ${result.errorMessage}',
                 issues: result.issues,
               )
@@ -184,6 +217,7 @@ class PackageService {
       final result = await _preparer.prepare(bytes: bytes, packagesRoot: root);
       if (!result.isSuccess) {
         return ImportResult.failure(
+          failure: ImportFailure.archive,
           message: result.errorMessage,
           issues: result.issues,
         );
@@ -266,14 +300,6 @@ class PackageService {
     }
   }
 
-  /// Fast check used at startup to determine whether interrupted import
-  /// reconciliation must block the first frame or can run asynchronously.
-  Future<bool> hasPendingImports() async {
-    final root = await packagesRoot();
-    final pendingDirectory = Directory(p.join(root.path, '.pending'));
-    return pendingDirectory.exists();
-  }
-
   /// Reconciles imports interrupted by process death and removes orphan asset
   /// directories. Runs once at startup before the library is displayed.
   Future<void> reconcilePendingImports() async {
@@ -347,10 +373,8 @@ class PackageService {
   }
 
   Future<void> purgeAllPackages() async {
-    try {
-      final root = await packagesRoot();
-      if (await root.exists()) await root.delete(recursive: true);
-    } catch (_) {}
+    final root = await packagesRoot();
+    if (await root.exists()) await root.delete(recursive: true);
   }
 
   static Future<void> _deleteIfEmpty(Directory directory) async {

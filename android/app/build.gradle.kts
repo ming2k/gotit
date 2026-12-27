@@ -99,13 +99,20 @@ fun matchesFlutterTarget(actualTarget: String, expectedRelativePath: String): Bo
     return resolvedFile == expectedFile
 }
 
-fun isIntegrationTestTarget(actualTarget: String): Boolean {
+fun isIntegrationTestTarget(actualTarget: String, debug: Boolean): Boolean {
     val integrationDir = File(repoRootDir, "integration_test").canonicalFile
     val candidate = File(actualTarget)
     val resolvedFile = if (candidate.isAbsolute) {
         candidate.canonicalFile
     } else {
         File(repoRootDir, actualTarget).canonicalFile
+    }
+    // Flutter test wraps each device suite in a generated Dart entrypoint.
+    // Only the debug dev variant can build this exact listener path.
+    if (debug && resolvedFile.parentFile == File(repoRootDir, "build/test").canonicalFile &&
+        Regex("""listener_[0-9]+\.dart""").matches(resolvedFile.name)
+    ) {
+        return true
     }
     val rootPrefix = integrationDir.path + File.separator
     return resolvedFile.path.startsWith(rootPrefix) && resolvedFile.name.endsWith(".dart")
@@ -129,7 +136,8 @@ tasks.configureEach {
             val target = project.findProperty("target")?.toString()
                 ?: flutter.target
                 ?: "lib/main.dart"
-            val allowIntegrationTarget = !name.endsWith("Release") && isIntegrationTestTarget(target)
+            val allowIntegrationTarget = !name.endsWith("Release") &&
+                isIntegrationTestTarget(target, debug = name == "compileFlutterBuildDevDebug")
             if (!matchesFlutterTarget(target, "lib/main_dev.dart") && !allowIntegrationTarget) {
                 throw GradleException(
                     "The dev flavor must be built with '-t lib/main_dev.dart' (got '$target')."

@@ -6,13 +6,19 @@ class ChatRepository {
 
   ChatRepository(this._db);
 
-  Future<List<ChatSession>> getChatSessions(int questionId) async {
+  Future<List<ChatSession>> getChatSessions(
+    int questionId, {
+    bool withMessagesOnly = false,
+  }) async {
     final db = await _db.database;
     final rows = await db.query(
       'ai_chat_sessions',
-      where: 'questionId = ?',
+      where: withMessagesOnly
+          ? 'questionId = ? AND EXISTS (SELECT 1 FROM ai_chat_history '
+                'WHERE sessionId = ai_chat_sessions.id)'
+          : 'questionId = ?',
       whereArgs: [questionId],
-      orderBy: 'createdAt DESC',
+      orderBy: 'createdAt DESC, id DESC',
     );
     return rows.map((r) => ChatSession.fromMap(r)).toList();
   }
@@ -82,9 +88,32 @@ class ChatRepository {
     return message.copyWith(id: id);
   }
 
-  Future<void> deleteMessage(int messageId) async {
+  /// Commit a reply and supersede its earlier attempt in one transaction.
+  /// A failed write must never erase the last readable reply.
+  Future<List<ChatMessage>> saveReply(
+    int sessionId,
+    List<ChatMessage> messages, {
+    required Set<int> replaceIds,
+  }) async {
     final db = await _db.database;
-    await db.delete('ai_chat_history', where: 'id = ?', whereArgs: [messageId]);
+    return db.transaction((txn) async {
+      for (final id in replaceIds) {
+        await txn.delete(
+          'ai_chat_history',
+          where: 'sessionId = ? AND id = ? AND isUser = 0',
+          whereArgs: [sessionId, id],
+        );
+      }
+      final saved = <ChatMessage>[];
+      for (final message in messages) {
+        if (message.isUser || message.sessionId != sessionId) {
+          throw ArgumentError('Reply must belong to the active session');
+        }
+        final id = await txn.insert('ai_chat_history', message.toMap());
+        saved.add(message.copyWith(id: id));
+      }
+      return saved;
+    });
   }
 
   Future<void> clearBookChats(int bookId) async {

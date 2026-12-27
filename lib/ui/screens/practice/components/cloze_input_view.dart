@@ -11,7 +11,10 @@ class ClozeInputView extends StatefulWidget {
   final Question question;
   final List<String> responses;
   final bool showAnswer;
-  final void Function(List<String> responses)? onSubmit;
+
+  /// Practice can grade explicitly. Tests only collect drafts until hand-in.
+  final ValueChanged<List<String>>? onSubmit;
+  final ValueChanged<List<String>>? onDraftChanged;
 
   const ClozeInputView({
     super.key,
@@ -19,6 +22,7 @@ class ClozeInputView extends StatefulWidget {
     required this.responses,
     required this.showAnswer,
     this.onSubmit,
+    this.onDraftChanged,
   });
 
   @override
@@ -32,6 +36,12 @@ class ClozeInputView extends StatefulWidget {
       ..add(IntProperty('responseCount', responses.length))
       ..add(
         FlagProperty('showAnswer', value: showAnswer, ifTrue: 'answer shown'),
+      )
+      ..add(
+        ObjectFlagProperty<ValueChanged<List<String>>>.has(
+          'onDraftChanged',
+          onDraftChanged,
+        ),
       )
       ..add(
         ObjectFlagProperty<void Function(List<String>)>.has(
@@ -66,11 +76,21 @@ class _ClozeInputViewState extends State<ClozeInputView> {
   void didUpdateWidget(covariant ClozeInputView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.question.id != oldWidget.question.id ||
-        !listEquals(widget.responses, oldWidget.responses)) {
+        _controllers.length !=
+            (widget.question.answer.isEmpty
+                ? 1
+                : widget.question.answer.length)) {
       for (final c in _controllers) {
         c.dispose();
       }
       _initParts();
+    } else if (!listEquals(widget.responses, oldWidget.responses)) {
+      // A parent may echo each draft. Preserve the selection and IME
+      // composing range unless the value actually changed externally.
+      for (final (i, controller) in _controllers.indexed) {
+        final text = i < widget.responses.length ? widget.responses[i] : '';
+        if (controller.text != text) controller.text = text;
+      }
     }
   }
 
@@ -80,6 +100,16 @@ class _ClozeInputViewState extends State<ClozeInputView> {
       c.dispose();
     }
     super.dispose();
+  }
+
+  bool get _editable =>
+      widget.onSubmit != null || widget.onDraftChanged != null;
+
+  void _edited(String _) {
+    final values = [for (final c in _controllers) c.text];
+    widget.onDraftChanged?.call(
+      values.any((v) => v.trim().isNotEmpty) ? values : const [],
+    );
   }
 
   void _submit() {
@@ -111,7 +141,8 @@ class _ClozeInputViewState extends State<ClozeInputView> {
                 child: TextField(
                   key: AppKeys.clozeInputField(0),
                   controller: _controllers.first,
-                  enabled: widget.onSubmit != null,
+                  enabled: _editable,
+                  onChanged: _edited,
                   textInputAction: TextInputAction.done,
                   onSubmitted: (_) => _submit(),
                   decoration: InputDecoration(
@@ -120,11 +151,13 @@ class _ClozeInputViewState extends State<ClozeInputView> {
                   ),
                 ),
               ),
-              IconButton.filled(
-                key: AppKeys.clozeSubmitButton,
-                onPressed: widget.onSubmit != null ? _submit : null,
-                icon: const Icon(AppIcons.send),
-              ),
+              if (widget.onSubmit != null)
+                IconButton.filled(
+                  tooltip: context.l10n.submitAnswers,
+                  key: AppKeys.clozeSubmitButton,
+                  onPressed: _submit,
+                  icon: const Icon(AppIcons.send),
+                ),
             ],
           ),
         );
@@ -173,7 +206,8 @@ class _ClozeInputViewState extends State<ClozeInputView> {
                       child: TextField(
                         key: AppKeys.clozeInputField(i),
                         controller: _controllers[i],
-                        enabled: widget.onSubmit != null,
+                        enabled: _editable,
+                        onChanged: _edited,
                         textInputAction: i == _expectedParts.length - 1
                             ? TextInputAction.done
                             : TextInputAction.next,
@@ -194,19 +228,21 @@ class _ClozeInputViewState extends State<ClozeInputView> {
               ),
             ),
           ],
-          const SizedBox(height: 4),
-          FilledButton.icon(
-            key: AppKeys.clozeSubmitButton,
-            style: FilledButton.styleFrom(
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
+          if (widget.onSubmit != null) ...[
+            const SizedBox(height: 4),
+            FilledButton.icon(
+              key: AppKeys.clozeSubmitButton,
+              style: FilledButton.styleFrom(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
               ),
+              onPressed: _submit,
+              icon: const Icon(AppIcons.check),
+              label: Text(context.l10n.submitAnswers),
             ),
-            onPressed: widget.onSubmit != null ? _submit : null,
-            icon: const Icon(AppIcons.check),
-            label: Text(context.l10n.submitAnswers),
-          ),
+          ],
         ],
       );
     }

@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gotit/core/constants/app_keys.dart';
 import 'package:gotit/data/models/node.dart';
+import 'package:gotit/data/models/practice_progress.dart';
 import 'package:gotit/data/models/question.dart';
 import 'package:gotit/data/models/user_answer.dart';
 import 'package:gotit/ui/common/confirmation_dialog.dart';
@@ -255,9 +256,11 @@ void main() {
             context: context,
             isScrollControlled: true,
             builder: (_) => OverviewSheet(
-              totalQuestions: 120,
+              items: List.generate(
+                120,
+                (i) => (status: QuestionStatus.values[i % 4], starred: true),
+              ),
               currentIndex: 57,
-              getStatus: (i) => QuestionStatus.values[i % 4],
               onSelectQuestion: (_) {},
             ),
           ),
@@ -274,6 +277,41 @@ void main() {
         await tester.pumpAndSettle();
         final cell = tester.getSize(first);
         expect(cell.shortestSide, greaterThanOrEqualTo(48));
+      });
+
+      testWidgets('Practice summary supports long counts ($variant)', (
+        tester,
+      ) async {
+        await present(
+          tester,
+          (context) => showModalBottomSheet<OverviewAction>(
+            context: context,
+            isScrollControlled: true,
+            builder: (_) => OverviewSheet(
+              items: List.filled(120, (
+                status: QuestionStatus.wrong,
+                starred: true,
+              )),
+              currentIndex: 119,
+              completedRound: const PracticeProgress(
+                studiedCount: 120,
+                gradedCount: 120,
+                correctCount: 0,
+              ),
+              onSelectQuestion: (_) {},
+            ),
+          ),
+        );
+        for (final key in [
+          AppKeys.practiceRetryMistakes,
+          AppKeys.practiceFinish,
+        ]) {
+          final button = find.byKey(key);
+          await tester.ensureVisible(button);
+          await tester.pumpAndSettle();
+          expect(tester.getSize(button).height, greaterThanOrEqualTo(48));
+          expect(button.hitTestable(), findsOneWidget);
+        }
       });
 
       testWidgets('NodePickerSheet lays out ($variant)', (tester) async {

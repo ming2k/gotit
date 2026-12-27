@@ -7,9 +7,9 @@ import '../../../core/theme/app_icons.dart';
 import '../../../data/database/app_database.dart';
 import '../../../data/models/book.dart';
 import '../../../data/models/node.dart';
+import '../../../data/models/practice_progress.dart';
 import '../../../data/models/practice_scope.dart';
 import '../../../data/models/study_session.dart';
-import '../../../data/models/user_answer.dart';
 import '../../../data/repositories/book_repository.dart';
 import '../../../data/repositories/chat_repository.dart';
 import '../../../data/repositories/node_repository.dart';
@@ -54,7 +54,7 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
   Book? _book;
   List<Node> _nodes = [];
   StudySession? _activePractice;
-  Map<int, UserAnswer> _answers = {};
+  PracticeProgress _progress = PracticeProgress.empty;
   bool _isLoading = true;
   String? _loadError;
 
@@ -88,18 +88,18 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
         return;
       }
 
-      final nodes = await _nodeRepo.getNodes(widget.bookId);
-      final active = await _sessionRepo.getLatestActivePractice([
-        widget.bookId,
-      ]);
-      final answers = await _answerRepo.getUserAnswers(widget.bookId);
+      final (nodes, active, progress) = await (
+        _nodeRepo.getNodes(widget.bookId),
+        _sessionRepo.getLatestActivePractice([widget.bookId]),
+        _answerRepo.getProgressSummaries([widget.bookId]),
+      ).wait;
 
       if (!mounted) return;
       setState(() {
         _book = book;
         _nodes = nodes;
         _activePractice = active[widget.bookId];
-        _answers = answers;
+        _progress = progress[widget.bookId] ?? PracticeProgress.empty;
         _isLoading = false;
       });
     } catch (error) {
@@ -150,7 +150,7 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
     if (!confirmed || !mounted) return;
     await _answerRepo.clearBookProgress(widget.bookId);
     if (!mounted) return;
-    setState(() => _answers = {});
+    setState(() => _progress = PracticeProgress.empty);
     widget.onUpdated?.call();
   }
 
@@ -207,13 +207,6 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
 
     final book = _book!;
     final totalQuestions = book.totalQuestions;
-    final answeredCount = _answers.length;
-    final correctCount = _answers.values
-        .where((a) => a.isCorrect == true)
-        .length;
-    final accuracy = answeredCount > 0
-        ? (correctCount / answeredCount * 100).round()
-        : 0;
 
     return Scaffold(
       appBar: AppBar(
@@ -231,7 +224,7 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
               PopupMenuItem(
                 key: AppKeys.bookDetailResetAnswers,
                 value: 'reset',
-                enabled: _answers.isNotEmpty,
+                enabled: _progress.studiedCount > 0,
                 child: Text(context.l10n.resetAllQuestions),
               ),
               const PopupMenuDivider(),
@@ -361,35 +354,7 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
 
           // Learning Stats Section
           _SectionHeader(title: context.l10n.learningOverview),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Row(
-              children: [
-                Expanded(
-                  child: MetricCard(
-                    label: context.l10n.answered,
-                    value: '$answeredCount/$totalQuestions',
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: MetricCard(
-                    label: context.l10n.correct,
-                    value: '$correctCount',
-                    valueColor: theme.colorScheme.tertiary,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: MetricCard(
-                    label: context.l10n.accuracy,
-                    value: '$accuracy%',
-                    valueColor: theme.colorScheme.primary,
-                  ),
-                ),
-              ],
-            ),
-          ),
+          _buildProgress(totalQuestions),
 
           // Chapter / Node Tree Section
           _SectionHeader(title: context.l10n.chaptersSections),
@@ -404,6 +369,54 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
           else
             _buildNodeTree(_nodes),
         ],
+      ),
+    );
+  }
+
+  Widget _buildProgress(int total) {
+    final theme = Theme.of(context);
+    final l10n = context.l10n;
+    final metrics = [
+      MetricCard(
+        label: l10n.studied,
+        value: '${_progress.studiedCount}/$total',
+      ),
+      if (_progress.viewedCount > 0)
+        MetricCard(label: l10n.viewed, value: '${_progress.viewedCount}'),
+      if (_progress.accuracy case final accuracy?) ...[
+        MetricCard(
+          label: l10n.correct,
+          value: '${_progress.correctCount}/${_progress.gradedCount}',
+          valueColor: theme.colorScheme.tertiary,
+        ),
+        MetricCard(
+          label: l10n.accuracy,
+          value: '$accuracy%',
+          valueColor: theme.colorScheme.primary,
+        ),
+      ],
+    ];
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          // Use fewer columns for large text. A mixed bank keeps its four
+          // metrics balanced in a square when they do not fit on one line.
+          final minWidth = MediaQuery.textScalerOf(context).scale(104);
+          final capacity = (constraints.maxWidth + 8) ~/ (minWidth + 8);
+          final columns = metrics.length == 4 && capacity == 3
+              ? 2
+              : capacity.clamp(1, metrics.length);
+          final width = (constraints.maxWidth + 8) / columns - 8;
+          return Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final metric in metrics)
+                SizedBox(width: width, child: metric),
+            ],
+          );
+        },
       ),
     );
   }

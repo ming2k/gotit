@@ -12,6 +12,7 @@ class PracticeActionBar extends StatelessWidget {
     super.key,
     required this.needsCheck,
     required this.isLast,
+    this.hasSummary = false,
     required this.onPrevious,
     required this.onNext,
     required this.onCheck,
@@ -23,8 +24,9 @@ class PracticeActionBar extends StatelessWidget {
 
   final bool needsCheck;
   final bool isLast;
+  final bool hasSummary;
   final VoidCallback? onPrevious;
-  final VoidCallback onNext;
+  final VoidCallback? onNext;
   final VoidCallback? onCheck;
   final VoidCallback onTutor;
   final ConfettiController? confetti;
@@ -37,6 +39,7 @@ class PracticeActionBar extends StatelessWidget {
     properties
       ..add(FlagProperty('needsCheck', value: needsCheck, ifTrue: 'check'))
       ..add(FlagProperty('isLast', value: isLast, ifTrue: 'last'))
+      ..add(FlagProperty('hasSummary', value: hasSummary, ifTrue: 'summary'))
       ..add(
         FlagProperty('confetti', value: confetti != null, ifTrue: 'enabled'),
       )
@@ -95,7 +98,11 @@ class PracticeActionBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = context.l10n;
     final theme = Theme.of(context);
-    final nextLabel = isLast ? strings.overview : strings.next;
+    final nextLabel = hasSummary
+        ? strings.summary
+        : isLast
+        ? strings.overview
+        : strings.next;
     return SafeArea(
       top: false,
       child: Padding(

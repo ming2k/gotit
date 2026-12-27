@@ -137,7 +137,7 @@ The build system actively blocks flavor/entrypoint mix-ups and insecure release 
 | :--- | :--- | :--- |
 | Running `flutter run` / `flutter build` without `-t` | Flutter CLI | `Target file "lib/main.dart" not found.` |
 | Omitting `--flavor` on Android / iOS | Gradle / Xcode | Refuses ambiguous flavorless build |
-| Passing `-t lib/main_dev.dart` with `--flavor prod` (or any non-`lib/main_dev.dart` target with `devRelease` / non-integration `devDebug`) | `android/app/build.gradle.kts` & Dart startup assertion | Rejects mismatched entrypoint (`dev` debug/profile builds also accept `integration_test/*.dart`) |
+| Using a Dart entrypoint for the wrong flavor | `android/app/build.gradle.kts` and the Dart startup assertion | Rejects the build. Dev debug and profile accept `integration_test/*.dart`. Dev debug also accepts the Flutter runner’s generated `build/test/listener_<number>.dart`. |
 | Building `prodRelease` without `android/key.properties` | `android/app/build.gradle.kts` | Refuses debug-signed or unsigned prod release |
 
 ---
@@ -157,8 +157,9 @@ The build system actively blocks flavor/entrypoint mix-ups and insecure release 
   3. Builds an obfuscated `app-prod-release.aab` with `--split-debug-info` and `SENTRY_DSN`
   4. Uploads debug symbols with `tool/upload_symbols.sh` (mandatory when `SENTRY_DSN` is set; needs `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT`)
   5. Keeps symbols and the obfuscation map as a private 90-day workflow artifact (`android-symbols-<tag>`); they are never attached to the public release
-  6. Generates `app-prod-release.aab.sha256` and attaches the bundle and checksum to the GitHub Release
-  7. Runs an unsigned `prod` iOS release compile check on `macOS`
+  6. Generates `app-prod-release.aab.sha256` and stores it with the Android bundle in the workflow artifact
+  7. Runs the unsigned `prod` iOS release compile on macOS in parallel with Android
+  8. Starts `publish` only after both jobs succeed. This job alone has write permission. It downloads the Android artifact, verifies the checksum and attaches the bundle and checksum to the GitHub release.
 
 ### Release Gate
 

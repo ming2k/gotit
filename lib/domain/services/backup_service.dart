@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:archive/archive_io.dart';
 import 'package:crypto/crypto.dart';
@@ -11,6 +12,7 @@ import '../../data/database/app_database.dart';
 import '../../data/models/backup_manifest.dart';
 import '../../platform/app_paths.dart';
 import 'package_service.dart';
+import 'restore_journal.dart';
 
 enum BackupPhase {
   creatingSnapshot,
@@ -24,10 +26,24 @@ enum BackupPhase {
   restoreComplete,
 }
 
+enum BackupFailure {
+  invalidArchive,
+  unsupportedVersion,
+  sizeLimit,
+  exportFailed,
+  installFailed,
+  recoveryRequired,
+  cancelled,
+}
+
 class BackupException implements Exception {
+  final BackupFailure kind;
   final String message;
 
-  const BackupException(this.message);
+  const BackupException(
+    this.message, {
+    this.kind = BackupFailure.invalidArchive,
+  });
 
   @override
   String toString() => message;
@@ -64,8 +80,6 @@ class BackupService {
 
   /// Upgrades a backup from an older schema in staging (ADR-0017 §2.7).
   final SchemaMigrator migrator;
-
-  File get _restoreMarker => File('$databasePath.restore-marker');
 
   static const int maxArchiveBytes = 2 * 1024 * 1024 * 1024;
   static const int maxEntries = 100000;
@@ -117,82 +131,27 @@ class BackupService {
       packagesRoot: await service.packagesRoot(),
       workRoot: workRoot,
       liveDatabase: () => database.database,
-      closeDatabase: database.close,
-      reopenDatabase: () async {
-        await database.database;
-      },
+      closeDatabase: database.suspend,
+      reopenDatabase: database.resume,
       appVersion: resolvedAppVersion,
       schemaVersion: AppDatabase.schemaVersion,
       factory: database.factory!,
     );
   }
 
-  /// Recovers files left by a process death during the narrow restore swap.
-  ///
-  /// A marker means the swap was in progress: both roots are rolled back to
-  /// their pre-restore copies. Without a marker, a leftover rollback copy is
-  /// promoted only if the live database is missing or fails `integrity_check`;
-  /// otherwise it is an obsolete copy from a completed restore.
+  /// Must run before opening the live database. Let startup fail and retry
+  /// when recovery cannot complete, preserving the journal for the next run.
   Future<void> recoverInterruptedRestore() async {
-    final databaseRollback = File('$databasePath.pre-restore');
-    final packagesRollback = Directory('${packagesRoot.path}.pre-restore');
-    final liveDatabase = File(databasePath);
-
-    if (await _restoreMarker.exists()) {
-      // The restore journal means the swap may have been interrupted at any
-      // step. Roll both roots back to the pre-restore copies when they exist;
-      // if a rollback copy was never created, the live root is still the old
-      // one and must be kept.
-      if (await databaseRollback.exists()) {
-        if (await liveDatabase.exists()) await liveDatabase.delete();
-        await databaseRollback.rename(liveDatabase.path);
-      }
-      if (await packagesRollback.exists()) {
-        if (await packagesRoot.exists()) {
-          await packagesRoot.delete(recursive: true);
-        }
-        await packagesRoot.parent.create(recursive: true);
-        await packagesRollback.rename(packagesRoot.path);
-      }
-      await _restoreMarker.delete();
-    }
-
-    if (await databaseRollback.exists()) {
-      var liveIsHealthy = false;
-      if (await liveDatabase.exists()) {
-        try {
-          final db = await factory.openDatabase(
-            liveDatabase.path,
-            options: OpenDatabaseOptions(readOnly: true, singleInstance: false),
-          );
-          try {
-            final integrity = await db.rawQuery('PRAGMA integrity_check;');
-            liveIsHealthy =
-                integrity.isNotEmpty &&
-                integrity.first.values.first?.toString().toLowerCase() == 'ok';
-          } finally {
-            await db.close();
-          }
-        } catch (_) {
-          liveIsHealthy = false;
-        }
-      }
-
-      if (!liveIsHealthy) {
-        if (await liveDatabase.exists()) await liveDatabase.delete();
-        await databaseRollback.rename(liveDatabase.path);
-      } else {
-        await databaseRollback.delete();
-      }
-    }
-
-    if (await packagesRollback.exists()) {
-      if (await packagesRoot.exists()) {
-        await packagesRollback.delete(recursive: true);
-      } else {
-        await packagesRoot.parent.create(recursive: true);
-        await packagesRollback.rename(packagesRoot.path);
-      }
+    try {
+      await RestoreJournal(
+        databasePath,
+        packagesRoot,
+      ).recover(verifyLive: (file) => _validateDatabase(file, null));
+    } catch (error) {
+      throw BackupException(
+        'Could not recover the library: $error',
+        kind: BackupFailure.recoveryRequired,
+      );
     }
   }
 
@@ -200,11 +159,13 @@ class BackupService {
     File destination, {
     void Function(BackupPhase phase, double? progress)? onProgress,
   }) async {
-    final workingDirectory = await workRoot.createTemp('gotit-export-');
+    Directory? workingDirectory;
+    Directory? outputDirectory;
     try {
+      workingDirectory = await workRoot.createTemp('gotit-export-');
       onProgress?.call(BackupPhase.creatingSnapshot, 0.05);
       final snapshot = File(p.join(workingDirectory.path, 'quiz.db'));
-      await _vacuumInto(snapshot);
+      await _createSnapshot(snapshot);
 
       onProgress?.call(BackupPhase.hashingSnapshot, 0.2);
       final digest = await _sha256File(snapshot);
@@ -243,16 +204,23 @@ class BackupService {
 
       onProgress?.call(BackupPhase.packingArchive, 0.45);
       await destination.parent.create(recursive: true);
-      if (await destination.exists()) await destination.delete();
-
+      // Keep the previous export intact until all bytes have been written.
+      // Stage beside the destination so publishing is a same-volume rename.
+      outputDirectory = await destination.parent.createTemp('gotit-output-');
+      final archiveFile = File(p.join(outputDirectory.path, 'library.zip'));
       final encoder = ZipFileEncoder();
       var encoderCreated = false;
       try {
-        encoder.create(destination.path);
+        encoder.create(archiveFile.path);
         encoderCreated = true;
-        encoder.addArchiveFile(
-          ArchiveFile.string('manifest.json', jsonEncode(manifest.toJson())),
+        final metadata = ArchiveFile.string(
+          'manifest.json',
+          jsonEncode(manifest.toJson()),
         );
+        var entryCount = 2;
+        var unpackedBytes = metadata.size + await snapshot.length();
+        _checkLimits(entryCount, unpackedBytes);
+        encoder.addArchiveFile(metadata);
         await encoder.addFile(snapshot, 'quiz.db');
 
         final total = hashes.isEmpty ? 1 : hashes.length;
@@ -265,6 +233,9 @@ class BackupService {
             followLinks: false,
           )) {
             if (entity is! File) continue;
+            ++entryCount;
+            unpackedBytes += await entity.length();
+            _checkLimits(entryCount, unpackedBytes);
             final relative = p
                 .relative(entity.path, from: assetDirectory.path)
                 .replaceAll(r'\', '/');
@@ -279,21 +250,25 @@ class BackupService {
         if (encoderCreated) await encoder.close();
       }
 
-      onProgress?.call(BackupPhase.complete, 1);
-      final size = await destination.length();
-      if (size > maxArchiveBytes) {
-        await destination.delete();
-        throw const BackupException('Backup exceeds the maximum archive size.');
+      if (await archiveFile.length() > maxArchiveBytes) {
+        throw const BackupException(
+          'Backup exceeds the maximum archive size.',
+          kind: BackupFailure.sizeLimit,
+        );
       }
+      onProgress?.call(BackupPhase.complete, 1);
+      await archiveFile.rename(destination.path);
       return BackupExportResult(destination, manifest);
     } on BackupException {
       rethrow;
     } catch (error) {
-      throw BackupException('Backup export failed: $error');
+      throw BackupException(
+        'Backup export failed: $error',
+        kind: BackupFailure.exportFailed,
+      );
     } finally {
-      try {
-        await workingDirectory.delete(recursive: true);
-      } catch (_) {}
+      await _discard(outputDirectory);
+      await _discard(workingDirectory);
     }
   }
 
@@ -301,27 +276,28 @@ class BackupService {
     File backup, {
     void Function(BackupPhase phase, double? progress)? onProgress,
   }) async {
-    if (!await backup.exists()) {
-      throw const BackupException('Backup file does not exist.');
-    }
-    if (await backup.length() > maxArchiveBytes) {
-      throw const BackupException('Backup exceeds the maximum archive size.');
-    }
-
-    final workingDirectory = await workRoot.createTemp('gotit-restore-');
-    final staged = Directory(p.join(workingDirectory.path, 'staged'));
-    await staged.create(recursive: true);
-
+    Directory? workingDirectory;
     try {
-      onProgress?.call(BackupPhase.readingArchive, 0.05);
-      final input = InputFileStream(backup.path);
-      try {
-        final archive = ZipDecoder().decodeStream(input);
-        _validateArchive(archive);
-        await _extractArchive(archive, staged);
-      } finally {
-        await input.close();
+      if (!await backup.exists()) {
+        throw const BackupException('Backup file does not exist.');
       }
+      if (await backup.length() > maxArchiveBytes) {
+        throw const BackupException(
+          'Backup exceeds the maximum archive size.',
+          kind: BackupFailure.sizeLimit,
+        );
+      }
+
+      workingDirectory = await workRoot.createTemp('gotit-restore-');
+      final staged = Directory(p.join(workingDirectory.path, 'staged'));
+      await staged.create(recursive: true);
+      onProgress?.call(BackupPhase.readingArchive, 0.05);
+      final backupPath = backup.path;
+      final stagedPath = staged.path;
+      await Isolate.run(
+        () => _extractArchive(backupPath, stagedPath),
+        debugName: 'backup-restore',
+      );
 
       final manifestFile = File(p.join(staged.path, 'manifest.json'));
       if (!await manifestFile.exists()) {
@@ -329,9 +305,17 @@ class BackupService {
       }
       final BackupManifest manifest;
       try {
-        manifest = BackupManifest.fromJson(
-          jsonDecode(await manifestFile.readAsString()),
-        );
+        final json = jsonDecode(await manifestFile.readAsString());
+        if (json is Map &&
+            json['format'] == BackupManifest.formatName &&
+            json['version'] is int &&
+            json['version'] != BackupManifest.formatVersion) {
+          throw const BackupException(
+            'Unsupported backup format version.',
+            kind: BackupFailure.unsupportedVersion,
+          );
+        }
+        manifest = BackupManifest.fromJson(json);
       } on FormatException catch (error) {
         throw BackupException(error.message);
       }
@@ -342,6 +326,7 @@ class BackupService {
           'This backup uses database schema v${manifest.schemaVersion}; '
           'this build supports v1 to v$schemaVersion. Update the app to '
           'restore it.',
+          kind: BackupFailure.unsupportedVersion,
         );
       }
 
@@ -359,191 +344,283 @@ class BackupService {
       }
       await _validateDatabase(stagedDatabase, manifest.schemaVersion);
       if (manifest.schemaVersion < schemaVersion) {
-        await _upgradeStagedDatabase(stagedDatabase, manifest.schemaVersion);
+        await _upgradeStagedDatabase(stagedDatabase);
         await _validateDatabase(stagedDatabase, schemaVersion);
       }
 
+      await _requireEmptyWal(stagedDatabase.path);
       onProgress?.call(BackupPhase.installingBackup, 0.7);
-      await _install(staged, stagedDatabase, manifest);
+      await _install(staged, stagedDatabase);
 
-      onProgress?.call(BackupPhase.restoreComplete, 1);
+      // An observer cannot cancel or undo a committed restore.
+      try {
+        onProgress?.call(BackupPhase.restoreComplete, 1);
+      } catch (_) {
+        // The UI must still refresh the library after a successful commit.
+      }
       return BackupRestoreResult(manifest);
     } on BackupException {
       rethrow;
+    } on FileSystemException catch (error) {
+      throw BackupException(
+        'Backup storage is unavailable: $error',
+        kind: BackupFailure.installFailed,
+      );
     } catch (error) {
       throw BackupException('Restore failed: $error');
     } finally {
-      try {
-        await workingDirectory.delete(recursive: true);
-      } catch (_) {}
+      await _discard(workingDirectory);
     }
   }
 
-  Future<void> _vacuumInto(File snapshot) async {
-    if (await snapshot.exists()) await snapshot.delete();
-    final db = await liveDatabase();
-    final escaped = snapshot.path.replaceAll("'", "''");
-    await db.execute("VACUUM INTO '$escaped';");
+  static Future<void> _discard(Directory? directory) async {
+    try {
+      await directory?.delete(recursive: true);
+    } on FileSystemException {
+      // Cleanup must never change the outcome of the operation.
+    }
   }
 
-  Future<void> _install(
-    Directory staged,
-    File stagedDatabase,
-    BackupManifest manifest,
-  ) async {
-    final liveDatabaseFile = File(databasePath);
-    final databaseRollback = File('$databasePath.pre-restore');
-    final packagesRollback = Directory('${packagesRoot.path}.pre-restore');
-    final stagedPackages = Directory(p.join(staged.path, 'packages'));
+  Future<void> _createSnapshot(File snapshot) async {
+    final db = await liveDatabase();
+    final rows = await db.rawQuery('SELECT sqlite_version()');
+    final version = (rows.single.values.single as String).split('.');
+    final major = int.parse(version[0]);
+    final minor = int.parse(version[1]);
+    if (major > 3 || (major == 3 && minor >= 27)) {
+      final escaped = snapshot.path.replaceAll("'", "''");
+      await db.execute("VACUUM INTO '$escaped';");
+      return;
+    }
 
-    var databaseMoved = false;
-    var packagesMoved = false;
-
-    await closeDatabase();
+    // Older Android releases ship SQLite without VACUUM INTO. Checkpoint and
+    // close under the same exclusive operation used by restore. Compact only
+    // the offline copy, so free pages never enter the archive.
+    await _checkpoint(db);
     try {
-      await _restoreMarker.writeAsString(
-        jsonEncode({'startedAt': DateTime.now().toUtc().toIso8601String()}),
-        flush: true,
+      await closeDatabase();
+      await _requireEmptyWal(databasePath);
+      await File(databasePath).copy(snapshot.path);
+    } finally {
+      try {
+        await reopenDatabase();
+      } catch (error) {
+        throw BackupException(
+          'Could not reopen library after export: $error',
+          kind: BackupFailure.recoveryRequired,
+        );
+      }
+    }
+    final offline = await factory.openDatabase(
+      snapshot.path,
+      options: OpenDatabaseOptions(singleInstance: false),
+    );
+    try {
+      await offline.rawQuery('PRAGMA journal_mode = DELETE;');
+      await offline.execute('VACUUM;');
+    } finally {
+      await offline.close();
+    }
+    await _requireEmptyWal(snapshot.path);
+  }
+
+  static Future<void> _checkpoint(Database db) async {
+    final result = await db.rawQuery('PRAGMA wal_checkpoint(TRUNCATE);');
+    final row = result.single;
+    if (row['busy'] != 0 || row['log'] != row['checkpointed']) {
+      throw StateError('SQLite checkpoint did not complete.');
+    }
+  }
+
+  static Future<void> _requireEmptyWal(String path) async {
+    final wal = File('$path-wal');
+    if (await wal.exists() && await wal.length() > 0) {
+      throw StateError('SQLite still has outstanding WAL frames.');
+    }
+  }
+
+  Future<void> _install(Directory staged, File stagedDatabase) async {
+    final journal = RestoreJournal(databasePath, packagesRoot);
+    if (await journal.pending) {
+      throw const BackupException(
+        'A previous restore is still pending.',
+        kind: BackupFailure.recoveryRequired,
       );
-      // Closing the last SQLite connection normally checkpoints and removes
-      // these, but a stale sidecar must never be replayed into the restored
-      // database if the platform left one behind.
-      await _deleteDatabaseSidecars();
+    }
 
-      if (await databaseRollback.exists()) await databaseRollback.delete();
-      if (await liveDatabaseFile.exists()) {
-        await liveDatabaseFile.rename(databaseRollback.path);
-        databaseMoved = true;
-      }
-      await stagedDatabase.copy(liveDatabaseFile.path);
+    try {
+      await _checkpoint(await liveDatabase());
+      await journal.prepare();
+    } catch (error) {
+      throw BackupException(
+        'Could not prepare restore: $error',
+        kind: BackupFailure.installFailed,
+      );
+    }
 
-      if (await packagesRollback.exists()) {
-        await packagesRollback.delete(recursive: true);
-      }
-      if (await packagesRoot.exists()) {
-        await packagesRoot.rename(packagesRollback.path);
-        packagesMoved = true;
-      }
-      await packagesRoot.parent.create(recursive: true);
-      if (await stagedPackages.exists()) {
-        await _moveDirectory(stagedPackages, packagesRoot);
-      } else {
-        await packagesRoot.create(recursive: true);
-      }
-
+    try {
+      await closeDatabase();
+      await _requireEmptyWal(databasePath);
+      await journal.install(
+        stagedDatabase,
+        Directory(p.join(staged.path, 'packages')),
+      );
       await reopenDatabase();
-
-      await _restoreMarker.delete();
-      if (await databaseRollback.exists()) {
-        await databaseRollback.delete();
-      }
-      if (await packagesRollback.exists()) {
-        await packagesRollback.delete(recursive: true);
-      }
+      await _validateConnection(await liveDatabase(), schemaVersion);
+      await journal.commit();
     } catch (error) {
       try {
         await closeDatabase();
-        if (databaseMoved && await liveDatabaseFile.exists()) {
-          await liveDatabaseFile.delete();
-        }
-        if (databaseMoved && await databaseRollback.exists()) {
-          await databaseRollback.rename(liveDatabaseFile.path);
-        }
-        if (packagesMoved && await packagesRoot.exists()) {
-          await packagesRoot.delete(recursive: true);
-        }
-        if (packagesMoved && await packagesRollback.exists()) {
-          await packagesRoot.parent.create(recursive: true);
-          await packagesRollback.rename(packagesRoot.path);
-        }
-        if (await _restoreMarker.exists()) await _restoreMarker.delete();
+        await journal.rollBack();
         await reopenDatabase();
-      } catch (_) {
-        // Keep the original error; the next launch will surface a startup
-        // failure rather than silently opening a partial restore.
+      } catch (recoveryError) {
+        throw BackupException(
+          'Restore interrupted: $error. Recovery failed: $recoveryError',
+          kind: BackupFailure.recoveryRequired,
+        );
       }
       throw BackupException(
-        'Could not install backup for schema v${manifest.schemaVersion}: $error',
+        'Could not install backup: $error',
+        kind: BackupFailure.installFailed,
+      );
+    }
+
+    // Never enter rollback after commit, even if cleanup is interrupted.
+    await journal.cleanUp();
+  }
+
+  static void _extractArchive(String backupPath, String stagedPath) {
+    final input = InputFileStream(backupPath);
+    try {
+      final decoder = ZipDecoder();
+      final archive = decoder.decodeStream(input, verify: true);
+      // The decoder coalesces duplicate paths. Validate against the original
+      // headers too, so no later entry can silently replace a previous one.
+      if (archive.length != decoder.directory.fileHeaders.length) {
+        throw const BackupException('Duplicate paths in backup.');
+      }
+      _validateArchive(archive);
+      for (final file in archive.files) {
+        if (!file.isFile) continue;
+        final out = File(p.join(stagedPath, file.name.replaceAll(r'\', '/')));
+        if (!p.isWithin(stagedPath, out.path)) {
+          throw const BackupException('Backup entry escapes staging root.');
+        }
+        out.parent.createSync(recursive: true);
+        final stream = OutputFileStream(out.path);
+        try {
+          file.writeContent(stream);
+        } finally {
+          stream.closeSync();
+        }
+      }
+    } finally {
+      input.closeSync();
+    }
+  }
+
+  /// Apply the same bounds in both directions so every export fits the
+  /// reader's limits, even when a large library compresses extremely well.
+  static void _checkLimits(int entries, int bytes) {
+    if (entries > maxEntries) {
+      throw const BackupException(
+        'Backup contains too many entries.',
+        kind: BackupFailure.sizeLimit,
+      );
+    }
+    if (bytes > maxTotalBytes) {
+      throw const BackupException(
+        'Backup uncompressed size is too large.',
+        kind: BackupFailure.sizeLimit,
       );
     }
   }
 
-  void _validateArchive(Archive archive) {
-    if (archive.files.isEmpty) {
-      throw const BackupException('Backup archive is empty.');
-    }
-    if (archive.files.length > maxEntries) {
-      throw const BackupException('Backup contains too many entries.');
-    }
+  static void _validateArchive(Archive archive) {
     var total = 0;
+    final names = <String>{};
     for (final file in archive.files) {
-      if (!_isSafeEntryName(file.name)) {
+      final name = file.name.replaceAll(r'\', '/');
+      final parts = p.posix.split(name);
+      // Do not extract sidecars (e.g. quiz.db-wal) next to the digest-checked
+      // database or import journals under packages/.pending.
+      final rootFile =
+          file.isFile && (name == 'manifest.json' || name == 'quiz.db');
+      final packageEntry =
+          parts.isNotEmpty &&
+          parts.first == 'packages' &&
+          (parts.length == 1 || AppDatabase.validPackageId(parts[1])) &&
+          (!file.isFile || parts.length >= 3);
+      if ((!rootFile && !packageEntry) ||
+          file.isSymbolicLink ||
+          parts.contains('..') ||
+          parts.contains('.') ||
+          !names.add(p.posix.normalize(name))) {
         throw BackupException(
           'Backup contains an unsafe path: "${file.name}".',
         );
       }
       total += file.size;
-      if (total > maxTotalBytes) {
-        throw const BackupException('Backup uncompressed size is too large.');
-      }
+      _checkLimits(archive.length, total);
     }
-
-    final manifestEntries = archive.files
-        .where((file) => p.normalize(file.name) == 'manifest.json')
-        .toList();
-    final databaseEntries = archive.files
-        .where((file) => p.normalize(file.name) == 'quiz.db')
-        .toList();
-    if (manifestEntries.length != 1 || databaseEntries.length != 1) {
+    if (!names.containsAll({'manifest.json', 'quiz.db'})) {
       throw const BackupException(
-        'Backup must contain exactly one manifest.json and one quiz.db at its root.',
+        'Backup requires manifest.json and quiz.db at its root.',
       );
     }
   }
 
-  Future<void> _extractArchive(Archive archive, Directory root) async {
-    for (final file in archive.files) {
-      if (!file.isFile) continue;
-      final normalized = p.normalize(file.name.replaceAll(r'\', '/'));
-      final out = File(p.join(root.path, normalized));
-      if (!p.isWithin(root.path, out.path)) {
-        throw BackupException(
-          'Backup entry escapes staging root: ${file.name}',
-        );
-      }
-      await out.parent.create(recursive: true);
-      await out.writeAsBytes(file.content as List<int>, flush: true);
-    }
-  }
-
-  Future<void> _validateDatabase(File database, int expectedVersion) async {
+  Future<void> _validateDatabase(File database, int? expectedVersion) async {
+    // Older SQLite releases cannot open a WAL database read-only. The path
+    // is app-owned and no schema callbacks run here.
     final db = await factory.openDatabase(
       database.path,
-      options: OpenDatabaseOptions(readOnly: true, singleInstance: false),
+      options: OpenDatabaseOptions(singleInstance: false),
     );
     try {
-      final integrity = await db.rawQuery('PRAGMA integrity_check;');
-      if (integrity.isEmpty ||
-          integrity.first.values.first?.toString().toLowerCase() != 'ok') {
-        throw const BackupException('Backup database failed integrity_check.');
-      }
-      final versionRows = await db.rawQuery('PRAGMA user_version;');
-      final version = versionRows.isEmpty
-          ? -1
-          : (versionRows.first.values.first as num?)?.toInt() ?? -1;
-      if (version != expectedVersion) {
-        throw BackupException(
-          'Backup database reports schema v$version, expected v$expectedVersion.',
-        );
-      }
+      await _validateConnection(db, expectedVersion);
     } finally {
       await db.close();
     }
   }
 
+  Future<void> _validateConnection(Database db, int? expectedVersion) async {
+    final integrity = await db.rawQuery('PRAGMA integrity_check;');
+    if (integrity.isEmpty ||
+        integrity.first.values.first?.toString().toLowerCase() != 'ok') {
+      throw const BackupException('Backup database failed integrity_check.');
+    }
+    // A live database recovered at startup may still need migrations. Only
+    // staged and newly installed copies have a declared schema version.
+    if (expectedVersion == null) return;
+    final versionRows = await db.rawQuery('PRAGMA user_version;');
+    final version = versionRows.isEmpty
+        ? -1
+        : (versionRows.first.values.first as num?)?.toInt() ?? -1;
+    if (version != expectedVersion) {
+      throw BackupException(
+        'Backup database reports schema v$version, expected v$expectedVersion.',
+      );
+    }
+    if (expectedVersion == schemaVersion) {
+      final tables = await db.rawQuery(
+        "SELECT name FROM sqlite_master WHERE type='table'",
+      );
+      final present = tables.map((row) => row['name']).toSet();
+      if (!present.containsAll(AppDatabase.tablesInDropOrder)) {
+        throw const BackupException(
+          'Backup is missing required database tables.',
+        );
+      }
+      if ((await db.rawQuery('PRAGMA foreign_key_check;')).isNotEmpty) {
+        throw const BackupException('Backup has broken foreign keys.');
+      }
+    }
+  }
+
   /// Runs the same migrations an app upgrade runs, on the staged copy only,
   /// so a failure leaves the live database untouched.
-  Future<void> _upgradeStagedDatabase(File database, int fromVersion) async {
+  Future<void> _upgradeStagedDatabase(File database) async {
     final db = await factory.openDatabase(
       database.path,
       options: OpenDatabaseOptions(
@@ -556,60 +633,10 @@ class BackupService {
     );
     try {
       // Fold the WAL back into the file so the staged copy is self-contained.
-      await db.rawQuery('PRAGMA wal_checkpoint(TRUNCATE);');
+      await _checkpoint(db);
     } finally {
       await db.close();
     }
-    for (final suffix in const ['-wal', '-shm']) {
-      final sidecar = File('${database.path}$suffix');
-      if (await sidecar.exists()) await sidecar.delete();
-    }
-  }
-
-  Future<void> _deleteDatabaseSidecars() async {
-    for (final suffix in const ['-wal', '-shm']) {
-      final file = File('$databasePath$suffix');
-      if (await file.exists()) {
-        try {
-          await file.delete();
-        } catch (_) {}
-      }
-    }
-  }
-
-  /// Moves [source] to [destination], falling back to a recursive copy when
-  /// [workRoot] and [packagesRoot] reside on different mount points (EXDEV).
-  static Future<void> _moveDirectory(
-    Directory source,
-    Directory destination,
-  ) async {
-    try {
-      await source.rename(destination.path);
-    } on FileSystemException {
-      await destination.create(recursive: true);
-      await for (final entity in source.list(
-        recursive: true,
-        followLinks: false,
-      )) {
-        final relative = p.relative(entity.path, from: source.path);
-        final targetPath = p.join(destination.path, relative);
-        if (entity is Directory) {
-          await Directory(targetPath).create(recursive: true);
-        } else if (entity is File) {
-          await File(targetPath).parent.create(recursive: true);
-          await entity.copy(targetPath);
-        }
-      }
-      await source.delete(recursive: true);
-    }
-  }
-
-  static bool _isSafeEntryName(String name) {
-    if (name.isEmpty) return false;
-    final normalized = p.normalize(name.replaceAll(r'\', '/'));
-    if (p.isAbsolute(normalized)) return false;
-    if (normalized == '..' || normalized.startsWith('../')) return false;
-    return true;
   }
 
   static Future<String> _sha256File(File file) async {

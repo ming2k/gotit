@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:ezp/ezp.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -12,12 +11,8 @@ import '../../../data/database/app_database.dart';
 import '../../../data/models/book.dart';
 import '../../../data/models/practice_scope.dart';
 import '../../../data/models/question.dart';
-import '../../../data/models/study_session.dart';
-import '../../../data/models/user_answer.dart';
 import '../../../data/repositories/book_repository.dart';
-import '../../../data/repositories/question_repository.dart';
 import '../../../data/repositories/settings_repository.dart';
-import '../../../data/repositories/study_session_repository.dart';
 import '../../../domain/services/package_service.dart';
 import '../../../l10n/l10n.dart';
 import '../../../platform/app_paths.dart';
@@ -31,6 +26,7 @@ import '../practice/components/cloze_input_view.dart';
 import '../practice/components/practice_question_layout.dart';
 import '../practice/components/question_stem.dart';
 import '../practice/practice_screen.dart';
+import 'test_attempt.dart';
 import 'test_result_view.dart';
 
 /// Largest text scale applied to compact app-bar chrome (timer, Submit).
@@ -40,6 +36,7 @@ class TestScreen extends StatefulWidget {
   final int bookId;
   final String? nodeId;
   final int? questionCount;
+  final int? resumeSessionId;
   final PackageService? packageService;
 
   const TestScreen({
@@ -47,15 +44,17 @@ class TestScreen extends StatefulWidget {
     required this.bookId,
     this.nodeId,
     this.questionCount,
+    this.resumeSessionId,
     this.packageService,
   });
 
-  /// Pushes a new simulated test full-screen above the tab shell.
+  /// Starts or resumes a simulated test full-screen above the tab shell.
   static Future<void> open(
     BuildContext context, {
     required int bookId,
     String? nodeId,
     int? questionCount,
+    int? resumeSessionId,
   }) {
     return Navigator.of(context, rootNavigator: true).push(
       MaterialPageRoute<void>(
@@ -63,6 +62,7 @@ class TestScreen extends StatefulWidget {
           bookId: bookId,
           nodeId: nodeId,
           questionCount: questionCount,
+          resumeSessionId: resumeSessionId,
         ),
       ),
     );
@@ -77,45 +77,38 @@ class TestScreen extends StatefulWidget {
     properties
       ..add(IntProperty('bookId', bookId))
       ..add(StringProperty('nodeId', nodeId, defaultValue: null))
+      ..add(IntProperty('resumeSessionId', resumeSessionId, defaultValue: null))
       ..add(IntProperty('questionCount', questionCount, defaultValue: null));
   }
 }
 
 class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
-  late final BookRepository _bookRepo;
-  late final QuestionRepository _questionRepo;
-  late final StudySessionRepository _sessionRepo;
+  late final AppDatabase _database;
   late final PackageService _packageService;
 
   Book? _book;
-  List<Question> _questions = [];
-  final Map<int, UserAnswer> _answers = {};
-  Future<void> _pendingDraft = Future<void>.value();
+  TestAttempt? _attempt;
   bool _draftErrorVisible = false;
-  int _currentIndex = 0;
-  int _elapsedSeconds = 0;
-  int _sessionId = -1;
   String? _imageBasePath;
   Timer? _timer;
-  DateTime _startedAt = DateTime.now();
+  Timer? _typing;
+  final _seconds = ValueNotifier<int>(0);
   bool _isLoading = true;
-  String? _loadError;
+  bool _failed = false;
   bool _isSubmitted = false;
-  bool _isSubmitting = false;
+  bool _saving = false;
+  bool _confirming = false;
 
   @override
   void initState() {
     super.initState();
-    final database = context.read<AppDatabase>();
+    _database = context.read<AppDatabase>();
     final paths = context.read<AppPaths>();
-    _bookRepo = BookRepository(database);
-    _questionRepo = QuestionRepository(database);
-    _sessionRepo = StudySessionRepository(database);
     _packageService =
         widget.packageService ??
         PackageService(
           paths: paths,
-          database: database,
+          database: _database,
           fileDialog: context.read<FileDialogPort>(),
         );
     WidgetsBinding.instance.addObserver(this);
@@ -124,136 +117,127 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (_isSubmitted || _saving || _attempt == null) return;
     if (state == AppLifecycleState.resumed) {
-      _tick();
+      _startClock();
+    } else if (_timer != null) {
+      _stopClock();
+      _saveDraft();
     }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _timer?.cancel();
+    _typing?.cancel();
+    _stopClock();
+    _seconds.dispose();
     super.dispose();
   }
 
-  void _tick() {
-    if (!mounted || _isSubmitted || _isSubmitting || _isLoading) return;
-    setState(() {
-      _elapsedSeconds = DateTime.now().difference(_startedAt).inSeconds;
+  void _startClock() {
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (_timer != null ||
+        (state != null && state != AppLifecycleState.resumed)) {
+      return;
+    }
+    final attempt = _attempt!;
+    attempt.resumeClock();
+    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      // A timer tick must not rebuild the editor or typeset the question.
+      _seconds.value = attempt.elapsedSeconds;
+      // Bound the lost thinking time if the process is terminated abruptly.
+      if (timer.tick % 15 == 0) _saveDraft();
     });
+  }
+
+  void _stopClock() {
+    _attempt?.pauseClock();
+    _timer?.cancel();
+    _timer = null;
   }
 
   Future<void> _loadTest() async {
     setState(() {
       _isLoading = true;
-      _loadError = null;
+      _failed = false;
     });
     try {
-      final settings = context.read<SettingsRepository>();
-      final book = await _bookRepo.getBookById(widget.bookId);
+      final count =
+          widget.questionCount ??
+          context.read<SettingsRepository>().testQuestionCount;
+      final book = await BookRepository(_database).getBookById(widget.bookId);
       if (book == null) {
         if (mounted) Navigator.of(context).pop();
         return;
       }
-
       _imageBasePath = await _packageService.getPackageImagePath(
         book.contentHash,
       );
-
-      final rawPool = widget.nodeId != null
-          ? await _questionRepo.getQuestionsByNode(widget.nodeId!)
-          : await _questionRepo.getAnswerableQuestions(widget.bookId);
-
-      final answerable =
-          rawPool
-              .where(
-                (q) =>
-                    q.isAnswerable && q.questionType != QuestionType.flashcard,
-              )
-              .toList()
-            ..shuffle();
-
-      if (answerable.isEmpty) {
-        if (!mounted) return;
-        setState(() {
-          _book = book;
-          _questions = const [];
-          _isLoading = false;
-        });
-        return;
-      }
-
-      final requested = widget.questionCount ?? settings.testQuestionCount;
-      final count = requested.clamp(1, answerable.length);
-      final selectedQuestions = answerable.take(count).toList();
-
-      final now = DateTime.now().millisecondsSinceEpoch;
-      final sessionId = await _sessionRepo.saveSession(
-        StudySession(
-          bookId: widget.bookId,
-          mode: StudySessionRepository.modeTest,
-          startTime: now,
-          lastActiveTime: now,
-          currentIndex: 0,
-          totalQuestions: selectedQuestions.length,
-          nodeId: widget.nodeId,
-        ),
-        paper: selectedQuestions,
-      );
-
       if (!mounted) return;
-      _startedAt = DateTime.now();
-      _timer?.cancel();
-      _timer = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
+      final id = widget.resumeSessionId;
+      final attempt = id == null
+          ? await TestAttempt.start(
+              _database,
+              bookId: book.id,
+              nodeId: widget.nodeId,
+              count: count,
+            )
+          : await TestAttempt.resume(
+              _database,
+              bookId: book.id,
+              nodeId: widget.nodeId,
+              sessionId: id,
+            );
+      if (!mounted) return;
       setState(() {
         _book = book;
-        _questions = selectedQuestions;
-        _sessionId = sessionId;
+        _attempt = attempt;
         _isLoading = false;
       });
-    } catch (error) {
+      if (attempt != null) {
+        _seconds.value = attempt.elapsedSeconds;
+        _startClock();
+      }
+    } catch (_) {
       if (!mounted) return;
       setState(() {
         _isLoading = false;
-        _loadError = '$error';
+        _failed = true;
       });
     }
   }
 
   void _answerQuestion(Question question, List<String> responses) {
+    final attempt = _attempt!;
     if (_isSubmitted ||
-        _isSubmitting ||
-        _questions[_currentIndex] != question) {
+        _saving ||
+        attempt.questions[attempt.index] != question) {
       return;
     }
-    // Multi-select already gives feedback on each toggle.
-    if (!question.isMultiSelect) context.confirmSelection();
-    setState(() {
-      if (responses.isEmpty) {
-        _answers.remove(question.id);
-        return;
-      }
-      _answers[question.id] = UserAnswer(
-        questionId: question.id,
-        bookId: widget.bookId,
-        responses: responses,
-        isCorrect: question.isCorrectResponse(responses),
-        answeredAt: DateTime.now().millisecondsSinceEpoch,
-      );
-    });
-
-    _pendingDraft = _saveDraft();
+    if (question.choices.isNotEmpty && !question.isMultiSelect) {
+      context.confirmSelection();
+    }
+    setState(() => attempt.edit(responses));
+    if (question.choices.isEmpty) {
+      // Only disk I/O is debounced. Page changes and submission always see
+      // the latest text, even while the keyboard is still open.
+      _typing?.cancel();
+      _typing = Timer(const Duration(milliseconds: 200), _saveDraft);
+    } else {
+      _saveDraft();
+    }
   }
 
-  // A failed draft must not prevent later edits or submission from saving.
   Future<void> _saveDraft() async {
+    _typing?.cancel();
     try {
-      await _saveSnapshot(submit: false);
+      await _attempt!.save();
       if (mounted && _draftErrorVisible) {
         ScaffoldMessenger.of(context).removeCurrentSnackBar();
       }
     } catch (_) {
-      if (!mounted || _isSubmitting || _draftErrorVisible) return;
+      if (!mounted || _saving || _draftErrorVisible) return;
       _draftErrorVisible = true;
       final error = ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -265,76 +249,65 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _saveSnapshot({required bool submit}) {
-    // Capture before yielding. Rapid toggles and submission write in order,
-    // even if the learner immediately changes pages.
-    final bookId = widget.bookId;
-    final answers = Map.of(_answers);
-    final index = _currentIndex;
-    final elapsed = _elapsedSeconds;
-    return _pendingDraft.then(
-      (_) => _sessionRepo.saveTestSnapshot(
-        sessionId: _sessionId,
-        bookId: bookId,
-        answers: answers,
-        currentIndex: index,
-        elapsedSeconds: elapsed,
-        submit: submit,
-      ),
-    );
-  }
+  Future<void> _finishTest() => _confirmExit(submit: true);
 
-  Future<void> _finishTest() async {
+  Future<void> _confirmExit({required bool submit}) async {
+    if (_confirming || _saving || _isSubmitted) return;
+    _confirming = true;
+    final attempt = _attempt!;
+    final l10n = context.l10n;
     final confirmed = await ConfirmationDialog.show(
       context: context,
-      title: context.l10n.submitTest,
-      message: context.l10n.submitTestMessage(
-        _answers.length,
-        _questions.length,
-      ),
-      confirmText: context.l10n.submit,
+      title: submit ? l10n.submitTest : l10n.pauseTestTitle,
+      message: submit
+          ? l10n.submitTestMessage(
+              attempt.answers.length,
+              attempt.questions.length,
+            )
+          : l10n.pauseTestMessage,
+      confirmText: submit ? l10n.submit : l10n.saveAndExitTest,
     );
+    _confirming = false;
+    if (!mounted || !confirmed) return;
 
-    if (!mounted || !confirmed || _isSubmitting || _isSubmitted) return;
-
-    setState(() => _isSubmitting = true);
+    setState(() => _saving = true);
+    _typing?.cancel();
+    _stopClock();
     if (_draftErrorVisible) {
       ScaffoldMessenger.of(context).removeCurrentSnackBar();
     }
     try {
-      await _saveSnapshot(submit: true);
-      _timer?.cancel();
-      if (mounted) {
-        setState(() {
-          _isSubmitted = true;
-          _isSubmitting = false;
-        });
-      }
+      await attempt.save(submit: submit);
     } catch (_) {
-      if (mounted) {
-        setState(() => _isSubmitting = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            behavior: SnackBarBehavior.floating,
-            content: Text(context.l10n.resultsSaveFailed),
+      if (!mounted) return;
+      setState(() => _saving = false);
+      _startClock();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          content: Text(
+            submit ? l10n.resultsSaveFailed : l10n.answerSaveFailed,
           ),
-        );
-      }
+        ),
+      );
+      return;
     }
-  }
-
-  List<int> _wrongQuestionIds() {
-    return [
-      for (final q in _questions)
-        if (_answers[q.id]?.isCorrect == false) q.id,
-    ];
+    if (!mounted) return;
+    if (submit) {
+      setState(() {
+        _isSubmitted = true;
+        _saving = false;
+      });
+    } else {
+      Navigator.of(context).pop();
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
-    if (_loadError != null) {
+    if (_failed) {
       return Scaffold(
         appBar: AppBar(title: Text(context.l10n.testTitle)),
         body: ErrorState(onRetry: _loadTest),
@@ -342,10 +315,14 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
     }
 
     if (_isLoading) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      return const PopScope<void>(
+        canPop: false,
+        child: Scaffold(body: Center(child: CircularProgressIndicator())),
+      );
     }
 
-    if (_questions.isEmpty) {
+    final attempt = _attempt;
+    if (attempt == null) {
       return Scaffold(
         appBar: AppBar(title: Text(context.l10n.testTitle)),
         body: EmptyState(
@@ -355,6 +332,9 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
       );
     }
 
+    final questions = attempt.questions;
+    final answers = attempt.answers;
+    final currentIndex = attempt.index;
     if (_isSubmitted) {
       return Scaffold(
         appBar: AppBar(
@@ -362,12 +342,15 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
           automaticallyImplyLeading: false,
         ),
         body: TestResultView(
-          questions: _questions,
-          answers: _answers,
-          elapsedSeconds: _elapsedSeconds,
+          questions: questions,
+          answers: answers,
+          elapsedSeconds: attempt.elapsedSeconds,
           imageBasePath: _imageBasePath,
           onPracticeMistakes: () {
-            final wrongIds = _wrongQuestionIds();
+            final wrongIds = [
+              for (final q in questions)
+                if (answers[q.id]?.isCorrect == false) q.id,
+            ];
             if (wrongIds.isEmpty) return;
             Navigator.of(context).pushReplacement(
               MaterialPageRoute<void>(
@@ -383,212 +366,256 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
       );
     }
 
-    final total = _questions.length;
-    final currentQ = _questions[_currentIndex];
-    final currentAns = _answers[currentQ.id];
-    final isLast = _currentIndex == total - 1;
-    final ValueChanged<List<String>>? recordAnswer = _isSubmitting
+    final total = questions.length;
+    final currentQ = questions[currentIndex];
+    final currentAns = answers[currentQ.id];
+    final isLast = currentIndex == total - 1;
+    final editing = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final ValueChanged<List<String>>? recordAnswer = _saving
         ? null
         : (responses) => _answerQuestion(currentQ, responses);
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          _book?.displayName ?? context.l10n.testTitle,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-        actions: [
-          // App-bar chrome has a fixed width budget: cap its text scale so
-          // the timer and Submit stay visible on compact phones. Question
-          // content below still honours the learner's full text scale.
-          MediaQuery.withClampedTextScaling(
-            maxScaleFactor: _chromeMaxTextScale,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: theme.colorScheme.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(12),
+    return PopScope<void>(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _confirmExit(submit: false);
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          leading: BackButton(
+            key: AppKeys.testExitButton,
+            onPressed: () => _confirmExit(submit: false),
+          ),
+          title: Text(
+            _book?.displayName ?? context.l10n.testTitle,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          actions: [
+            // Keep the map reachable while giving the editor the space
+            // normally occupied by the progress panel.
+            if (editing)
+              IconButton(
+                key: AppKeys.testQuestionMapButton,
+                tooltip: context.l10n.questionMap,
+                onPressed: _saving ? null : _openQuestionMap,
+                icon: const Icon(AppIcons.overview),
               ),
-              child: Text(
-                Formatters.formatSeconds(_elapsedSeconds),
-                style: theme.textTheme.labelLarge?.copyWith(
-                  fontWeight: FontWeight.bold,
-                  fontFeatures: const [FontFeature.tabularFigures()],
+            // App-bar chrome has a fixed width budget: cap its text scale so
+            // the timer and Submit stay visible on compact phones. Question
+            // content below still honours the learner's full text scale.
+            MediaQuery.withClampedTextScaling(
+              maxScaleFactor: _chromeMaxTextScale,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: ValueListenableBuilder<int>(
+                  valueListenable: _seconds,
+                  builder: (context, seconds, _) => Text(
+                    Formatters.formatSeconds(seconds),
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      fontWeight: FontWeight.bold,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
                 ),
               ),
             ),
-          ),
-          const SizedBox(width: 4),
-          MediaQuery.withClampedTextScaling(
-            maxScaleFactor: _chromeMaxTextScale,
-            child: TextButton(
-              key: AppKeys.testSubmitTopButton,
-              onPressed: _isSubmitting ? null : _finishTest,
-              child: _isSubmitting
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : Text(context.l10n.submit),
-            ),
-          ),
-          const SizedBox(width: 8),
-        ],
-      ),
-      body: Column(
-        children: [
-          InkWell(
-            key: AppKeys.testQuestionMapButton,
-            onTap: _openQuestionMap,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
-              child: Column(
-                children: [
-                  Row(
+            const SizedBox(width: 4),
+            if (editing)
+              IconButton(
+                key: AppKeys.testSubmitTopButton,
+                tooltip: context.l10n.submit,
+                onPressed: _saving ? null : _finishTest,
+                icon: const Icon(AppIcons.check),
+              )
+            else
+              MediaQuery.withClampedTextScaling(
+                maxScaleFactor: _chromeMaxTextScale,
+                child: TextButton(
+                  key: AppKeys.testSubmitTopButton,
+                  onPressed: _saving ? null : _finishTest,
+                  child: _saving
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : Text(context.l10n.submit),
+                ),
+              ),
+            const SizedBox(width: 8),
+          ],
+        ),
+        body: Column(
+          children: [
+            if (!editing)
+              InkWell(
+                key: AppKeys.testQuestionMapButton,
+                onTap: _saving ? null : _openQuestionMap,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+                  child: Column(
                     children: [
-                      Icon(
-                        AppIcons.overview,
-                        size: AppIconSize.action,
-                        color: theme.colorScheme.primary,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          '${_currentIndex + 1} / $total',
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w700,
+                      Row(
+                        children: [
+                          Icon(
+                            AppIcons.overview,
+                            size: AppIconSize.action,
+                            color: theme.colorScheme.primary,
                           ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              '${currentIndex + 1} / $total',
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            flex: 2,
+                            child: Text(
+                              context.l10n.questionAnsweredCount(
+                                answers.length,
+                              ),
+                              textAlign: TextAlign.end,
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 2),
+                          Icon(
+                            AppIcons.expand,
+                            size: AppIconSize.inline,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      LinearProgressIndicator(
+                        value: answers.length / total,
+                        semanticsLabel: context.l10n.questionAnsweredCount(
+                          answers.length,
+                        ),
+                        minHeight: 6,
+                        borderRadius: BorderRadius.circular(6),
+                        stopIndicatorRadius: 0,
+                        backgroundColor:
+                            theme.colorScheme.surfaceContainerHighest,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            Expanded(
+              child: PracticeQuestionLayout(
+                key: AppKeys.testQuestionBody(currentQ.id),
+                hasChoices: currentQ.choices.isNotEmpty,
+                reading: QuestionStem(
+                  question: currentQ,
+                  imageBasePath: _imageBasePath,
+                ),
+                questionBody: currentQ.choices.isEmpty
+                    ? ClozeInputView(
+                        question: currentQ,
+                        responses: currentAns?.responses ?? const [],
+                        showAnswer: false,
+                        onDraftChanged: recordAnswer,
+                      )
+                    : ChoiceQuestionView(
+                        question: currentQ,
+                        responses: currentAns?.responses ?? const [],
+                        showAnswer: false,
+                        showSubmitButton: false,
+                        onSelectionChanged: context.confirmSelection,
+                        onDraftChanged: currentQ.isMultiSelect
+                            ? recordAnswer
+                            : null,
+                        imageBasePath: _imageBasePath,
+                        onSubmit: recordAnswer,
+                      ),
+              ),
+            ),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surface,
+                border: Border(
+                  top: BorderSide(color: theme.colorScheme.outlineVariant),
+                ),
+              ),
+              child: SafeArea(
+                top: false,
+                minimum: const EdgeInsets.only(bottom: 12),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          key: AppKeys.testPrevButton,
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size.fromHeight(52),
+                          ),
+                          onPressed: !_saving && currentIndex > 0
+                              ? () => _goTo(currentIndex - 1)
+                              : null,
+                          child: Text(context.l10n.previous),
                         ),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
-                        flex: 2,
-                        child: Text(
-                          context.l10n.questionAnsweredCount(_answers.length),
-                          textAlign: TextAlign.end,
-                          style: theme.textTheme.labelMedium?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
+                        child: FilledButton(
+                          key: AppKeys.testNextButton,
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size.fromHeight(52),
+                          ),
+                          onPressed: _saving
+                              ? null
+                              : (isLast
+                                    ? _finishTest
+                                    : () => _goTo(currentIndex + 1)),
+                          child: Text(
+                            isLast ? context.l10n.submit : context.l10n.next,
                           ),
                         ),
                       ),
-                      const SizedBox(width: 2),
-                      Icon(
-                        AppIcons.expand,
-                        size: AppIconSize.inline,
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
                     ],
                   ),
-                  const SizedBox(height: 12),
-                  LinearProgressIndicator(
-                    value: _answers.length / total,
-                    semanticsLabel: context.l10n.questionAnsweredCount(
-                      _answers.length,
-                    ),
-                    minHeight: 6,
-                    borderRadius: BorderRadius.circular(6),
-                    stopIndicatorRadius: 0,
-                    backgroundColor: theme.colorScheme.surfaceContainerHighest,
-                  ),
-                ],
-              ),
-            ),
-          ),
-          Expanded(
-            child: PracticeQuestionLayout(
-              key: AppKeys.testQuestionBody(currentQ.id),
-              lowerChoices: currentQ.choices.isNotEmpty,
-              reading: QuestionStem(
-                question: currentQ,
-                imageBasePath: _imageBasePath,
-              ),
-              questionBody: currentQ.choices.isEmpty
-                  ? ClozeInputView(
-                      question: currentQ,
-                      responses: currentAns?.responses ?? const [],
-                      showAnswer: false,
-                      onSubmit: recordAnswer,
-                    )
-                  : ChoiceQuestionView(
-                      question: currentQ,
-                      responses: currentAns?.responses ?? const [],
-                      showAnswer: false,
-                      showSubmitButton: false,
-                      onSelectionChanged: context.confirmSelection,
-                      onDraftChanged: currentQ.isMultiSelect
-                          ? recordAnswer
-                          : null,
-                      imageBasePath: _imageBasePath,
-                      onSubmit: recordAnswer,
-                    ),
-            ),
-          ),
-          DecoratedBox(
-            decoration: BoxDecoration(
-              color: theme.colorScheme.surface,
-              border: Border(
-                top: BorderSide(color: theme.colorScheme.outlineVariant),
-              ),
-            ),
-            child: SafeArea(
-              top: false,
-              minimum: const EdgeInsets.only(bottom: 12),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        key: AppKeys.testPrevButton,
-                        style: OutlinedButton.styleFrom(
-                          minimumSize: const Size.fromHeight(52),
-                        ),
-                        onPressed: _currentIndex > 0
-                            ? () => _goTo(_currentIndex - 1)
-                            : null,
-                        child: Text(context.l10n.previous),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: FilledButton(
-                        key: AppKeys.testNextButton,
-                        style: FilledButton.styleFrom(
-                          minimumSize: const Size.fromHeight(52),
-                        ),
-                        onPressed: _isSubmitting
-                            ? null
-                            : (isLast
-                                  ? _finishTest
-                                  : () => _goTo(_currentIndex + 1)),
-                        child: Text(
-                          isLast ? context.l10n.submit : context.l10n.next,
-                        ),
-                      ),
-                    ),
-                  ],
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 
   void _goTo(int index) {
-    if (_isSubmitting ||
+    final attempt = _attempt!;
+    if (_saving ||
         _isSubmitted ||
         index < 0 ||
-        index >= _questions.length) {
+        index >= attempt.questions.length) {
       return;
     }
-    setState(() => _currentIndex = index);
+    setState(() => attempt.goTo(index));
+    _saveDraft();
   }
 
   Future<void> _openQuestionMap() async {
+    final attempt = _attempt!;
+    final questions = attempt.questions;
+    final currentIndex = attempt.index;
+    final answers = attempt.answers;
     final selected = await showModalBottomSheet<int>(
       context: context,
       showDragHandle: true,
@@ -613,7 +640,7 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    context.l10n.questionAnsweredCount(_answers.length),
+                    context.l10n.questionAnsweredCount(answers.length),
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
@@ -623,12 +650,12 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
                     spacing: 8,
                     runSpacing: 8,
                     children: [
-                      for (final (index, q) in _questions.indexed)
+                      for (final (index, q) in questions.indexed)
                         _QuestionMapCell(
                           key: AppKeys.testQuestionMapItem(index),
                           number: index + 1,
-                          isAnswered: _answers.containsKey(q.id),
-                          isCurrent: index == _currentIndex,
+                          isAnswered: answers.containsKey(q.id),
+                          isCurrent: index == currentIndex,
                           onTap: () => Navigator.of(sheetContext).pop(index),
                         ),
                     ],
@@ -670,6 +697,10 @@ class _QuestionMapCell extends StatelessWidget {
 
     return Semantics(
       button: true,
+      label:
+          '$number, ${isAnswered ? context.l10n.answered : context.l10n.unanswered}',
+      excludeSemantics: true,
+      onTap: onTap,
       selected: isCurrent,
       child: Material(
         color: background,

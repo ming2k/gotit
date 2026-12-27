@@ -195,12 +195,104 @@ void main() {
       final q = session.current;
       expect(await session.submit(q, []), (correct: null, recovered: false));
       expect((await answers.getUserAnswer(q.id))!.isCorrect, isNull);
-      expect(session.status(2), QuestionStatus.unanswered);
+      expect(session.status(2), QuestionStatus.viewed);
       expect(
         await ReviewRepository(harness.appDb)
             .getQuestions(1, ReviewSet.mistakes),
         isEmpty,
       );
+    },
+  );
+
+  test('stars and flashcards do not change graded accuracy', () async {
+    final session = await open();
+    await session.changePage(2);
+    await session.submit(session.current, []);
+    await session.toggleStar();
+    final cards = (await answers.getProgressSummaries([1]))[1]!;
+    expect(cards.accuracy, isNull);
+    expect(cards.studiedCount, 1);
+    expect(cards.viewedCount, 1);
+    expect(session.status(2), QuestionStatus.viewed);
+
+    await session.changePage(0);
+    await session.submit(session.current, ['A', 'C']);
+    final mixed = (await answers.getProgressSummaries([1]))[1]!;
+    expect(mixed.accuracy, 100);
+    expect(mixed.studiedCount, 2);
+    expect(mixed.gradedCount, 1);
+
+    await session.changePage(1);
+    await session.submit(session.current, ['A']);
+    await session.toggleStar();
+    expect(session.status(1), QuestionStatus.wrong);
+    expect(session.roundComplete, isTrue);
+    final all = (await answers.getProgressSummaries([1]))[1]!;
+    for (final progress in [all, session.roundProgress]) {
+      expect(progress.viewedCount, 1);
+      expect(progress.correctCount, 1);
+      expect(progress.wrongCount, 1);
+      expect(progress.accuracy, 50);
+    }
+    await session.reset();
+    expect(session.roundComplete, isFalse);
+    expect(session.roundProgress.accuracy, 100);
+    expect(session.starred(session.current), isTrue);
+    expect(session.status(1), QuestionStatus.unanswered);
+  });
+
+  test('a resumed round excludes old answers and retries preserve the original grade', () async {
+    final first = await open();
+    await first.submit(first.current, ['A']);
+    final session = await open();
+    expect(session.roundComplete, isFalse);
+    expect(session.roundProgress.studiedCount, 0);
+    await session.changePage(1);
+    await session.submit(session.current, ['B']);
+    expect(session.retryMistakes(), isNull);
+    await session.changePage(2);
+    await session.submit(session.current, []);
+    expect(session.roundProgress.studiedCount, 2);
+    expect(session.roundProgress.wrongCount, 1);
+    expect(session.retryMistakes(), const QuestionIdsScope([2]));
+    expect(session.roundComplete, isFalse);
+    expect(session.status(0), QuestionStatus.unanswered);
+    expect(session.responses(session.current), isEmpty);
+    await session.reset();
+    expect((await answers.getUserAnswer(2))!.isCorrect, isFalse);
+    await session.savePosition();
+    final resumed = await open();
+    expect(resumed.index, 2);
+    expect(resumed.status(1), QuestionStatus.wrong);
+    expect(resumed.roundComplete, isFalse);
+
+    expect(await session.submit(session.current, ['A', 'C']), (
+      correct: true,
+      recovered: true,
+    ));
+    expect(session.roundProgress.accuracy, 100);
+    expect(session.retryMistakes(), isNull);
+    expect((await answers.getUserAnswer(1))!.isCorrect, isFalse);
+    expect((await answers.getUserAnswer(2))!.isCorrect, isTrue);
+  });
+
+  test(
+    'retries respect transient paper order and never create sessions',
+    () async {
+      final session = await open();
+      await session.load(const QuestionIdsScope([2, 1]));
+      await session.changePage(1);
+      await session.submit(session.current, ['A']);
+      await session.changePage(0);
+      await session.submit(session.current, ['B']);
+      expect(session.retryMistakes(), const QuestionIdsScope([2, 1]));
+      expect(session.current.id, 2);
+      expect(session.roundProgress.studiedCount, 0);
+      await session.changePage(1);
+      expect(session.current.id, 1);
+      final rows = await harness.db.query('study_sessions');
+      expect(rows, hasLength(1));
+      expect(rows.single['currentIndex'], 0);
     },
   );
 }

@@ -70,6 +70,7 @@ class AppDatabase {
   final DatabaseFactory? factory;
   final String? path;
   Database? _db;
+  bool _suspended = false;
 
   /// Opens [path] through [factory].
   ///
@@ -82,6 +83,20 @@ class AppDatabase {
   AppDatabase.attach(Database db) : factory = null, path = null, _db = db;
 
   bool get isOpen => _db?.isOpen ?? false;
+
+  /// File replacement requires the connection to stay closed until the owner
+  /// explicitly resumes it. A failed rollback must never trigger a lazy open
+  /// of a partially restored library.
+  Future<void> suspend() async {
+    _suspended = true;
+    await close();
+  }
+
+  Future<void> resume() async {
+    if (!_suspended) return;
+    _db = await _initDatabase();
+    _suspended = false;
+  }
 
   /// Closes the live connection so the next [database] access reopens it.
   ///
@@ -135,6 +150,9 @@ class AppDatabase {
   }
 
   Future<Database> get database async {
+    if (_suspended) {
+      throw StateError('Library maintenance has not completed.');
+    }
     if (_db != null && _db!.isOpen) return _db!;
     _db = await _initDatabase();
     return _db!;

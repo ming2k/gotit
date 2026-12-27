@@ -1,6 +1,7 @@
 import 'package:sqflite/sqflite.dart';
 
 import '../database/app_database.dart';
+import '../database/sqlite_ids.dart';
 import '../models/practice_scope.dart';
 import '../models/question.dart';
 import 'question_repository.dart';
@@ -38,11 +39,13 @@ class ReviewRepository {
   Future<Map<int, ReviewCounts>> getCounts({List<int>? bookIds}) async {
     if (bookIds != null && bookIds.isEmpty) return {};
     final db = await _db.database;
-    final filter = bookIds == null
-        ? ''
-        : 'WHERE b.id IN (${List.filled(bookIds.length, '?').join(',')})';
-    final rows = await db.rawQuery(
-      '''
+    final batches = bookIds == null
+        ? const [('', <int>[])]
+        : sqliteIdBatches(bookIds);
+    final result = <int, ReviewCounts>{};
+    for (final (placeholders, ids) in batches) {
+      final filter = bookIds == null ? '' : 'WHERE b.id IN ($placeholders)';
+      final rows = await db.rawQuery('''
       SELECT b.id AS bookId,
         (SELECT COUNT(*) FROM user_answers a
           WHERE a.bookId = b.id AND a.isCorrect = 0) AS mistakes,
@@ -50,16 +53,15 @@ class ReviewRepository {
           WHERE q.bookId = b.id) AS starred
       FROM books b
       $filter
-      ''',
-      [...?bookIds],
-    );
-    return {
-      for (final row in rows)
-        row['bookId'] as int: ReviewCounts(
+      ''', ids);
+      for (final row in rows) {
+        result[row['bookId'] as int] = ReviewCounts(
           mistakes: (row['mistakes'] as num?)?.toInt() ?? 0,
           starred: (row['starred'] as num?)?.toInt() ?? 0,
-        ),
-    };
+        );
+      }
+    }
+    return result;
   }
 
   /// The questions currently in [set] for [bookId], in book order.

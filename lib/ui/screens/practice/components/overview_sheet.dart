@@ -4,49 +4,32 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/constants/app_keys.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_icons.dart';
+import '../../../../data/models/practice_progress.dart';
 import '../../../../data/models/question.dart';
 import '../../../../l10n/l10n.dart';
 
+enum OverviewAction { retry, finish }
+
 class OverviewSheet extends StatelessWidget {
-  final int totalQuestions;
+  final List<({QuestionStatus status, bool starred})> items;
   final int currentIndex;
-  final QuestionStatus Function(int index) getStatus;
-  final void Function(int index) onSelectQuestion;
+  final ValueChanged<int> onSelectQuestion;
+  final PracticeProgress? completedRound;
 
   const OverviewSheet({
     super.key,
-    required this.totalQuestions,
+    required this.items,
     required this.currentIndex,
-    required this.getStatus,
     required this.onSelectQuestion,
+    this.completedRound,
   });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-
-    // Calculate statistics
-    int correctCount = 0;
-    int wrongCount = 0;
-    int starredCount = 0;
-    int unansweredCount = 0;
-
-    for (int i = 0; i < totalQuestions; i++) {
-      switch (getStatus(i)) {
-        case QuestionStatus.correct:
-          correctCount++;
-          break;
-        case QuestionStatus.wrong:
-          wrongCount++;
-          break;
-        case QuestionStatus.starred:
-          starredCount++;
-          break;
-        case QuestionStatus.unanswered:
-          unansweredCount++;
-          break;
-      }
-    }
+    final strings = context.l10n;
+    final progress = PracticeProgress.fromStatuses(items.map((e) => e.status));
+    final starredCount = items.where((e) => e.starred).length;
 
     return DraggableScrollableSheet(
       initialChildSize: 0.65,
@@ -54,9 +37,7 @@ class OverviewSheet extends StatelessWidget {
       maxChildSize: 0.9,
       expand: false,
       builder: (context, scrollController) {
-        // One scroll view for the whole sheet: the header and legend scroll
-        // with the grid, so wrapped text at large scales can never overflow
-        // the sheet's initial height, and dragging works from any point.
+        // Keep the summary, legend and grid in one accessible scroll area.
         return CustomScrollView(
           controller: scrollController,
           slivers: [
@@ -74,6 +55,8 @@ class OverviewSheet extends StatelessWidget {
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
+                  if (completedRound case final round?)
+                    _summary(context, round),
                   Padding(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 16,
@@ -83,7 +66,7 @@ class OverviewSheet extends StatelessWidget {
                       children: [
                         Expanded(
                           child: Text(
-                            context.l10n.questionOverview(totalQuestions),
+                            strings.questionOverview(items.length),
                             style: theme.textTheme.titleMedium?.copyWith(
                               fontWeight: FontWeight.bold,
                             ),
@@ -92,39 +75,44 @@ class OverviewSheet extends StatelessWidget {
                         IconButton(
                           key: AppKeys.overviewCloseButton,
                           icon: const Icon(AppIcons.close),
+                          tooltip: strings.close,
                           onPressed: () => Navigator.of(context).pop(),
                         ),
                       ],
                     ),
                   ),
-                  // Legend
                   Padding(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 16,
                       vertical: 4,
                     ),
-                    // Wraps onto extra lines on narrow screens and at large text
-                    // scales instead of overflowing.
                     child: Wrap(
                       alignment: WrapAlignment.center,
                       spacing: 16,
                       runSpacing: 6,
                       children: [
                         _legendItem(
-                          AppColors.successColor,
-                          context.l10n.correctCount(correctCount),
+                          AppIcons.check,
+                          strings.correctCount(progress.correctCount),
                         ),
                         _legendItem(
-                          AppColors.errorColor,
-                          context.l10n.wrongCount(wrongCount),
+                          AppIcons.close,
+                          strings.wrongCount(progress.wrongCount),
+                        ),
+                        if (progress.viewedCount > 0)
+                          _legendItem(
+                            AppIcons.preview,
+                            strings.viewedCount(progress.viewedCount),
+                          ),
+                        _legendItem(
+                          AppIcons.unselected,
+                          strings.pendingCount(
+                            items.length - progress.studiedCount,
+                          ),
                         ),
                         _legendItem(
-                          AppColors.warningColor,
-                          context.l10n.starredCount(starredCount),
-                        ),
-                        _legendItem(
-                          theme.colorScheme.surfaceContainerHighest,
-                          context.l10n.pendingCount(unansweredCount),
+                          AppIcons.starred,
+                          strings.starredCount(starredCount),
                         ),
                       ],
                     ),
@@ -134,84 +122,27 @@ class OverviewSheet extends StatelessWidget {
                 ],
               ),
             ),
-            SliverPadding(
-              padding: const EdgeInsets.all(16),
-              sliver: SliverLayoutBuilder(
-                builder: (context, constraints) {
-                  const spacing = 10.0;
-                  final columns =
-                      (constraints.crossAxisExtent + spacing) ~/
-                      (kMinInteractiveDimension + spacing);
-                  return SliverGrid.builder(
-                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: columns.clamp(1, 6),
-                      crossAxisSpacing: spacing,
-                      mainAxisSpacing: spacing,
-                    ),
-                    itemCount: totalQuestions,
-                    itemBuilder: (context, index) {
-                      final status = getStatus(index);
-                      final isCurrent = index == currentIndex;
-
-                      Color bg;
-                      Color textCol = Colors.white;
-
-                      switch (status) {
-                        case QuestionStatus.correct:
-                          bg = AppColors.successColor;
-                          break;
-                        case QuestionStatus.wrong:
-                          bg = AppColors.errorColor;
-                          break;
-                        case QuestionStatus.starred:
-                          bg = AppColors.warningColor;
-                          break;
-                        case QuestionStatus.unanswered:
-                          bg = theme.colorScheme.surfaceContainerHighest;
-                          textCol = theme.colorScheme.onSurface;
-                          break;
-                      }
-
-                      return InkWell(
-                        key: AppKeys.overviewItem(index),
-                        onTap: () {
-                          onSelectQuestion(index);
-                          Navigator.of(context).pop();
-                        },
-                        borderRadius: BorderRadius.circular(10),
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: bg,
-                            borderRadius: BorderRadius.circular(10),
-                            border: isCurrent
-                                ? Border.all(
-                                    color: theme.colorScheme.primary,
-                                    width: 2.5,
-                                  )
-                                : null,
-                          ),
-                          alignment: Alignment.center,
-                          padding: const EdgeInsets.all(2),
-                          // Cells have a fixed size; large text scales shrink the
-                          // number to fit rather than painting past the cell.
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              '${index + 1}',
-                              style: TextStyle(
-                                color: textCol,
-                                fontWeight: isCurrent
-                                    ? FontWeight.bold
-                                    : FontWeight.w500,
-                                fontSize: 14,
-                              ),
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  );
-                },
+            SliverSafeArea(
+              top: false,
+              sliver: SliverPadding(
+                padding: const EdgeInsets.all(16),
+                sliver: SliverLayoutBuilder(
+                  builder: (context, constraints) {
+                    const spacing = 10.0;
+                    final columns =
+                        (constraints.crossAxisExtent + spacing) ~/
+                        (kMinInteractiveDimension + spacing);
+                    return SliverGrid.builder(
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: columns.clamp(1, 6),
+                        crossAxisSpacing: spacing,
+                        mainAxisSpacing: spacing,
+                      ),
+                      itemCount: items.length,
+                      itemBuilder: _cell,
+                    );
+                  },
+                ),
               ),
             ),
           ],
@@ -220,17 +151,155 @@ class OverviewSheet extends StatelessWidget {
     );
   }
 
-  Widget _legendItem(Color color, String label) {
+  Widget _summary(BuildContext context, PracticeProgress round) {
+    final theme = Theme.of(context);
+    final strings = context.l10n;
+    final stats = [
+      strings.roundStudied(round.studiedCount),
+      if (round.accuracy case final accuracy?)
+        strings.gradedAccuracy(round.correctCount, round.gradedCount, accuracy),
+      if (round.viewedCount > 0) strings.viewedCount(round.viewedCount),
+    ];
+    return Container(
+      key: AppKeys.practiceSummary,
+      margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainer,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            header: true,
+            child: Text(
+              strings.practiceComplete,
+              style: theme.textTheme.titleLarge,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(stats.join(' · '), style: theme.textTheme.bodyMedium),
+          const SizedBox(height: 12),
+          if (round.wrongCount > 0)
+            FilledButton.icon(
+              key: AppKeys.practiceRetryMistakes,
+              style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
+              onPressed: () => Navigator.pop(context, OverviewAction.retry),
+              icon: const Icon(AppIcons.reviewMistakes),
+              label: Text(strings.retryRoundMistakes(round.wrongCount)),
+            ),
+          TextButton(
+            key: AppKeys.practiceFinish,
+            style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+            onPressed: () => Navigator.pop(context, OverviewAction.finish),
+            child: Text(strings.finishPractice),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _cell(BuildContext context, int index) {
+    final colors = Theme.of(context).colorScheme;
+    final strings = context.l10n;
+    final item = items[index];
+    final current = index == currentIndex;
+    final (color, icon, label) = switch (item.status) {
+      QuestionStatus.correct => (
+        AppColors.successColor,
+        AppIcons.check,
+        strings.correct,
+      ),
+      QuestionStatus.wrong => (
+        AppColors.errorColor,
+        AppIcons.close,
+        strings.wrong,
+      ),
+      QuestionStatus.viewed => (
+        colors.primary,
+        AppIcons.preview,
+        strings.viewedCard,
+      ),
+      QuestionStatus.unanswered => (
+        colors.outline,
+        AppIcons.unselected,
+        strings.unanswered,
+      ),
+    };
+    final text = [
+      strings.questionOf(index + 1, items.length),
+      label,
+      if (item.starred) strings.reviewStarred,
+    ].join(', ');
+    const radius = BorderRadius.all(Radius.circular(10));
+
+    return Semantics(
+      label: text,
+      selected: current,
+      button: true,
+      child: InkWell(
+        key: AppKeys.overviewItem(index),
+        onTap: () {
+          onSelectQuestion(index);
+          Navigator.of(context).pop();
+        },
+        borderRadius: radius,
+        child: ExcludeSemantics(
+          child: Ink(
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.18),
+              borderRadius: radius,
+              border: current
+                  ? Border.all(color: colors.primary, width: 2)
+                  : null,
+            ),
+            padding: const EdgeInsets.all(4),
+            child: Column(
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Icon(icon, size: AppIconSize.caption),
+                    if (item.starred)
+                      const Icon(
+                        AppIcons.starred,
+                        size: AppIconSize.caption,
+                        color: AppColors.warningColor,
+                      ),
+                  ],
+                ),
+                Expanded(
+                  child: Center(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        '${index + 1}',
+                        style: TextStyle(
+                          color: colors.onSurface,
+                          fontWeight: current
+                              ? FontWeight.bold
+                              : FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _legendItem(IconData icon, String label) {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Container(
-          width: 10,
-          height: 10,
-          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-        ),
+        Icon(icon, size: AppIconSize.caption),
         const SizedBox(width: 4),
-        Text(label, style: const TextStyle(fontSize: 11)),
+        Flexible(child: Text(label)),
       ],
     );
   }
@@ -239,7 +308,14 @@ class OverviewSheet extends StatelessWidget {
   void debugFillProperties(DiagnosticPropertiesBuilder properties) {
     super.debugFillProperties(properties);
     properties
-      ..add(IntProperty('totalQuestions', totalQuestions))
-      ..add(IntProperty('currentIndex', currentIndex));
+      ..add(IntProperty('totalQuestions', items.length))
+      ..add(IntProperty('currentIndex', currentIndex))
+      ..add(IntProperty('roundCount', completedRound?.studiedCount))
+      ..add(
+        ObjectFlagProperty<ValueChanged<int>>.has(
+          'onSelectQuestion',
+          onSelectQuestion,
+        ),
+      );
   }
 }

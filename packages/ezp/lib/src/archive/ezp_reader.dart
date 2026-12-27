@@ -34,21 +34,20 @@ final class EzpReader {
       );
     }
 
-    // `ZipDecoder` returns an empty archive for arbitrary bytes instead of
-    // failing, so check the signature first to report the real problem.
+    // Keep a distinct diagnostic for non-ZIP files.
     if (!_hasZipSignature(bytes)) {
       throw const EzpArchiveException(
         'Invalid ZIP archive: the file does not start with a ZIP signature.',
       );
     }
 
-    final Archive archive;
-    try {
-      archive = ZipDecoder().decodeBytes(bytes);
-    } catch (error) {
-      throw EzpArchiveException('Invalid ZIP archive: $error');
+    final decoder = ZipDecoder();
+    final archive = _readZip(() => decoder.decodeBytes(bytes, verify: true));
+    // Archive.add replaces an earlier entry with the same name. Check the
+    // original directory before relying on the decoded list of files.
+    if (decoder.directory.fileHeaders.length != archive.length) {
+      throw const EzpArchiveException('Duplicate ZIP entry name.');
     }
-
     _checkSafety(archive);
 
     final dataFile = _locateDataFile(archive);
@@ -59,14 +58,16 @@ final class EzpReader {
       );
     }
 
-    final package = parseManifestBytes(dataFile.content);
+    final package = parseManifestBytes(_readZip(() => dataFile.content));
 
     final assets = <EzpAsset>[];
     for (final file in archive.files) {
       if (!file.isFile || identical(file, dataFile)) continue;
       final path = normalizeEntryName(file.name);
       if (path == null) continue;
-      assets.add(EzpAsset(path, Uint8List.fromList(file.content)));
+      assets.add(
+        EzpAsset(path, Uint8List.fromList(_readZip(() => file.content))),
+      );
     }
     assets.sort((a, b) => a.path.compareTo(b.path));
 
@@ -75,6 +76,16 @@ final class EzpReader {
       package: package,
       assets: List.unmodifiable(assets),
     );
+  }
+
+  // The ZIP decoder verifies payloads lazily when .content is read. Keep
+  // manifest parsing outside this boundary so validation issues survive.
+  static T _readZip<T>(T Function() read) {
+    try {
+      return read();
+    } catch (error) {
+      throw EzpArchiveException('Invalid ZIP archive: $error');
+    }
   }
 
   /// Decodes and validates a UTF-8 `data.json` payload.
@@ -147,8 +158,12 @@ final class EzpReader {
         'Package contains too many files (limit ${limits.maxEntries}).',
       );
     }
+    final paths = <String>{};
     var total = 0;
     for (final file in archive.files) {
+      if (file.isSymbolicLink) {
+        throw const EzpArchiveException('Symbolic links are not allowed.');
+      }
       if (file.size > limits.maxEntryBytes) {
         throw EzpArchiveException(
           'File "${file.name}" exceeds the ${_mb(limits.maxEntryBytes)} MB '
@@ -162,10 +177,15 @@ final class EzpReader {
           '${_mb(limits.maxTotalBytes)} MB limit.',
         );
       }
-      if (file.isFile && normalizeEntryName(file.name) == null) {
+      final path = normalizeEntryName(file.name);
+      if (path == null) {
+        if (!file.isFile) continue;
         throw EzpArchiveException(
           'Package contains an unsafe path: "${file.name}".',
         );
+      }
+      if (!paths.add(path)) {
+        throw EzpArchiveException('Duplicate ZIP entry path: "$path".');
       }
     }
   }

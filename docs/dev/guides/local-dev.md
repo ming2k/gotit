@@ -50,7 +50,7 @@ Every run needs both options, and they must match:
 
 Mismatches are rejected at two points:
 
-- **Build time (Android)**: the `compileFlutterBuildDev*` / `compileFlutterBuildProd*` tasks in `android/app/build.gradle.kts` throw a `GradleException` when the `-t` target does not match the flavor (non-release `dev` builds also permit `integration_test/*.dart` targets for device tests).
+- **Android builds** enforce flavor and entrypoint matching in `android/app/build.gradle.kts`. Dev debug and profile also permit `integration_test/*.dart`. Dev debug accepts the Flutter test runner’s generated `build/test/listener_<number>.dart`.
 - **Startup (all platforms)**: `main()` in each entrypoint checks `appFlavor` and throws a `StateError` if the app was launched with the wrong flavor.
 
 ### 2.2 Flavor Matrix
@@ -138,7 +138,7 @@ flutter test --name "streaks"
 flutter test --coverage
 ```
 
-`test/` uses `sqflite_common_ffi`, so database tests run in memory on the workstation without an emulator or device. `lib/platform/app_services.dart` still selects the FFI factory on desktop kernels, but no supported build ships a desktop target; mobile uses the sqflite plugin.
+`test/` uses `sqflite_common_ffi` on the workstation. Most tests use in-memory databases. Backup tests use disposable files so they can exercise WAL handling, swaps and startup recovery. Mobile builds use the sqflite plugin.
 
 ### 5.1 Device Integration Tests
 
@@ -146,7 +146,7 @@ flutter test --coverage
 
 | Test | Covers |
 | :--- | :--- |
-| `platform_boot_test.dart` | The real composition root opens an on-disk WAL database. |
+| `platform_boot_test.dart` | The real composition root opens an on-disk WAL database. A backup round-trip restores a recent write and an image. |
 | `app_e2e_smoke_test.dart` | The real `GotItApp` with platform services in a throwaway data directory: import a demo bank, practice, Review, a full test, every Settings page. |
 
 ```bash
@@ -154,7 +154,23 @@ flutter test --coverage
 flutter test integration_test --flavor dev -d <device-id>
 ```
 
-The **Integration** workflow (`.github/workflows/integration.yml`) runs them nightly and on demand on an Android API 34 emulator. Run them locally before merging changes to the composition root, path policy, database factory, navigation, or import pipeline.
+The **Integration** workflow (`.github/workflows/integration.yml`) runs them nightly and on demand on Android API 26, 29 and 34 emulators. Run them locally before merging changes to the composition root, path policy, database factory, navigation, or import pipeline.
+
+### 5.2 Large question banks
+
+Run the test alone to reduce interference from other suites.
+
+```bash
+flutter test --no-pub -r expanded test/flows/large_bank_flow_test.dart
+```
+
+The fixture creates 1,000 and 10,000 questions, each with a separate passage.
+It checks order, passage context, bulk lookups and a random 20-question paper.
+It reports time to open practice, the change in resident memory, average time
+to change position and save it across 100 jumps, and time to draw the paper.
+Compare repeated runs on the same host and SDK. The measurements include
+the test process and in-memory SQLite. They exclude widget rendering, mobile
+storage and platform channels. CI checks correctness without timing thresholds.
 
 ---
 

@@ -131,9 +131,11 @@ void main() {
       expect(
         _describe(
           OverviewSheet(
-            totalQuestions: 12,
+            items: List.filled(12, (
+              status: QuestionStatus.unanswered,
+              starred: false,
+            )),
             currentIndex: 3,
-            getStatus: (_) => QuestionStatus.unanswered,
             onSelectQuestion: (_) {},
           ),
         ),

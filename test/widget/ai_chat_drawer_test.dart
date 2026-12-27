@@ -8,6 +8,7 @@ import 'package:gotit/core/constants/app_keys.dart';
 import 'package:gotit/core/theme/app_theme.dart';
 import 'package:gotit/data/models/chat_message.dart';
 import 'package:gotit/data/models/question.dart';
+import 'package:gotit/data/models/user_answer.dart';
 import 'package:gotit/data/repositories/settings_repository.dart';
 import 'package:gotit/data/security/secret_store.dart';
 import 'package:gotit/dev/simulated_tutor.dart';
@@ -18,9 +19,11 @@ import 'package:gotit/ui/screens/practice/components/ai_chat_drawer.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/test_app.dart';
+import '../support/fixtures.dart';
 
 const _question = Question(
   id: 7,
@@ -54,6 +57,7 @@ void main() {
     required AiService service,
     MemoryChatRepository? repo,
     AiChatController? controller,
+    UserAnswer? answer,
     Locale locale = const Locale('en'),
     double textScale = 1.0,
     Size? surface,
@@ -80,6 +84,7 @@ void main() {
           body: Align(
             alignment: Alignment.bottomCenter,
             child: AiChatDrawer(
+              answer: answer,
               controller:
                   controller ??
                   AiChatController(
@@ -189,11 +194,42 @@ void main() {
     expect(repo.sessions.single.id, isNot(original.id));
   });
 
-  testWidgets('header flags a missing configuration', (tester) async {
+  testWidgets('setup fits its content and creates no empty sessions', (
+    tester,
+  ) async {
+    final repo = MemoryChatRepository();
     final service = AiService(await settings());
-    await pumpDrawer(tester, service: service);
-
-    expect(find.text('Model not configured'), findsOneWidget);
+    await pumpDrawer(
+      tester,
+      service: service,
+      repo: repo,
+      surface: const Size(390, 844),
+      dark: true,
+    );
+    final sheet = tester.getRect(find.byKey(AppKeys.aiChatDrawer));
+    final action = tester.getRect(find.byKey(AppKeys.aiChatOpenSettingsButton));
+    expect(sheet.height, lessThan(300));
+    expect(sheet.bottom, 844);
+    expect(action.width, greaterThanOrEqualTo(340));
+    expect(action.height, greaterThanOrEqualTo(48));
+    expect(sheet.bottom - action.bottom, lessThanOrEqualTo(24));
+    final semantics = tester.ensureSemantics();
+    await expectLater(tester, meetsGuideline(textContrastGuideline));
+    semantics.dispose();
+    expect(repo.sessions, isEmpty);
+    expect(find.text('AI Tutor'), findsOneWidget);
+    expect(find.text('Add API key'), findsOneWidget);
+    expect(find.byKey(AppKeys.aiChatCloseButton).hitTestable(), findsOneWidget);
+    for (final key in [
+      AppKeys.aiChatNewSessionButton,
+      AppKeys.aiChatClearButton,
+      AppKeys.aiChatModelLabel,
+      AppKeys.aiChatInputField,
+      AppKeys.aiChatSendButton,
+      AppKeys.aiChatSuggestion('explain'),
+    ]) {
+      expect(find.byKey(key), findsNothing);
+    }
   });
 
   testWidgets('empty session offers starter prompts and disables send', (
@@ -204,6 +240,7 @@ void main() {
 
     expect(find.byKey(AppKeys.aiChatEmptyState), findsOneWidget);
     for (final id in [
+      'hint',
       'explain',
       'why_answer',
       'wrong_options',
@@ -294,20 +331,205 @@ void main() {
   String sse(String text) =>
       'data: ${jsonEncode({'type': 'response.output_text.delta', 'delta': text})}\n\n';
 
-  testWidgets('unconfigured tutor offers setup instead of prompts', (
+  testWidgets('adding a key returns to this question without sending', (
     tester,
   ) async {
-    final service = AiService(await settings());
-    await pumpDrawer(tester, service: service);
-
-    expect(find.text('Set up the AI Tutor'), findsOneWidget);
-    expect(find.byKey(AppKeys.aiChatOpenSettingsButton), findsOneWidget);
-    expect(find.byKey(AppKeys.aiChatSuggestion('explain')), findsNothing);
-    final field = tester.widget<TextField>(
-      find.byKey(AppKeys.aiChatInputField),
+    final config = await settings();
+    final repo = MemoryChatRepository();
+    final service = AiService(config);
+    final controller = AiChatController(_question, repo, service);
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: config,
+        child: localizedApp(
+          Scaffold(
+            body: Align(
+              alignment: Alignment.bottomCenter,
+              child: AiChatDrawer(controller: controller),
+            ),
+          ),
+        ),
+      ),
     );
-    expect(field.enabled, isFalse);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(AppKeys.aiChatOpenSettingsButton));
+    await tester.pumpAndSettle();
+    final field = find.byKey(AppKeys.aiApiKeyField);
+    await tester.ensureVisible(field);
+    await tester.enterText(field, 'test-only');
+    // Pop before the debounced secure-store write completes.
+    Navigator.of(tester.element(field)).pop();
+    await tester.pumpAndSettle();
+    expect(find.byKey(AppKeys.aiChatInputField), findsOneWidget);
+    expect(find.byKey(AppKeys.aiChatSuggestion('hint')), findsOneWidget);
+    expect(repo.sessions.single.questionId, _question.id);
+    expect(repo.messages, isEmpty);
+    await config.setAiApiKey('');
+    await tester.pumpAndSettle();
+    expect(find.byKey(AppKeys.aiChatOpenSettingsButton), findsOneWidget);
+    expect(find.byKey(AppKeys.aiChatInputField), findsNothing);
+    expect(repo.sessions, hasLength(1));
   });
+
+  testWidgets('without a key previous replies stay readable and deletable', (
+    tester,
+  ) async {
+    final repo = MemoryChatRepository();
+    final original = await repo.createSession(_question.id);
+    await repo.saveMessage(
+      ChatMessage(
+        sessionId: original.id,
+        isUser: false,
+        text: 'Saved explanation',
+        timestamp: 1,
+      ),
+    );
+    await repo.saveMessage(
+      ChatMessage(
+        sessionId: original.id,
+        isUser: false,
+        isInterrupted: true,
+        text: 'Connection lost',
+        timestamp: 2,
+      ),
+    );
+    final empty = await repo.createSession(_question.id);
+    await pumpDrawer(
+      tester,
+      service: AiService(await settings()),
+      repo: repo,
+      surface: const Size(390, 844),
+    );
+    expect(find.textContaining('Saved explanation'), findsOneWidget);
+    expect(find.byKey(AppKeys.aiChatInputField), findsNothing);
+    expect(find.byKey(AppKeys.aiChatNewSessionButton), findsNothing);
+    expect(find.byKey(AppKeys.aiChatRetryButton), findsNothing);
+    expect(find.byKey(AppKeys.aiChatOpenSettingsButton), findsOneWidget);
+    expect(
+      tester.getSize(find.byKey(AppKeys.aiChatDrawer)).height,
+      closeTo(844 * .72, .1),
+    );
+    await tester.tap(find.byKey(AppKeys.aiChatClearButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(AppKeys.dialogConfirmButton));
+    await tester.pumpAndSettle();
+    expect(repo.sessions.single.id, empty.id);
+    expect(find.byKey(AppKeys.aiChatClearButton), findsNothing);
+    expect(find.byKey(AppKeys.aiChatOpenSettingsButton), findsOneWidget);
+    expect(
+      tester.getSize(find.byKey(AppKeys.aiChatDrawer)).height,
+      lessThan(300),
+    );
+  });
+
+  test('hiding answers also hides inline cloze solutions', () async {
+    final config = await settings();
+    await config.setAiContextIncludeAnswer(false);
+    final service = AiService(config);
+    addTearDown(service.dispose);
+    expect(
+      service.buildQuestionContext(clozeQuestion),
+      isNot(contains('mitochondria')),
+    );
+  });
+
+  for (final (id, question, correct) in [
+    ('simpler', _question, true),
+    ('mistake', _question, false),
+    ('missed', multiSelectQuestion, false),
+  ]) {
+    testWidgets('offers $id for a graded response without auto-sending', (
+      tester,
+    ) async {
+      final service = AiService(await settings(apiKey: 'test'));
+      final repo = MemoryChatRepository();
+      final chat = AiChatController(question, repo, service);
+      addTearDown(service.dispose);
+      addTearDown(chat.dispose);
+      await pumpDrawer(
+        tester,
+        service: service,
+        controller: chat,
+        answer: UserAnswer(
+          questionId: question.id,
+          bookId: question.bookId,
+          responses: [correct ? 'B' : 'A'],
+          isCorrect: correct,
+          answeredAt: 1,
+        ),
+      );
+      expect(find.byKey(AppKeys.aiChatSuggestion(id)), findsOneWidget);
+      expect(find.byKey(AppKeys.aiChatSuggestion('hint')), findsNothing);
+      expect(repo.messages, isEmpty);
+    });
+  }
+
+  testWidgets('passage prompt respects the context preference', (tester) async {
+    final config = await settings(apiKey: 'test');
+    final service = AiService(config);
+    final chat = AiChatController(
+      _question.copyWith(parentContent: 'Passage'),
+      MemoryChatRepository(),
+      service,
+    );
+    addTearDown(service.dispose);
+    addTearDown(chat.dispose);
+    await pumpDrawer(tester, service: service, controller: chat);
+    expect(find.byKey(AppKeys.aiChatSuggestion('evidence')), findsOneWidget);
+    await config.setAiContextIncludeStem(false);
+    await pumpDrawer(tester, service: service, controller: chat);
+    expect(find.byKey(AppKeys.aiChatSuggestion('evidence')), findsNothing);
+  });
+
+  testWidgets(
+    'regeneration retains a stopped reply on failure and replaces it once on success',
+    (tester) async {
+      var requests = 0;
+      final requestBodies = <String>[];
+      final service = AiService(
+        await settings(apiKey: 'test'),
+        client: MockClient((request) async {
+          requestBodies.add(request.body);
+          if (++requests == 1) return http.Response('offline', 503);
+          return http.Response('${sse('Fresh reply')}data: [DONE]\n\n', 200);
+        }),
+      );
+      final repo = MemoryChatRepository();
+      addTearDown(service.dispose);
+      final session = await repo.createSession(_question.id);
+      await repo.saveMessage(
+        ChatMessage(
+          sessionId: session.id,
+          text: 'My prompt',
+          isUser: true,
+          timestamp: 1,
+        ),
+      );
+      await repo.saveMessage(
+        ChatMessage(
+          sessionId: session.id,
+          text: 'Old reply (Stopped)',
+          isUser: false,
+          timestamp: 2,
+        ),
+      );
+      await pumpDrawer(tester, service: service, repo: repo);
+      await tester.tap(find.byKey(AppKeys.aiRegenerateButton));
+      await pumpUntil(tester, () => repo.messages.last.isInterrupted);
+      await tester.pumpAndSettle();
+      expect(repo.messages[1].text, 'Old reply (Stopped)');
+      await tester.tap(find.byKey(AppKeys.aiChatRetryButton));
+      await pumpUntil(tester, () => repo.messages.last.text == 'Fresh reply');
+      await tester.pumpAndSettle();
+      expect(repo.messages.map((m) => m.text), ['My prompt', 'Fresh reply']);
+      expect(requestBodies, hasLength(2));
+      for (final body in requestBodies) {
+        expect(body, contains('My prompt'));
+        expect(body, isNot(contains('Old reply')));
+      }
+    },
+  );
 
   testWidgets('provider errors show their reason and can be retried', (
     tester,
@@ -428,6 +650,7 @@ void main() {
     final stopped = repo.messages.last;
     expect(stopped.text, 'Partial (Stopped)');
     expect(stopped.isInterrupted, isFalse);
+    expect(find.byKey(AppKeys.aiRegenerateButton), findsOneWidget);
     expect(find.byKey(AppKeys.aiChatRetryButton), findsNothing);
     unawaited(body.close());
   });
@@ -663,6 +886,17 @@ void main() {
           textScale: maxSupportedTextScale,
           surface: compactPhoneSize,
         );
+        final setupButton = find.byKey(AppKeys.aiChatOpenSettingsButton);
+        await tester.ensureVisible(setupButton);
+        await tester.pumpAndSettle();
+        expect(setupButton.hitTestable(), findsOneWidget);
+        expect(tester.getSize(setupButton).height, greaterThanOrEqualTo(48));
+        expect(find.byKey(AppKeys.aiChatInputField), findsNothing);
+        final handle = tester.ensureSemantics();
+        await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+        await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+        await expectLater(tester, meetsGuideline(textContrastGuideline));
+        handle.dispose();
       });
     }
   });

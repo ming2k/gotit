@@ -18,6 +18,15 @@ class TestSnapshotEntry {
   });
 
   bool get isAnswered => isCorrect != null;
+
+  UserAnswer toAnswer({required int bookId, required int answeredAt}) =>
+      UserAnswer(
+        questionId: questionId,
+        bookId: bookId,
+        responses: List.unmodifiable(responses),
+        isCorrect: isCorrect,
+        answeredAt: answeredAt,
+      );
 }
 
 /// The single encoder and decoder for a test's `answersJson` snapshot.

@@ -10,7 +10,7 @@ covered.
 
 | Tier | Platform | Verification |
 | :--- | :--- | :--- |
-| 1 | Android (minimum API 26) | CI builds and API 34 emulator tests, plus manual device sign-off |
+| 1 | Android (minimum API 26) | CI builds and API 26, 29 and 34 emulator tests, plus manual device sign-off |
 | 1 | iOS 15+ | Release compile check in CI; manual device sign-off |
 | — | Web, Windows, macOS, Linux | Not supported; no platform runners or CI jobs |
 
@@ -100,7 +100,7 @@ target, but no supported build selects them.
 - Desktop builds are not produced, tested, or distributed; there is no offline
   desktop packaging path.
 - `integration_test/` runs only on a device, simulator, or emulator. The
-  nightly **Integration** workflow covers Android (API 34 emulator); iOS is
+  nightly **Integration** workflow covers Android API 26, 29 and 34. iOS is
   verified manually.
 - Window chrome, resizing, and keyboard-shortcut behavior are outside the verified
   surface.

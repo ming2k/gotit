@@ -1,18 +1,13 @@
-import 'dart:math' as math;
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:material_ui/material_ui.dart';
 
-import 'choice_question_view.dart';
-
-/// Short questions share the same prompt and first-choice positions. A long
-/// prompt can grow past its reserved space, scrolling with the answers.
+/// Keep the prompt, response and explanation in one top-aligned scroll view.
 class PracticeQuestionLayout extends StatelessWidget {
   final Widget? reading;
   final Widget questionBody;
   final Widget? explanation;
-  final bool lowerChoices;
+  final bool hasChoices;
   final VoidCallback? onUserScroll;
 
   const PracticeQuestionLayout({
@@ -20,7 +15,7 @@ class PracticeQuestionLayout extends StatelessWidget {
     required this.reading,
     required this.questionBody,
     this.explanation,
-    required this.lowerChoices,
+    required this.hasChoices,
     this.onUserScroll,
   });
 
@@ -28,9 +23,7 @@ class PracticeQuestionLayout extends StatelessWidget {
   void debugFillProperties(DiagnosticPropertiesBuilder properties) {
     super.debugFillProperties(properties);
     properties
-      ..add(
-        FlagProperty('lowerChoices', value: lowerChoices, ifTrue: 'lowered'),
-      )
+      ..add(FlagProperty('hasChoices', value: hasChoices, ifTrue: 'choices'))
       ..add(
         FlagProperty('hasReading', value: reading != null, ifTrue: 'reading'),
       )
@@ -55,28 +48,26 @@ class PracticeQuestionLayout extends StatelessWidget {
       },
       child: LayoutBuilder(
         builder: (context, constraints) {
-          // Leave room for four options on small phones. For short prompts,
-          // start the answers near mid-screen, even if there is room below.
-          const padding = EdgeInsets.fromLTRB(16, 12, 16, 12);
-          final height = constraints.maxHeight;
-          final readingHeight = lowerChoices && constraints.hasBoundedHeight
-              ? (height -
-                        padding.vertical -
-                        ChoiceQuestionView.fourRowHeight(context))
-                    .clamp(0.0, math.min<double>(height * .45, 360.0))
-                    .toDouble()
+          // Reserve a little extra room for one-line prompts. Longer prompts
+          // consume this allowance without moving the start of the question.
+          final promptMinHeight = hasChoices && constraints.hasBoundedHeight
+              ? (constraints.maxHeight * .12).clamp(0.0, 72.0)
               : 0.0;
           return SingleChildScrollView(
-            padding: padding,
+            primary: false,
+            padding: EdgeInsets.fromLTRB(16, hasChoices ? 20 : 12, 16, 12),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (reading != null)
                   ConstrainedBox(
-                    constraints: BoxConstraints(minHeight: readingHeight),
+                    constraints: BoxConstraints(minHeight: promptMinHeight),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [reading!, const SizedBox(height: 20)],
+                      children: [
+                        reading!,
+                        SizedBox(height: hasChoices ? 24 : 20),
+                      ],
                     ),
                   ),
                 questionBody,

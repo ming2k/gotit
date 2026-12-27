@@ -59,8 +59,15 @@ class MemoryChatRepository implements ChatRepository {
   int _nextId = 1;
 
   @override
-  Future<List<ChatSession>> getChatSessions(int questionId) async =>
-      sessions.where((s) => s.questionId == questionId).toList();
+  Future<List<ChatSession>> getChatSessions(
+    int questionId, {
+    bool withMessagesOnly = false,
+  }) async => [
+    for (final session in sessions)
+      if (session.questionId == questionId &&
+          (!withMessagesOnly || messages.any((m) => m.sessionId == session.id)))
+        session,
+  ];
 
   @override
   Future<ChatSession> createSession(
@@ -109,8 +116,16 @@ class MemoryChatRepository implements ChatRepository {
   }
 
   @override
-  Future<void> deleteMessage(int messageId) async =>
-      messages.removeWhere((m) => m.id == messageId);
+  Future<List<ChatMessage>> saveReply(
+    int sessionId,
+    List<ChatMessage> replies, {
+    required Set<int> replaceIds,
+  }) async {
+    messages.removeWhere(
+      (m) => m.sessionId == sessionId && !m.isUser && replaceIds.contains(m.id),
+    );
+    return [for (final reply in replies) await saveMessage(reply)];
+  }
 
   @override
   Future<void> clearBookChats(int bookId) async {

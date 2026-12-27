@@ -1,6 +1,7 @@
 # ADR-0020: Unified Reasoning Setting and AI Turn Lifecycle
 
 - **Status**: Accepted
+- **Proposed amendment** [ADR-0025: Replace tutor replies after a successful retry](0025-tutor-reply-replacement.md)
 - **Date**: 2026-12-01
 - **Deciders**: Engineering Team
 

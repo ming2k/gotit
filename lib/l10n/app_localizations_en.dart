@@ -132,7 +132,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String answeredProgress(int total, int answered, int percent) {
-    return '$total questions • $answered answered ($percent%)';
+    return '$total questions • $answered studied ($percent%)';
   }
 
   @override
@@ -151,12 +151,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String deleteBookAllProgress(String name) {
-    return 'Delete “$name” and its practice data? Submitted tests and their resources will be kept.';
+    return 'Delete “$name”, its practice data and unfinished tests? Submitted tests and their resources will be kept.';
   }
 
   @override
   String deleteBookSimple(String name) {
-    return 'Delete “$name” and its practice data? Submitted tests and their resources will be kept.';
+    return 'Delete “$name”, its practice data and unfinished tests? Submitted tests and their resources will be kept.';
   }
 
   @override
@@ -269,7 +269,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String deleteBookAllData(String name) {
-    return 'Delete “$name” and its practice data? Submitted tests and their resources will be kept.';
+    return 'Delete “$name”, its practice data and unfinished tests? Submitted tests and their resources will be kept.';
   }
 
   @override
@@ -1025,10 +1025,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aiTutorEmptyTitle => 'How can I help with this question?';
 
   @override
-  String get aiTutorEmptySubtitle =>
-      'Pick a starting point below, or ask anything in your own words.';
-
-  @override
   String get aiPromptExplain => 'Explain this question';
 
   @override
@@ -1042,9 +1038,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get aiPromptKeyConcept => 'What concept is this testing?';
-
-  @override
-  String get aiModelNotConfigured => 'Model not configured';
 
   @override
   String get aiJumpToLatest => 'Jump to latest';
@@ -1086,12 +1079,193 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get aiSetUpTitle => 'Set up the AI Tutor';
-
-  @override
   String get aiSetUpMessage =>
-      'Add an API key for your AI provider to ask questions about this question.';
+      'Connect your AI provider for hints and step-by-step explanations.';
 
   @override
-  String get aiOpenSettings => 'Open AI Tutor Settings';
+  String get aiOpenSettings => 'Add API key';
+
+  @override
+  String get activeTests => 'In progress';
+
+  @override
+  String get resumeTest => 'Resume test';
+
+  @override
+  String get discardTest => 'Discard test';
+
+  @override
+  String get discardTestMessage =>
+      'This permanently deletes the unfinished paper and all its answers.';
+
+  @override
+  String get discardTestFailed =>
+      'Could not discard this test. Please try again.';
+
+  @override
+  String get testAlreadyActive =>
+      'Finish or discard the test above to start another one for this scope.';
+
+  @override
+  String get pauseTestTitle => 'Save and exit?';
+
+  @override
+  String get pauseTestMessage =>
+      'The timer will pause. Resume this paper from the Test tab.';
+
+  @override
+  String get saveAndExitTest => 'Save and exit';
+
+  @override
+  String testDraftProgress(int answered, int total, String time) {
+    return '$answered/$total answered · $time';
+  }
+
+  @override
+  String get studied => 'Studied';
+
+  @override
+  String get viewed => 'Cards viewed';
+
+  @override
+  String get viewedCard => 'Viewed';
+
+  @override
+  String viewedCount(int count) {
+    return 'Viewed ($count)';
+  }
+
+  @override
+  String studiedProgress(int studied, int total) {
+    return '$studied/$total studied';
+  }
+
+  @override
+  String gradedAccuracy(int correct, int graded, int accuracy) {
+    return '$correct/$graded correct ($accuracy%)';
+  }
+
+  @override
+  String get practiceComplete => 'Practice complete';
+
+  @override
+  String roundStudied(int count) {
+    return 'This round · $count studied';
+  }
+
+  @override
+  String retryRoundMistakes(int count) {
+    return 'Retry mistakes from this round ($count)';
+  }
+
+  @override
+  String get finishPractice => 'Finish practice';
+
+  @override
+  String get summary => 'Summary';
+
+  @override
+  String get homeHelpTitle => 'Where do I get a question bank?';
+
+  @override
+  String get homeHelpBody =>
+      'Ask your teacher or the author for a .ezp file. Save it to Files or Downloads, then choose Import from File.\n\nTo make your own on a computer, prepare data.json and any images in a folder. From the GotIt project, run dart run ezp pack my-bank/ -o my-bank.ezp using your folder name.\n\nAlready have a .gotitbackup file? Choose Restore from Backup to bring back your library and progress.';
+
+  @override
+  String get packageTypeError =>
+      'Select a .ezp question bank. For a .gotitbackup file, use Restore from Backup.';
+
+  @override
+  String get packageSizeError =>
+      'This file exceeds the size limit. Ask the author to split the bank.';
+
+  @override
+  String get packageReadError =>
+      'Check that the file is on this device and can be opened, then try again.';
+
+  @override
+  String get packageArchiveError =>
+      'This package could not be opened. Download it again or ask the author to validate it with ezp.';
+
+  @override
+  String packageAnswerError(String field) {
+    return 'Check the answer at $field and repack the bank.';
+  }
+
+  @override
+  String packageFieldError(String field) {
+    return 'Check $field in data.json, then validate and repack the bank.';
+  }
+
+  @override
+  String get packageEmptyError =>
+      'Add an answerable question and repack the bank.';
+
+  @override
+  String get libraryWriteError =>
+      'Could not update your library. Check available storage and try again.';
+
+  @override
+  String get libraryCleanupError =>
+      'Records cleared. Some images could not be removed. Restart the app to retry cleanup.';
+
+  @override
+  String get backupShared =>
+      'Backup sent to the selected app. Check the destination before deleting any data.';
+
+  @override
+  String get backupDismissed =>
+      'Sharing cancelled. The backup is only in temporary storage.';
+
+  @override
+  String get backupUnconfirmed =>
+      'Could not confirm sharing. Check the destination before deleting any data.';
+
+  @override
+  String get backupInvalid => 'Select a complete, undamaged .gotitbackup file.';
+
+  @override
+  String get backupUnsupported =>
+      'This backup version is unsupported. Update GotIt or choose another backup.';
+
+  @override
+  String get backupSizeError =>
+      'This backup exceeds the size or file count limit.';
+
+  @override
+  String get backupRecoveryRequired =>
+      'Restart GotIt to recover the library. Keep the backup file until recovery completes.';
+
+  @override
+  String get backupStorageError =>
+      'Check file access and available storage, then try again.';
+
+  @override
+  String get cancellingOperation => 'Cancelling…';
+
+  @override
+  String get aiPromptHint => 'Give me a hint without revealing the answer.';
+
+  @override
+  String get aiPromptSimpler => 'I got this right. Is there a simpler way?';
+
+  @override
+  String aiPromptMistake(String response) {
+    return 'I answered $response. Where did I go wrong?';
+  }
+
+  @override
+  String aiPromptMissed(String response) {
+    return 'I selected $response. Explain the options I missed.';
+  }
+
+  @override
+  String get aiPromptEvidence => 'Where in the passage can I find evidence?';
+
+  @override
+  String get aiRegenerate => 'Regenerate';
+
+  @override
+  String get aiRequestFailed =>
+      'The AI request failed. Check your connection and try again.';
 }

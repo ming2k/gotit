@@ -22,6 +22,11 @@ abstract final class AppKeys {
   static const homeImportButton = Key('home_import_button');
   static const homeSeedDemoButton = Key('home_seed_demo_button');
   static const homeImportFromFileButton = Key('home_import_from_file_button');
+  static const homeImportHelp = Key('home_import_help');
+  static const homeRestoreBackup = Key('home_restore_backup');
+  static const libraryProgress = Key('library_progress');
+  static const libraryCancel = Key('library_cancel');
+  static const libraryResultClose = Key('library_result_close');
 
   static ValueKey<String> bookCard(int bookId) => ValueKey('book_card_$bookId');
   static ValueKey<String> bookQuickActions(int bookId) =>
@@ -54,7 +59,12 @@ abstract final class AppKeys {
   // ── Practice Screen ──────────────────────────────────────────────────────
   static const practiceChaptersButton = Key('practice_chapters_button');
   static const practiceOverviewButton = Key('practice_overview_button');
+  static const practiceSummary = Key('practice_summary');
+  static const practiceRetryMistakes = Key('practice_retry_mistakes');
+  static const practiceFinish = Key('practice_finish');
   static const practiceResetButton = Key('practice_reset_button');
+  static ValueKey<String> practiceRound(int sequence) =>
+      ValueKey('practice_round_$sequence');
   static ValueKey<String> practicePage(String id) =>
       ValueKey('practice_page_$id');
   static const practicePrevButton = Key('practice_prev_button');
@@ -94,6 +104,7 @@ abstract final class AppKeys {
   static const aiChatLiveReply = Key('ai_chat_live_reply');
   static const aiChatTurnStatus = Key('ai_chat_turn_status');
   static const aiChatRetryButton = Key('ai_chat_retry_button');
+  static const aiRegenerateButton = Key('ai_regenerate_button');
   static const aiChatOpenSettingsButton = Key('ai_chat_open_settings_button');
   static ValueKey<String> aiChatSuggestion(String id) =>
       ValueKey('ai_chat_suggestion_$id');
@@ -114,6 +125,12 @@ abstract final class AppKeys {
   static const testHubBookPicker = Key('test_hub_book_picker');
   static const testHubScopePicker = Key('test_hub_scope_picker');
   static const testHubStartButton = Key('test_hub_start_button');
+  static ValueKey<String> testDraftCard(int id) => ValueKey('test_draft_$id');
+  static ValueKey<String> testResumeButton(int id) =>
+      ValueKey('test_resume_$id');
+  static ValueKey<String> testDiscardButton(int id) =>
+      ValueKey('test_discard_$id');
+  static const testExitButton = Key('test_exit_button');
   static ValueKey<String> questionCountButton(int count) =>
       ValueKey('test_q_count_$count');
   static ValueKey<String> testHistoryItem(int sessionId) =>

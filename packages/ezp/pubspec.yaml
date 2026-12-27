@@ -18,7 +18,7 @@ executables:
   ezp:
 
 dependencies:
-  archive: ^4.5.2
+  archive: ^4.7.1
   args: ^2.7.0
   crypto: ^3.0.6
   meta: ^1.17.0

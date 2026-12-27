@@ -46,4 +46,7 @@ Use the subscription key from your [OpenCode Go](https://opencode.ai/go) account
 
 1. Review **Tutor Prompt Context Inclusions** in **Settings → AI Tutor** to choose which parts of each question to send.
 2. Open a question in **Practice** and tap **AI Tutor**.
-3. Choose a suggested prompt or type a question and tap **Send**. The reply appears as the provider streams it.
+   If you see **Add API key**, tap it to open the connection settings. Return to the same question after adding the key. You can still read previous conversations after removing a key.
+3. Read the suggested prompts. Tapping one sends its text immediately. A suggestion about a mistake can include the answer you submitted. Unsubmitted practice drafts stay on the device.
+4. To ask your own question, type it and tap **Send**. The reply appears as the provider streams it.
+5. Tap **Stop** to interrupt a response. Any text already received stays in the conversation. Use **Regenerate** for another answer to the latest prompt or **Retry** after an error. The previous answer remains available until a replacement succeeds.

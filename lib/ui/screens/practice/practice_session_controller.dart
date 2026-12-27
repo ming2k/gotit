@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import '../../../data/database/app_database.dart';
 import '../../../data/models/book.dart';
 import '../../../data/models/node.dart';
+import '../../../data/models/practice_progress.dart';
 import '../../../data/models/practice_scope.dart';
 import '../../../data/models/question.dart';
 import '../../../data/models/study_session.dart';
@@ -45,6 +46,7 @@ class PracticeSessionController extends ChangeNotifier {
   final _resets = <int, int>{};
   final _writing = <int>{};
   final _starring = <int>{};
+  final _submitted = <int>{};
   Map<int, UserAnswer> _saved = {};
   Set<int> _stars = {};
   int? _sessionId;
@@ -63,6 +65,10 @@ class PracticeSessionController extends ChangeNotifier {
   Question get current => _paper[_index];
   bool get isPreview => mode == StudySessionRepository.modePreview;
   bool get isSaving => _writing.isNotEmpty || _starring.isNotEmpty;
+  bool get roundComplete =>
+      _submitted.isNotEmpty && _saved.length == _paper.length;
+  PracticeProgress get roundProgress =>
+      PracticeProgress.fromStatuses(_submitted.map(_statusOf));
   bool busy(Question q) => _writing.contains(q.id);
   bool starred(Question q) => _stars.contains(q.id);
   int resetCount(Question q) => _resets[q.id] ?? 0;
@@ -75,7 +81,7 @@ class PracticeSessionController extends ChangeNotifier {
     final byId = {
       for (final q in await _questions.getQuestionsByIds(ids)) q.id: q,
     };
-    return [for (final id in ids) ?byId[id]];
+    return [for (final id in ids.toSet()) ?byId[id]];
   }
 
   Future<void> load(PracticeScope scope) async {
@@ -100,13 +106,13 @@ class PracticeSessionController extends ChangeNotifier {
     if (_disposed) return;
     _imageBasePath = path;
     _chapters = chapters;
-    _paper = items
-        .where((q) => q.isAnswerable || q.choices.isNotEmpty)
-        .toList();
-    _saved = saved;
+    _paper = items.where((q) => q.bookId == bookId && q.isAnswerable).toList();
+    // Only the questions in this scope participate in completion.
+    _saved = {for (final q in _paper) q.id: ?saved[q.id]};
     _stars = stars;
     _index = 0;
     _sessionId = null;
+    _submitted.clear();
     if (!resumable || _paper.isEmpty) return;
     if (session != null && session.totalQuestions == _paper.length) {
       _sessionId = session.id;
@@ -147,7 +153,12 @@ class PracticeSessionController extends ChangeNotifier {
       !isPreview && q == current && !busy(q) && answer(q) == null;
 
   void edit(Question q, List<String> keys) {
-    if (!_canEdit(q) || !q.isMultiSelect) return;
+    if (!_canEdit(q)) return;
+    if (!q.isMultiSelect &&
+        q.questionType != QuestionType.fillBlank &&
+        q.questionType != QuestionType.cloze) {
+      return;
+    }
     if (keys.isEmpty) {
       _drafts.remove(q.id);
     } else {
@@ -178,6 +189,7 @@ class PracticeSessionController extends ChangeNotifier {
     try {
       await _answers.saveUserAnswer(bookId, q.id, value);
       _saved[q.id] = value;
+      _submitted.add(q.id);
       _drafts.remove(q.id);
       final retry = _retries.remove(q.id);
       return (correct: correct, recovered: retry && correct == true);
@@ -193,8 +205,11 @@ class PracticeSessionController extends ChangeNotifier {
     _writing.add(q.id);
     notifyListeners();
     try {
-      if (answer(q) != null) await _answers.clearAnswer(q.id);
-      if (_saved.remove(q.id)?.isCorrect == false) _retries.add(q.id);
+      if (answer(q) != null) {
+        await _answers.clearAnswer(q.id);
+        if (_saved.remove(q.id)?.isCorrect == false) _retries.add(q.id);
+        _submitted.remove(q.id);
+      }
       _drafts.remove(q.id);
       _resets[q.id] = resetCount(q) + 1;
     } finally {
@@ -206,6 +221,7 @@ class PracticeSessionController extends ChangeNotifier {
   Future<void> toggleStar() async {
     final q = current;
     if (!_starring.add(q.id)) return;
+    notifyListeners();
     final adding = !starred(q);
     try {
       await _review.setStarred(bookId, q.id, adding);
@@ -222,13 +238,40 @@ class PracticeSessionController extends ChangeNotifier {
 
   QuestionStatus status(int index) {
     if (index < 0 || index >= _paper.length) return QuestionStatus.unanswered;
-    final q = _paper[index];
-    if (starred(q)) return QuestionStatus.starred;
-    return switch (answer(q)?.isCorrect) {
+    return _statusOf(_paper[index].id);
+  }
+
+  QuestionStatus _statusOf(int id) {
+    final answer = _saved[id];
+    if (answer == null) return QuestionStatus.unanswered;
+    return switch (answer.isCorrect) {
       true => QuestionStatus.correct,
       false => QuestionStatus.wrong,
-      null => QuestionStatus.unanswered,
+      null => QuestionStatus.viewed,
     };
+  }
+
+  /// Narrow the current paper in its original order. Hiding the old grade
+  /// here keeps the persisted mistake until a replacement answer succeeds.
+  /// The new round must never move the source book or chapter's bookmark.
+  QuestionIdsScope? retryMistakes() {
+    if (!roundComplete || isSaving) return null;
+    final mistakes = [
+      for (final q in _paper)
+        if (_submitted.contains(q.id) && answer(q)?.isCorrect == false) q,
+    ];
+    if (mistakes.isEmpty) return null;
+    _paper = mistakes;
+    _index = 0;
+    _sessionId = null;
+    _submitted.clear();
+    _saved.clear();
+    for (final q in mistakes) {
+      _retries.add(q.id);
+      _resets[q.id] = resetCount(q) + 1;
+    }
+    notifyListeners();
+    return QuestionIdsScope([for (final q in mistakes) q.id]);
   }
 
   @override

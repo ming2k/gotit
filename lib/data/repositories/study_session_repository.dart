@@ -1,4 +1,5 @@
 import '../database/app_database.dart';
+import '../database/sqlite_ids.dart';
 import '../models/book.dart';
 import '../models/question.dart';
 import '../models/study_session.dart';
@@ -59,20 +60,21 @@ class StudySessionRepository {
   ) async {
     if (bookIds.isEmpty) return {};
     final db = await _db.database;
-    final placeholders = List.filled(bookIds.length, '?').join(',');
-    final rows = await db.query(
-      'study_sessions',
-      where:
-          'bookId IN ($placeholders) AND mode = ? AND isActive = 1 '
-          'AND totalQuestions > 0',
-      whereArgs: [...bookIds, modePractice],
-      orderBy: 'lastActiveTime DESC',
-    );
-
     final result = <int, StudySession>{};
-    for (final row in rows) {
-      final session = StudySession.fromMap(row);
-      result.putIfAbsent(session.bookId!, () => session);
+    for (final (placeholders, ids) in sqliteIdBatches(bookIds, reserved: 1)) {
+      final rows = await db.query(
+        'study_sessions',
+        where:
+            'bookId IN ($placeholders) AND mode = ? AND isActive = 1 '
+            'AND totalQuestions > 0',
+        whereArgs: [...ids, modePractice],
+        orderBy: 'lastActiveTime DESC',
+      );
+
+      for (final row in rows) {
+        final session = StudySession.fromMap(row);
+        result.putIfAbsent(session.bookId!, () => session);
+      }
     }
     return result;
   }
@@ -93,6 +95,40 @@ class StudySessionRepository {
     );
     if (rows.isEmpty) return null;
     return StudySession.fromMap(rows.first);
+  }
+
+  /// Only unfinished papers with an existing source book can be resumed.
+  Future<List<({StudySession session, String? chapter})>>
+  getActiveTests() async {
+    final db = await _db.database;
+    final rows = await db.rawQuery(
+      '''
+      SELECT s.*, n.title AS chapter FROM study_sessions s
+      JOIN books b ON b.id = s.bookId
+      LEFT JOIN nodes n ON n.bookId = s.bookId AND n.id = s.nodeId
+      WHERE s.mode = ? AND s.isActive = 1 AND s.isCompleted = 0
+      ORDER BY s.lastActiveTime DESC, s.id DESC
+      ''',
+      [modeTest],
+    );
+    return [
+      for (final row in rows)
+        (
+          session: StudySession.fromMap(row),
+          chapter: row['chapter'] as String?,
+        ),
+    ];
+  }
+
+  /// A stale discard confirmation must never remove a submitted result.
+  Future<void> discardActiveTest(int id) async {
+    final db = await _db.database;
+    final count = await db.delete(
+      'study_sessions',
+      where: 'id = ? AND mode = ? AND isActive = 1 AND isCompleted = 0',
+      whereArgs: [id, modeTest],
+    );
+    if (count != 1) throw StateError('Test session is no longer active');
   }
 
   /// All submitted tests including deleted books, newest first.
@@ -142,8 +178,8 @@ class StudySessionRepository {
     return StudySession.fromMap(rows.first);
   }
 
-  /// Inserts a new session, retiring any active session of the same book,
-  /// mode, and scope first, because the partial unique index allows only one.
+  /// Practice may replace a position. The partial unique index prevents a
+  /// second test for the same scope until the first is submitted or discarded.
   Future<int> saveSession(StudySession session, {List<Question>? paper}) async {
     final bookId = session.bookId;
     if (bookId == null) {
@@ -165,7 +201,7 @@ class StudySessionRepository {
 
     final db = await _db.database;
     return db.transaction((txn) async {
-      if (session.isActive) {
+      if (session.isActive && !isTest) {
         final (where, whereArgs) = _activeScopeWhere(
           bookId,
           session.mode,
@@ -251,6 +287,9 @@ class StudySessionRepository {
           .toList();
       if (ids.isEmpty ||
           ids.length != rows.single['totalQuestions'] ||
+          currentIndex < 0 ||
+          currentIndex >= ids.length ||
+          elapsedSeconds < 0 ||
           !ids.toSet().containsAll(captured.keys)) {
         throw StateError('Answers do not match the test paper');
       }

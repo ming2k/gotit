@@ -1,6 +1,7 @@
 # ADR-0006: Production Data Lifecycle, Versioned Migrations, and Backup/Restore
 
 - **Status**: Accepted; cross-version restore amended by [ADR-0017](0017-practice-centered-review-loop.md) §2.7
+- **Proposed amendment** [ADR-0022: Library maintenance and recovery](0022-library-maintenance-and-recovery.md)
 - **Date**: 2026-11-09
 - **Deciders**: Engineering Team
 - **Supersedes**: The destructive upgrade policy in [ADR-0005](0005-ezp-format-v2-and-hard-reset.md)

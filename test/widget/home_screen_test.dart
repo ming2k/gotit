@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gotit/core/constants/app_keys.dart';
 import 'package:gotit/core/theme/app_theme.dart';
+import 'package:gotit/core/state/library_state.dart';
+import 'package:provider/provider.dart';
 import 'package:gotit/data/database/app_database.dart';
 import 'package:gotit/data/models/book.dart';
 import 'package:gotit/data/models/question.dart';
@@ -20,6 +22,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import '../support/fixtures.dart';
 import '../support/selected_files_dialog.dart';
 import '../support/sqlite.dart';
 import '../support/test_app.dart';
@@ -90,11 +93,14 @@ void main() {
               .copyWith(textScaler: TextScaler.linear(textScale)),
           child: child!,
         ),
-        home: HomeScreen(
-          bookRepository: bookRepo,
-          sessionRepository: sessionRepo,
-          packageService: packageService,
-          userAnswerRepository: userAnswerRepo,
+        home: ChangeNotifierProvider(
+          create: (_) => LibraryState(),
+          child: HomeScreen(
+            bookRepository: bookRepo,
+            sessionRepository: sessionRepo,
+            packageService: packageService,
+            userAnswerRepository: userAnswerRepo,
+          ),
         ),
       ),
     );
@@ -148,6 +154,28 @@ void main() {
   });
 
   for (final locale in AppLocalizations.supportedLocales) {
+    testWidgets('first-run import help is reachable in $locale', (
+      tester,
+    ) async {
+      await pumpHomeScreen(
+        tester,
+        locale: locale,
+        surface: compactPhoneSize,
+        textScale: maxSupportedTextScale,
+      );
+      for (final key in [AppKeys.homeRestoreBackup, AppKeys.homeImportHelp]) {
+        final action = find.byKey(key);
+        await tester.ensureVisible(action);
+        await tester.pumpAndSettle();
+        expect(tester.getSize(action).height, greaterThanOrEqualTo(48));
+      }
+      await tester.tap(find.byKey(AppKeys.homeImportHelp));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('dart run ezp pack'), findsOneWidget);
+      await tester.tap(find.byKey(AppKeys.libraryResultClose));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+    });
     testWidgets('batch results scroll at large text in $locale', (
       tester,
     ) async {
@@ -434,6 +462,44 @@ void main() {
       expect(bar.value, 0.75);
     },
   );
+
+  testWidgets('flashcards count towards progress without diluting accuracy', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      for (final id in [1, 2]) {
+        await bookRepo.insertBook(
+          Book(
+            id: id,
+            contentHash: 'book$id',
+            sourceName: 'book$id',
+            totalQuestions: id,
+            createdAt: 1,
+            updatedAt: 1,
+          ),
+        );
+        await QuestionRepository(appDb).insertQuestion(
+          flashcardQuestion.copyWith(bookId: id, id: id, nodeId: ''),
+        );
+        await userAnswerRepo.saveUserAnswer(
+          id,
+          id,
+          const UserAnswer(answeredAt: 0),
+        );
+      }
+      await QuestionRepository(appDb).insertQuestion(
+        multiSelectQuestion.copyWith(bookId: 2, id: 3, nodeId: ''),
+      );
+      await userAnswerRepo.saveUserAnswer(
+        2,
+        3,
+        const UserAnswer(responses: ['A', 'C'], isCorrect: true, answeredAt: 0),
+      );
+    });
+    await pumpHomeScreen(tester);
+    expect(find.text('1/1 studied'), findsOneWidget);
+    expect(find.text('2/2 studied · 1/1 correct (100%)'), findsOneWidget);
+  });
 
   group('library lays out at large text on a compact phone (ADR-0010)', () {
     for (final locale in const [Locale('en'), Locale('zh')]) {

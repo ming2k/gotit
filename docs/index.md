@@ -86,3 +86,7 @@ Historical record of critical architectural decisions and trade-offs:
 - [ADR-0019: Standalone `ezp` Pure-Dart Package, CLI Toolchain, and JSON Schema](adr/0019-standalone-ezp-package-and-cli.md)
 - [ADR-0020: Unified Reasoning Setting and AI Turn Lifecycle](adr/0020-unified-reasoning-and-ai-turn-lifecycle.md)
 - [ADR-0021: Retire background scheduling](adr/0021-retire-scheduling.md)
+- [ADR-0022: Library maintenance and recovery](adr/0022-library-maintenance-and-recovery.md) (Proposed)
+- [ADR-0023: Resume unfinished tests from their original papers](adr/0023-resumable-tests.md) (Proposed)
+- [ADR-0024: Practice progress and round summaries](adr/0024-practice-progress-and-rounds.md) (Proposed)
+- [ADR-0025: Replace tutor replies after a successful retry](adr/0025-tutor-reply-replacement.md) (Proposed)

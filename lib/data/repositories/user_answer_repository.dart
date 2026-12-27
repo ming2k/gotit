@@ -1,24 +1,9 @@
 import 'package:sqflite/sqflite.dart';
 
 import '../database/app_database.dart';
+import '../database/sqlite_ids.dart';
+import '../models/practice_progress.dart';
 import '../models/user_answer.dart';
-
-class BookProgressSummary {
-  final int answeredCount;
-  final int correctCount;
-
-  /// Epoch milliseconds of the most recent answer in the book.
-  final int lastAnsweredAt;
-
-  const BookProgressSummary({
-    required this.answeredCount,
-    required this.correctCount,
-    required this.lastAnsweredAt,
-  });
-
-  int get accuracy =>
-      answeredCount > 0 ? (correctCount / answeredCount * 100).round() : 0;
-}
 
 class UserAnswerRepository {
   final AppDatabase _db;
@@ -86,32 +71,33 @@ class UserAnswerRepository {
     await db.delete('user_answers', where: 'bookId = ?', whereArgs: [bookId]);
   }
 
-  Future<Map<int, BookProgressSummary>> getProgressSummaries(
+  Future<Map<int, PracticeProgress>> getProgressSummaries(
     List<int> bookIds,
   ) async {
     if (bookIds.isEmpty) return {};
     final db = await _db.database;
-    final placeholders = List.filled(bookIds.length, '?').join(',');
-    final rows = await db.rawQuery('''
+    final result = <int, PracticeProgress>{};
+    for (final (placeholders, ids) in sqliteIdBatches(bookIds)) {
+      final rows = await db.rawQuery('''
       SELECT bookId,
-             COUNT(*) as answeredCount,
+             COUNT(*) as studiedCount,
+             COUNT(isCorrect) as gradedCount,
              SUM(CASE WHEN isCorrect = 1 THEN 1 ELSE 0 END) as correctCount,
              MAX(answeredAt) as lastAnsweredAt
       FROM user_answers
       WHERE bookId IN ($placeholders)
       GROUP BY bookId
-      ''', bookIds);
+      ''', ids);
 
-    final Map<int, BookProgressSummary> result = {};
-    for (final row in rows) {
-      final bookId = row['bookId'] as int;
-      final answered = (row['answeredCount'] as num?)?.toInt() ?? 0;
-      final correct = (row['correctCount'] as num?)?.toInt() ?? 0;
-      result[bookId] = BookProgressSummary(
-        answeredCount: answered,
-        correctCount: correct,
-        lastAnsweredAt: (row['lastAnsweredAt'] as num?)?.toInt() ?? 0,
-      );
+      for (final row in rows) {
+        final bookId = row['bookId'] as int;
+        result[bookId] = PracticeProgress(
+          studiedCount: row['studiedCount'] as int,
+          gradedCount: row['gradedCount'] as int,
+          correctCount: row['correctCount'] as int,
+          lastAnsweredAt: (row['lastAnsweredAt'] as num?)?.toInt() ?? 0,
+        );
+      }
     }
     return result;
   }

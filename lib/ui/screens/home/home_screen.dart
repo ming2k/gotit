@@ -7,6 +7,7 @@ import '../../../core/constants/app_keys.dart';
 import '../../../core/theme/app_icons.dart';
 import '../../../data/database/app_database.dart';
 import '../../../data/models/book.dart';
+import '../../../data/models/practice_progress.dart';
 import '../../../data/models/practice_scope.dart';
 import '../../../data/models/study_session.dart';
 import '../../../data/repositories/book_repository.dart';
@@ -14,12 +15,15 @@ import '../../../data/repositories/study_session_repository.dart';
 import '../../../data/repositories/user_answer_repository.dart';
 import '../../../domain/services/package_service.dart';
 import '../../../l10n/l10n.dart';
+import '../../common/backup_actions.dart';
+import '../../common/library_task.dart';
 import '../../common/confirmation_dialog.dart';
 import '../../common/empty_state.dart';
 import '../../common/error_state.dart';
 import '../../common/app_card.dart';
 import '../book_detail/book_detail_screen.dart';
 import '../practice/practice_screen.dart';
+import 'import_feedback.dart';
 
 /// The library: the user's question banks with progress, accuracy, and recency,
 /// each one tap away from practice (ADR-0018).
@@ -77,18 +81,14 @@ class _HomeScreenState extends State<HomeScreen> {
   // Search replaces the visible list, but the title always counts the library.
   int? _libraryCount;
   Map<int, StudySession> _activePractice = {};
-  Map<int, BookProgressSummary> _progressSummaries = {};
+  Map<int, PracticeProgress> _progressSummaries = {};
 
   bool _isLoading = true;
   String _searchQuery = '';
   bool _isSearchActive = false;
   final TextEditingController _searchController = TextEditingController();
 
-  // Import state
-  bool _isImporting = false;
-  String _importStatus = '';
   String? _loadError;
-  double? _importProgress;
 
   @override
   void initState() {
@@ -109,19 +109,6 @@ class _HomeScreenState extends State<HomeScreen> {
     super.dispose();
   }
 
-  String _importPhaseLabel(ImportPhase phase) {
-    switch (phase) {
-      case ImportPhase.readingFile:
-        return context.l10n.readingPackage;
-      case ImportPhase.verifying:
-        return context.l10n.verifyingPackage;
-      case ImportPhase.saving:
-        return context.l10n.savingQuestions;
-      case ImportPhase.complete:
-        return context.l10n.importComplete;
-    }
-  }
-
   /// Reloads silently over the current content; the spinner is shown only
   /// before the first load and when retrying after an error.
   Future<void> _loadData() async {
@@ -137,13 +124,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
       final bookIds = books.map((b) => b.id).toList();
 
-      final results = await Future.wait<Object>([
+      final (sessions, progressMap) = await (
         widget.sessionRepository.getLatestActivePractice(bookIds),
         _userAnswerRepository.getProgressSummaries(bookIds),
-      ]);
-
-      final sessions = results[0] as Map<int, StudySession>;
-      final progressMap = results[1] as Map<int, BookProgressSummary>;
+      ).wait;
 
       if (!mounted || query != _searchQuery) return;
       setState(() {
@@ -166,73 +150,49 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _seedDemoPackages() async {
     final seeder = widget.demoSeeder;
     if (seeder == null) return;
+    await loadDemoBanks(context, seeder);
+    if (mounted) await _loadData();
+  }
 
-    setState(() {
-      _isImporting = true;
-      _importStatus = context.l10n.loadingDemoBanks;
-      _importProgress = 0.0;
-    });
-
-    final successCount = await seeder.seedDemoPackages(
-      onProgress: (phase, progress) {
-        if (mounted) {
-          setState(() {
-            _importStatus = _importPhaseLabel(phase);
-            _importProgress = progress;
-          });
-        }
-      },
-    );
-
-    if (!mounted) return;
-    setState(() => _isImporting = false);
-
-    await _loadData();
-
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        content: Text(context.l10n.demoLoaded(successCount)),
+  void _showHelp() {
+    showDialog<void>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        scrollable: true,
+        title: Text(dialog.l10n.homeHelpTitle),
+        content: SelectableText(dialog.l10n.homeHelpBody),
+        actions: [
+          TextButton(
+            key: AppKeys.libraryResultClose,
+            onPressed: () => Navigator.pop(dialog),
+            child: Text(dialog.l10n.close),
+          ),
+        ],
       ),
     );
   }
 
   Future<void> _importPackage() async {
-    setState(() {
-      _isImporting = true;
-      _importStatus = context.l10n.selectingFile;
-      _importProgress = null;
-    });
-
-    final results = await widget.packageService.pickAndImport(
-      dialogTitle: context.l10n.importPackageTooltip,
-      onProgress: (phase, progress) {
-        if (mounted) {
-          setState(() {
-            _importStatus = _importPhaseLabel(phase);
-            _importProgress = progress;
-          });
-        }
-      },
-    );
-
-    if (!mounted) return;
-    setState(() => _isImporting = false);
-
-    if (results.isEmpty) return;
-    if (results.any((result) => result.isSuccess || result.isDuplicate)) {
-      _loadData();
-    }
     final l10n = context.l10n;
-    String message(ImportResult result) => switch (result.status) {
-      ImportStatus.success => l10n.importedSuccess(result.packageName),
-      ImportStatus.duplicate => l10n.alreadyInLibrary(result.packageName),
-      ImportStatus.failure => l10n.importFailed(result.errorMessage ?? ''),
-      ImportStatus.cancelled => '',
-    };
-    if (results.length == 1) {
+    final results = await runLibraryTask(
+      context,
+      l10n.selectingFile,
+      (status) => widget.packageService.pickAndImport(
+        dialogTitle: l10n.importPackageTooltip,
+        onProgress: (phase, progress) =>
+            status.update(importPhaseLabel(l10n, phase), progress),
+      ),
+    );
+    if (!mounted || results == null || results.isEmpty) return;
+    if (results.any((result) => result.isSuccess || result.isDuplicate)) {
+      if (_searchQuery.isNotEmpty) {
+        _closeSearch();
+      } else {
+        _loadData();
+      }
+    }
+    String message(ImportResult result) => importFeedback(l10n, result);
+    if (results.length == 1 && !results.single.isFailure) {
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(message(results.single))));
       return;
@@ -354,11 +314,11 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        (progress != null && progress.answeredCount > 0)
+                        (progress != null && progress.studiedCount > 0)
                             ? context.l10n.answeredProgress(
                                 book.totalQuestions,
-                                progress.answeredCount,
-                                (progress.answeredCount /
+                                progress.studiedCount,
+                                (progress.studiedCount /
                                         (book.totalQuestions > 0
                                             ? book.totalQuestions
                                             : 1) *
@@ -548,12 +508,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ],
       ),
-      body: Stack(
-        children: [
-          RefreshIndicator(onRefresh: _loadData, child: _buildBody()),
-          if (_isImporting) _buildImportOverlay(),
-        ],
-      ),
+      body: RefreshIndicator(onRefresh: _loadData, child: _buildBody()),
     );
   }
 
@@ -665,6 +620,23 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
               ),
+            const SizedBox(height: 8),
+            TextButton(
+              key: AppKeys.homeRestoreBackup,
+              onPressed: () => restoreLibrary(context),
+              child: Text(
+                context.l10n.restoreBackup,
+                textAlign: TextAlign.center,
+              ),
+            ),
+            TextButton(
+              key: AppKeys.homeImportHelp,
+              onPressed: _showHelp,
+              child: Text(
+                context.l10n.homeHelpTitle,
+                textAlign: TextAlign.center,
+              ),
+            ),
           ],
         ),
       );
@@ -708,11 +680,31 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildBookCard(Book book, BookProgressSummary? progress) {
+  String _progressLabel(PracticeProgress? progress, int total) {
+    final l10n = context.l10n;
+    if (progress == null || progress.studiedCount == 0) return l10n.notStarted;
+    final accuracy = progress.accuracy;
+    if (accuracy == null) {
+      return l10n.studiedProgress(progress.studiedCount, total);
+    }
+    if (progress.viewedCount == 0) {
+      return l10n.answeredAccuracy(progress.gradedCount, total, accuracy);
+    }
+    return [
+      l10n.studiedProgress(progress.studiedCount, total),
+      l10n.gradedAccuracy(
+        progress.correctCount,
+        progress.gradedCount,
+        accuracy,
+      ),
+    ].join(' · ');
+  }
+
+  Widget _buildBookCard(Book book, PracticeProgress? progress) {
     final theme = Theme.of(context);
-    final answered = progress?.answeredCount ?? 0;
+    final studied = progress?.studiedCount ?? 0;
     final total = book.totalQuestions;
-    final progressRatio = total > 0 ? (answered / total).clamp(0.0, 1.0) : 0.0;
+    final progressRatio = total > 0 ? (studied / total).clamp(0.0, 1.0) : 0.0;
     final mutedStyle = theme.textTheme.bodySmall?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
@@ -771,18 +763,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  answered > 0
-                      ? context.l10n.answeredAccuracy(
-                          answered,
-                          total,
-                          progress!.accuracy,
-                        )
-                      : context.l10n.notStarted,
+                  _progressLabel(progress, total),
                   style: theme.textTheme.labelMedium?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                 ),
               ],
             ),
@@ -800,48 +784,6 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _buildImportOverlay() {
-    return Container(
-      color: Colors.black.withValues(alpha: 0.5),
-      child: Center(
-        child: Container(
-          margin: const EdgeInsets.symmetric(horizontal: 40),
-          padding: const EdgeInsets.all(24),
-          decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.surface,
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                context.l10n.importingPackage,
-                style: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 17,
-                ),
-              ),
-              const SizedBox(height: 16),
-              if (_importProgress != null)
-                LinearProgressIndicator(value: _importProgress)
-              else
-                const LinearProgressIndicator(),
-              const SizedBox(height: 12),
-              Text(
-                _importStatus,
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  fontSize: 13,
-                ),
-                textAlign: TextAlign.center,
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }

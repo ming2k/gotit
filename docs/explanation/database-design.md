@@ -103,7 +103,7 @@ Answers are stored as a JSON array so a question with several values (multi-sele
 
 ### 4. `user_answers`
 
-The latest answer of each answered question. A row exists only for a question that was answered, so `COUNT(*)` per book is the answered count. The **Mistakes** review set is every row with `isCorrect = 0`.
+Each row stores the latest saved practice answer or flashcard reveal. `COUNT(*)` measures studied items. `COUNT(isCorrect)` counts graded answers and supplies the denominator for accuracy. A book without grades has no accuracy value. The **Mistakes** review set is every row with `isCorrect = 0`.
 
 | Column | Type | Constraints | Description |
 | :--- | :--- | :--- | :--- |
@@ -134,7 +134,7 @@ Resumable practice positions and simulated test attempts. Preview runs and revie
 | `elapsedSeconds` | INTEGER | NOT NULL, DEFAULT 0 | Wall-clock exam duration in seconds |
 | `nodeId` | TEXT | NULLABLE | Chapter the practice session covers; `NULL` is the whole book |
 
-At test start, `StudySessionRepository` writes the session and its `test_questions` rows in one transaction. The composite primary key is `(sessionId, questionId)`. Each `payload` stores the full question as JSON, including the parent passage, ordered choices, correct answers and explanation. Drafts and submission update the answers in the original order. Scores use the recorded grading decisions.
+At test start, `StudySessionRepository` writes the session and its `test_questions` rows in one transaction. The composite primary key is `(sessionId, questionId)`. Each `payload` stores the full question as JSON, including the parent passage, ordered choices, correct answers and explanation. Drafts and submission update the answers in the original order. Scores use the recorded grading decisions. The active scope index allows one unfinished test per book or chapter. Saving and resuming a test reuses its ID, frozen paper, ordered responses, position and foreground seconds. Confirming discard deletes the unfinished attempt and its archived questions. See [ADR-0023](../adr/0023-resumable-tests.md).
 
 Version 4 reconstructs older papers from the questions still present at migration time. Earlier edits cannot be recovered. Missing questions keep their answer and position with an unavailable notice.
 

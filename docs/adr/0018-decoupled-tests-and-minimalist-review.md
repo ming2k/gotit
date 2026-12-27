@@ -1,6 +1,7 @@
 # ADR-0018: Decoupled Tests and Minimalist Review
 
 - **Status**: Accepted. [ADR-0021](0021-retire-scheduling.md) supersedes the decision to retain the scheduling table.
+- **Proposed amendment** [ADR-0023: Resume unfinished tests from their original papers](0023-resumable-tests.md)
 - **Date**: 2026-04-17
 - **Deciders**: Engineering & Product Design Team
 - **Supersedes**: [ADR-0017](0017-practice-centered-review-loop.md) §2.1, §2.3, §2.5, and the due-badge rules in §2.6

@@ -8,12 +8,15 @@ import 'package:gotit/core/config/app_environment.dart';
 import 'package:gotit/core/constants/app_keys.dart';
 import 'package:gotit/core/errors/crash_reporter.dart';
 import 'package:gotit/core/theme/app_theme.dart';
+import 'package:gotit/core/state/library_state.dart';
+import 'package:provider/provider.dart';
 import 'package:gotit/data/database/app_database.dart';
 import 'package:gotit/data/models/book.dart';
 import 'package:gotit/data/repositories/book_repository.dart';
 import 'package:gotit/data/repositories/study_session_repository.dart';
 import 'package:gotit/data/repositories/user_answer_repository.dart';
 import 'package:gotit/dev/dev_demo_seeder.dart';
+import 'package:gotit/domain/services/backup_service.dart';
 import 'package:gotit/domain/services/book_importer.dart';
 import 'package:gotit/domain/services/package_service.dart';
 import 'package:gotit/l10n/l10n.dart';
@@ -309,11 +312,14 @@ void main() {
               localizationsDelegates: appLocalizationsDelegates,
               supportedLocales: AppLocalizations.supportedLocales,
               theme: AppTheme.lightTheme,
-              home: HomeScreen(
-                bookRepository: bookRepo,
-                sessionRepository: sessionRepo,
-                packageService: packageService,
-                userAnswerRepository: userAnswerRepo,
+              home: ChangeNotifierProvider(
+                create: (_) => LibraryState(),
+                child: HomeScreen(
+                  bookRepository: bookRepo,
+                  sessionRepository: sessionRepo,
+                  packageService: packageService,
+                  userAnswerRepository: userAnswerRepo,
+                ),
               ),
             ),
           );
@@ -337,12 +343,15 @@ void main() {
               localizationsDelegates: appLocalizationsDelegates,
               supportedLocales: AppLocalizations.supportedLocales,
               theme: AppTheme.lightTheme,
-              home: HomeScreen(
-                bookRepository: bookRepo,
-                sessionRepository: sessionRepo,
-                packageService: packageService,
-                userAnswerRepository: userAnswerRepo,
-                demoSeeder: spy,
+              home: ChangeNotifierProvider(
+                create: (_) => LibraryState(),
+                child: HomeScreen(
+                  bookRepository: bookRepo,
+                  sessionRepository: sessionRepo,
+                  packageService: packageService,
+                  userAnswerRepository: userAnswerRepo,
+                  demoSeeder: spy,
+                ),
               ),
             ),
           );
@@ -361,6 +370,33 @@ void main() {
         expect(spy.manualCalls, 1);
       },
     );
+
+    testWidgets('failed library recovery can be retried repeatedly', (
+      tester,
+    ) async {
+      var attempts = 0;
+      await tester.pumpWidget(
+        StartupFailureApp(
+          error: const BackupException(
+            'Recovery failure',
+            kind: BackupFailure.recoveryRequired,
+          ),
+          onRetry: () async {
+            attempts++;
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(AppKeys.startupContinueWithoutAiButton), findsNothing);
+      final retry = find.byKey(AppKeys.startupRetryButton);
+      final l10n = tester.element(retry).l10n;
+      expect(find.text(l10n.backupRecoveryRequired), findsOneWidget);
+      for (var i = 0; i < 2; i++) {
+        await tester.tap(retry);
+        await tester.pump();
+      }
+      expect(attempts, 2);
+    });
 
     testWidgets('StartupFailureScreen hides internal error text in prod', (
       tester,

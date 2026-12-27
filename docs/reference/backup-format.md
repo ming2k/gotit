@@ -2,11 +2,34 @@
 
 ## Overview
 
-GotIt exports a complete library backup as a single ZIP container with the `.gotitbackup` extension. The archive is created only when the user requests it from **Settings → Data & Storage → Backup & Restore**. It is handed to the platform share sheet and is never uploaded by the application.
+A `.gotitbackup` file is a ZIP archive of the local library. Export is
+available in **Settings → Data & Storage → Backup & Restore**. Choose
+**Restore from Backup** there or on the empty Library screen. Both entry
+points require confirmation. **Restore replaces the whole library**, including
+test history that may remain after all question banks have been deleted.
 
-The format is implemented by `BackupService` (`lib/domain/services/backup_service.dart`) and the manifest model in `lib/data/models/backup_manifest.dart`.
+A [question bank package](package-format.md) adds one bank to the library.
+Use the backup format to transfer progress, history and associated assets.
 
----
+## Export and sharing
+
+GotIt creates a temporary archive before opening the system share sheet.
+Check the destination before removing any local data.
+
+| Share result | Meaning |
+| :--- | :--- |
+| Shared | The system reported a handoff to the selected app. Check that the app saved the file. |
+| Dismissed | The file remains in temporary storage. Retry starts a new export. |
+| Unconfirmed | The platform could not confirm the handoff. Check the destination or retry. |
+
+Export reads package references from the database snapshot. It includes each
+referenced package directory once, even when only an archived test uses it.
+SQLite 3.27 and later use `VACUUM INTO`. Older engines checkpoint the
+write-ahead log, close the database briefly and compact a copy offline.
+Both paths produce the same archive format.
+
+The app finishes writing and checking the archive before renaming it into
+place. Cancelling before that rename preserves any existing destination file.
 
 ## Archive Layout
 
@@ -18,13 +41,12 @@ packages/<contentHash>/...
 
 | Entry | Required | Description |
 | :--- | :--- | :--- |
-| `manifest.json` | Yes | UTF-8 JSON metadata and integrity digest. |
-| `quiz.db` | Yes | A consistent SQLite snapshot created with `VACUUM INTO`. |
-| `packages/<contentHash>/...` | No | Image and media assets referenced by imported question banks or archived tests. |
+| `manifest.json` | Yes | UTF-8 JSON metadata and database digest. |
+| `quiz.db` | Yes | A complete SQLite snapshot that can open without a separate write-ahead log. |
+| `packages/<contentHash>/...` | No | Images and other assets for question banks and archived tests. |
 
-There must be exactly one root-level `manifest.json` and exactly one root-level `quiz.db`. Nested copies are rejected.
-
----
+The archive must contain exactly one root-level manifest and database.
+Package directory names use letters, digits, hyphens and underscores.
 
 ## Manifest
 
@@ -33,9 +55,9 @@ There must be exactly one root-level `manifest.json` and exactly one root-level 
   "format": "gotit-backup",
   "version": 1,
   "schemaVersion": 4,
-  "appVersion": "1.0.0+1",
-  "createdAt": 1780000000000,
-  "databaseSha256": "64 lowercase hex characters",
+  "appVersion": "1.2.2+8",
+  "createdAt": 1798416000000,
+  "databaseSha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
   "bookCount": 3,
   "questionCount": 420
 }
@@ -43,60 +65,74 @@ There must be exactly one root-level `manifest.json` and exactly one root-level 
 
 | Field | Type | Meaning |
 | :--- | :--- | :--- |
-| `format` | String | Must be exactly `gotit-backup`. |
-| `version` | Integer | Backup format version. This build writes and reads `1`. |
-| `schemaVersion` | Integer | SQLite schema version of `quiz.db`. Must be between `1` and the running application's `AppDatabase.schemaVersion`. |
-| `appVersion` | String | Human-readable application version and build number. |
-| `createdAt` | Integer | Unix epoch milliseconds at export time. |
-| `databaseSha256` | String | SHA-256 of the `quiz.db` entry. |
-| `bookCount` | Integer | Number of rows in `books` at export time. |
-| `questionCount` | Integer | Number of rows in `questions` at export time. |
+| `format` | String | Always `gotit-backup`. |
+| `version` | Integer | The archive format version. This build reads and writes version `1`. |
+| `schemaVersion` | Integer | SQLite schema version, from `1` through the current `AppDatabase.schemaVersion`. |
+| `appVersion` | String | Application version and build number at export. |
+| `createdAt` | Integer | Unix epoch milliseconds at export. |
+| `databaseSha256` | String | SHA-256 digest of `quiz.db` as 64 lowercase hexadecimal characters. |
+| `bookCount` | Integer | Number of rows in `books` at export. |
+| `questionCount` | Integer | Number of rows in `questions` at export. |
 
-A backup from a newer `schemaVersion` is rejected; update the app to restore it. A backup from an older `schemaVersion` is upgraded in staging with `AppDatabase.migrator`, the same migrations an app upgrade runs, before it replaces the live database ([ADR-0017](../adr/0017-practice-centered-review-loop.md) §2.7). Version 3 discards obsolete review schedules from the staged copy ([ADR-0021](../adr/0021-retire-scheduling.md)). Version 4 reconstructs [test papers](../explanation/database-design.md) from the question data available in the backup. Export reads package references from the SQLite snapshot and includes each package directory once, even when only a submitted test references it.
-
----
+A newer schema requires an updated app. For an older schema, GotIt runs
+the same migrations as an app upgrade on a temporary copy. Schema 3 removes
+[obsolete schedules](../adr/0021-retire-scheduling.md). Schema 4 reconstructs
+[test papers](../explanation/database-design.md) using the question data
+available in the archive. The source archive remains unchanged.
 
 ## Validation and Safety Limits
 
-Restore validates the archive before touching live data:
+Export and restore allow up to **2 GiB compressed**, **4 GiB uncompressed**
+and **100,000 entries**. Restore unpacks into a private staging directory
+and checks the following before replacing live data.
 
-- Maximum compressed archive size: 2 GiB.
-- Maximum uncompressed size: 4 GiB.
-- Maximum entries: 100,000.
-- Absolute paths, `..` traversal, and backslash-normalized escapes are rejected.
-- The manifest format and version must match.
-- `quiz.db` must match the manifest SHA-256.
-- SQLite `PRAGMA integrity_check` must return `ok`.
-- SQLite `PRAGMA user_version` must match the manifest's `schemaVersion`.
-- An older database is then migrated in staging and must pass `integrity_check` again at `AppDatabase.schemaVersion`.
+- ZIP verification must succeed. The reader rejects duplicate paths,
+  symbolic links, path traversal and entries outside the archive layout,
+  including SQLite sidecar files and pending import markers.
+- The manifest must identify a supported format and schema. Its digest must
+  match the extracted `quiz.db`.
+- SQLite `integrity_check` must return `ok`. The database `user_version`
+  must match the manifest.
+- After any migration, the staged database must pass integrity and version
+  checks for the current schema. All required tables must exist and
+  `foreign_key_check` must find no violations.
 
-If any check fails, the live database and package directories are left unchanged.
-
----
+If validation fails or the learner cancels before installation, the current
+library stays in place. Cancellation takes effect at the next progress update.
 
 ## Atomic Restore
 
-Restore is staged in a temporary directory and then installed:
+The app blocks navigation and other library maintenance during installation.
+The replacement spans two filesystem locations. A journal lets the app
+recover both after an interruption.
 
-1. The live database is renamed to `quiz.db.pre-restore`.
-2. The validated staged database is copied into place.
-3. The live package directory is renamed to `packages.pre-restore`.
-4. The staged package directory is moved into place.
-5. The database is reopened and the UI reloads through `AppDataRevision`.
-6. Rollback copies are deleted only after the reopen succeeds.
+1. Checkpoint SQLite and remove stale rollback copies. Close the database
+   and confirm that its write-ahead log is empty or absent.
+2. Write and flush `quiz.db.restore-marker`. Rename the live database to
+   `quiz.db.pre-restore` and copy the validated database into place.
+3. Rename the live package directory to `packages.pre-restore`. Install the
+   staged assets or create an empty directory when the backup has none.
+4. Reopen and validate the installed database. **Deleting the marker commits
+   the restore.** The app then discards old copies and refreshes every tab.
 
-Any failure during steps 1–5 restores the rollback files before surfacing the error. A restore marker is written before the swap; if the process dies mid-swap, the next startup rolls both the database and package roots back to their pre-restore copies before opening the database.
+Before commit, a failure restores each available rollback copy. A marker
+at startup triggers the same recovery before normal database access. If
+recovery cannot finish, GotIt stops access and offers a retry. Keep the
+backup until recovery succeeds.
 
----
+After commit, a cleanup failure leaves the new library active. GotIt retries
+cleanup at startup and requires it to finish before another installation.
+The previous copies provide no user-facing undo after commit.
 
 ## Privacy
 
-Backups contain the complete local library, including answer history, starred questions, test history, and AI conversation logs. They do not contain API keys: credentials live exclusively in the platform secure store and are not part of `quiz.db` or the manifest.
-
----
+A backup contains answer records, starred questions, test history, AI
+conversations and package assets. Treat it as private. GotIt hands the file
+to the system share sheet and never uploads it itself. The platform secure
+store keeps AI credentials outside the archive.
 
 ## Related
 
-- [ADR-0006: Production Data Lifecycle, Versioned Migrations, and Backup/Restore](../adr/0006-production-data-lifecycle-and-backup.md)
-- [Database Design](../explanation/database-design.md)
-- [EZP Package Format](package-format.md)
+- [ADR-0006 on production data and backups](../adr/0006-production-data-lifecycle-and-backup.md)
+- [ADR-0017 on cross-version restore](../adr/0017-practice-centered-review-loop.md)
+- [Proposed ADR-0022 on library maintenance and recovery](../adr/0022-library-maintenance-and-recovery.md)

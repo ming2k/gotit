@@ -1,6 +1,7 @@
 # ADR-0017: Practice-Centered Review Loop
 
 - **Status**: Partially Superseded by [ADR-0018](0018-decoupled-tests-and-minimalist-review.md) (§2.1, §2.3, §2.5, and due badges in §2.6)
+- **Proposed amendment** [ADR-0024: Practice progress and round summaries](0024-practice-progress-and-rounds.md)
 - **Date**: 2026-12-01
 - **Deciders**: Engineering & Product Design Team
 - **Supersedes**: [ADR-0003](0003-library-interface-and-bookshelf-ergonomics.md) §2.1 and the card-tap rule in §2.3; the card layout in [ADR-0004](0004-typography-first-bookshelf-and-avatar-retirement.md) §2.1

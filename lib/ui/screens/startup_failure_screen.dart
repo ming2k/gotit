@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/constants/app_keys.dart';
 import '../../core/theme/app_icons.dart';
 import '../../core/theme/app_theme.dart';
+import '../../domain/services/backup_service.dart';
 import '../../l10n/l10n.dart';
 
 class StartupFailureApp extends StatelessWidget {
@@ -105,7 +106,8 @@ class _StartupFailureScreenState extends State<StartupFailureScreen> {
     setState(() => _retrying = true);
     try {
       await action();
-    } catch (_) {
+    } finally {
+      // A second failed startup can reuse this screen and its State.
       if (mounted) setState(() => _retrying = false);
     }
   }
@@ -116,71 +118,75 @@ class _StartupFailureScreenState extends State<StartupFailureScreen> {
     return Scaffold(
       body: SafeArea(
         child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 420),
-            child: Padding(
-              padding: const EdgeInsets.all(28),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Icon(
-                    AppIcons.locked,
-                    size: AppIconSize.failure,
-                    color: theme.colorScheme.error,
-                  ),
-                  const SizedBox(height: 18),
-                  Text(
-                    context.l10n.startupTitle,
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
+          child: SingleChildScrollView(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Padding(
+                padding: const EdgeInsets.all(28),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Icon(
+                      AppIcons.locked,
+                      size: AppIconSize.failure,
+                      color: theme.colorScheme.error,
                     ),
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    context.l10n.startupMessage,
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                      height: 1.45,
-                    ),
-                  ),
-                  if (widget.exposeErrorDetails) ...[
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 18),
                     Text(
-                      widget.error.toString(),
+                      context.l10n.startupTitle,
                       textAlign: TextAlign.center,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.error,
+                      style: theme.textTheme.headlineSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
-                  ],
-                  const SizedBox(height: 24),
-                  FilledButton(
-                    key: AppKeys.startupRetryButton,
-                    onPressed: _retrying
-                        ? null
-                        : () => _runAction(widget.onRetry),
-                    child: _retrying
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : Text(context.l10n.retry),
-                  ),
-                  if (widget.onContinueWithoutAi != null) ...[
-                    const SizedBox(height: 8),
-                    TextButton(
-                      key: AppKeys.startupContinueWithoutAiButton,
+                    const SizedBox(height: 10),
+                    Text(
+                      widget.error is BackupException
+                          ? context.l10n.backupRecoveryRequired
+                          : context.l10n.startupMessage,
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                        height: 1.45,
+                      ),
+                    ),
+                    if (widget.exposeErrorDetails) ...[
+                      const SizedBox(height: 14),
+                      Text(
+                        widget.error.toString(),
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.error,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 24),
+                    FilledButton(
+                      key: AppKeys.startupRetryButton,
                       onPressed: _retrying
                           ? null
-                          : () => _runAction(widget.onContinueWithoutAi!),
-                      child: Text(context.l10n.continueWithoutAi),
+                          : () => _runAction(widget.onRetry),
+                      child: _retrying
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : Text(context.l10n.retry),
                     ),
+                    if (widget.onContinueWithoutAi != null) ...[
+                      const SizedBox(height: 8),
+                      TextButton(
+                        key: AppKeys.startupContinueWithoutAiButton,
+                        onPressed: _retrying
+                            ? null
+                            : () => _runAction(widget.onContinueWithoutAi!),
+                        child: Text(context.l10n.continueWithoutAi),
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),

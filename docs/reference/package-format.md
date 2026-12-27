@@ -184,7 +184,7 @@ Reference a package asset with standard Markdown:
 ![Diagram](images/diagram.png)
 ```
 
-Paths are resolved relative to the extracted package directory. For safety, archive entries with absolute paths, `..` traversal, or symlinks are rejected before extraction.
+GotIt resolves paths relative to the extracted package directory. The reader rejects absolute file paths, paths that escape the package directory and symbolic links.
 
 ---
 
@@ -192,8 +192,8 @@ Paths are resolved relative to the extracted package directory. For safety, arch
 
 - **Identity:** a package's identity is the SHA-256 hash of the archive bytes. Importing the same file twice is a no-op (the second import reports a duplicate). The hash also names the on-disk asset directory.
 - **Archive limits:** at most 5000 entries, 50 MB per entry, 200 MB total uncompressed, 100 MB archive size.
-- **Exactly one** root-level `data.json` is permitted; nested or duplicate `data.json` files are rejected.
-- **Container:** the file must start with a ZIP signature; any other bytes are rejected as an invalid ZIP archive.
+- **Exactly one** root-level `data.json` is permitted. The reader rejects nested copies and duplicate entry names, including names that resolve to the same normalized path.
+- **Container integrity** requires a ZIP signature, a readable central directory and valid checksums for the manifest and assets.
 - **Enforcement:** `EzpReader` (`packages/ezp/lib/src/archive/ezp_reader.dart`) applies these limits with `EzpLimits`; `ezp_reader_test.dart` covers each one.
 
 ---

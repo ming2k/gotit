@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:ezp/ezp.dart';
 
-enum QuestionStatus { unanswered, correct, wrong, starred }
+enum QuestionStatus { unanswered, correct, wrong, viewed }
 
 class Question {
   final int id;

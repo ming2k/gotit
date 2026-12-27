@@ -6,6 +6,29 @@ semantic versioning.
 
 ## [Unreleased]
 
+### Added
+
+- Resume, save and exit, or discard an unfinished test per book or chapter. The timer tracks foreground time.
+- Practice round summaries with targeted retries, independent star badges and a viewed state for flashcards.
+- File preparation help and backup restore on the empty Library screen. Import errors identify relevant fields in the selected language.
+- Contextual tutor prompts and regeneration for the latest turn. A failed replacement preserves the prior reply.
+
+### Fixed
+
+- Preserve typed answers across navigation. Tests use the latest edit on submission, including clearing an answer.
+- Exclude ungraded cards from accuracy while retaining their contribution to progress.
+- Separate restore commit from cleanup, stop startup on failed recovery and support backup export on older SQLite engines.
+- Distinguish dismissed or unconfirmed shares from a completed handoff. Allow cancellation before backup publication or restore installation.
+- Reject damaged or duplicate ZIP entries and symbolic links in question banks before installation.
+- Allow the Android dev debug build to run Flutter’s generated integration test entrypoint.
+
+### Changed
+
+- Start questions at the top in practice and tests. Choices follow the prompt and scroll with it above the fixed controls.
+- Show a compact setup sheet before the AI Tutor has a key or saved messages. Existing conversations stay readable after the key is removed.
+- Sample test questions in SQLite and batch large ID lookups. Add nightly Android API 26 and 29 checks alongside API 34.
+- Wait for both mobile builds and verify the Android bundle checksum before publishing a release.
+
 ## [1.2.2] - 2026-12-27
 
 ### Added

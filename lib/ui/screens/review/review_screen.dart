@@ -77,9 +77,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
     }
     try {
       final books = await widget.bookRepository.getBooks();
-      final counts = await widget.reviewRepository.getCounts(
-        bookIds: [for (final book in books) book.id],
-      );
+      final counts = await widget.reviewRepository.getCounts();
       if (!mounted) return;
       setState(() {
         _entries = [

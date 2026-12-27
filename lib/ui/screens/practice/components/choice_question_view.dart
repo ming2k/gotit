@@ -14,19 +14,6 @@ import 'quiz_choice_card.dart';
 ///
 /// The view is read-only when [showAnswer] is true or [onSubmit] is null.
 class ChoiceQuestionView extends StatefulWidget {
-  static const _spacing = 8.0;
-  static const _headingGap = 8.0;
-  static double _headingHeight(BuildContext context) =>
-      MediaQuery.textScalerOf(context).scale(24);
-
-  /// Shared reference for the first answer, independent of the actual number
-  /// of options. Extra rows and multiline answers can scroll below it.
-  static double fourRowHeight(BuildContext context) =>
-      _headingHeight(context) +
-      _headingGap +
-      4 * QuizChoiceCard.minHeight +
-      3 * _spacing;
-
   final Question question;
 
   /// The saved response or current draft, in choice order.
@@ -182,12 +169,13 @@ class _ChoiceQuestionViewState extends State<ChoiceQuestionView> {
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 8,
       children: [
         // Mixed CJK and numeric labels can differ slightly in line height.
         // Reserve one line across modes, allowing longer feedback to wrap.
         ConstrainedBox(
           constraints: BoxConstraints(
-            minHeight: ChoiceQuestionView._headingHeight(context),
+            minHeight: MediaQuery.textScalerOf(context).scale(24),
           ),
           child: DefaultTextStyle(
             style: theme.textTheme.labelLarge!.copyWith(
@@ -196,9 +184,7 @@ class _ChoiceQuestionViewState extends State<ChoiceQuestionView> {
             child: _heading(context.l10n),
           ),
         ),
-        const SizedBox(height: ChoiceQuestionView._headingGap),
-        for (final (index, choice) in question.choices.indexed) ...[
-          if (index > 0) const SizedBox(height: ChoiceQuestionView._spacing),
+        for (final choice in question.choices)
           QuizChoiceCard(
             key: AppKeys.quizChoiceCard(choice.key),
             choice: choice,
@@ -210,10 +196,9 @@ class _ChoiceQuestionViewState extends State<ChoiceQuestionView> {
             imageBasePath: widget.imageBasePath,
             onTap: _isLocked ? null : () => _onChoiceTap(choice.key),
           ),
-        ],
         if (isMultiSelect && !_isLocked && widget.showSubmitButton)
           Padding(
-            padding: const EdgeInsets.only(top: 16),
+            padding: const EdgeInsets.only(top: 8),
             child: FilledButton(
               key: AppKeys.choiceSubmitButton,
               onPressed: _hasPendingChange

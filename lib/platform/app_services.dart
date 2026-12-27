@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:sqflite/sqflite.dart' as sqflite;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -23,6 +24,7 @@ class AppServices {
   final SecretStore secretStore;
   final AppDatabase database;
   final FileDialogPort fileDialog;
+  final Future<ShareResult> Function(ShareParams) share;
 
   /// Human-readable platform name used in diagnostics and crash context.
   final String platformName;
@@ -34,9 +36,13 @@ class AppServices {
     required this.secretStore,
     required this.database,
     required this.fileDialog,
+    this.share = _share,
     required this.platformName,
   });
 }
+
+Future<ShareResult> _share(ShareParams params) =>
+    SharePlus.instance.share(params);
 
 /// Selects the database factory, path policy, capability set, and credential
 /// backend for the current platform.

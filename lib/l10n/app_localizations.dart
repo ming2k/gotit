@@ -336,7 +336,7 @@ abstract class AppLocalizations {
   /// No description provided for @answeredProgress.
   ///
   /// In en, this message translates to:
-  /// **'{total} questions • {answered} answered ({percent}%)'**
+  /// **'{total} questions • {answered} studied ({percent}%)'**
   String answeredProgress(int total, int answered, int percent);
 
   /// No description provided for @questionsChapters.
@@ -366,13 +366,13 @@ abstract class AppLocalizations {
   /// No description provided for @deleteBookAllProgress.
   ///
   /// In en, this message translates to:
-  /// **'Delete “{name}” and its practice data? Submitted tests and their resources will be kept.'**
+  /// **'Delete “{name}”, its practice data and unfinished tests? Submitted tests and their resources will be kept.'**
   String deleteBookAllProgress(String name);
 
   /// No description provided for @deleteBookSimple.
   ///
   /// In en, this message translates to:
-  /// **'Delete “{name}” and its practice data? Submitted tests and their resources will be kept.'**
+  /// **'Delete “{name}”, its practice data and unfinished tests? Submitted tests and their resources will be kept.'**
   String deleteBookSimple(String name);
 
   /// No description provided for @loadDemoBanks.
@@ -558,7 +558,7 @@ abstract class AppLocalizations {
   /// No description provided for @deleteBookAllData.
   ///
   /// In en, this message translates to:
-  /// **'Delete “{name}” and its practice data? Submitted tests and their resources will be kept.'**
+  /// **'Delete “{name}”, its practice data and unfinished tests? Submitted tests and their resources will be kept.'**
   String deleteBookAllData(String name);
 
   /// No description provided for @answerLabel.
@@ -1845,12 +1845,6 @@ abstract class AppLocalizations {
   /// **'How can I help with this question?'**
   String get aiTutorEmptyTitle;
 
-  /// No description provided for @aiTutorEmptySubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Pick a starting point below, or ask anything in your own words.'**
-  String get aiTutorEmptySubtitle;
-
   /// No description provided for @aiPromptExplain.
   ///
   /// In en, this message translates to:
@@ -1880,12 +1874,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'What concept is this testing?'**
   String get aiPromptKeyConcept;
-
-  /// No description provided for @aiModelNotConfigured.
-  ///
-  /// In en, this message translates to:
-  /// **'Model not configured'**
-  String get aiModelNotConfigured;
 
   /// No description provided for @aiJumpToLatest.
   ///
@@ -1959,23 +1947,305 @@ abstract class AppLocalizations {
   /// **'The AI request failed: {detail}'**
   String aiRequestFailedDetail(String detail);
 
-  /// No description provided for @aiSetUpTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Set up the AI Tutor'**
-  String get aiSetUpTitle;
-
   /// No description provided for @aiSetUpMessage.
   ///
   /// In en, this message translates to:
-  /// **'Add an API key for your AI provider to ask questions about this question.'**
+  /// **'Connect your AI provider for hints and step-by-step explanations.'**
   String get aiSetUpMessage;
 
   /// No description provided for @aiOpenSettings.
   ///
   /// In en, this message translates to:
-  /// **'Open AI Tutor Settings'**
+  /// **'Add API key'**
   String get aiOpenSettings;
+
+  /// No description provided for @activeTests.
+  ///
+  /// In en, this message translates to:
+  /// **'In progress'**
+  String get activeTests;
+
+  /// No description provided for @resumeTest.
+  ///
+  /// In en, this message translates to:
+  /// **'Resume test'**
+  String get resumeTest;
+
+  /// No description provided for @discardTest.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard test'**
+  String get discardTest;
+
+  /// No description provided for @discardTestMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'This permanently deletes the unfinished paper and all its answers.'**
+  String get discardTestMessage;
+
+  /// No description provided for @discardTestFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not discard this test. Please try again.'**
+  String get discardTestFailed;
+
+  /// No description provided for @testAlreadyActive.
+  ///
+  /// In en, this message translates to:
+  /// **'Finish or discard the test above to start another one for this scope.'**
+  String get testAlreadyActive;
+
+  /// No description provided for @pauseTestTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Save and exit?'**
+  String get pauseTestTitle;
+
+  /// No description provided for @pauseTestMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'The timer will pause. Resume this paper from the Test tab.'**
+  String get pauseTestMessage;
+
+  /// No description provided for @saveAndExitTest.
+  ///
+  /// In en, this message translates to:
+  /// **'Save and exit'**
+  String get saveAndExitTest;
+
+  /// No description provided for @testDraftProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'{answered}/{total} answered · {time}'**
+  String testDraftProgress(int answered, int total, String time);
+
+  /// No description provided for @studied.
+  ///
+  /// In en, this message translates to:
+  /// **'Studied'**
+  String get studied;
+
+  /// No description provided for @viewed.
+  ///
+  /// In en, this message translates to:
+  /// **'Cards viewed'**
+  String get viewed;
+
+  /// No description provided for @viewedCard.
+  ///
+  /// In en, this message translates to:
+  /// **'Viewed'**
+  String get viewedCard;
+
+  /// No description provided for @viewedCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Viewed ({count})'**
+  String viewedCount(int count);
+
+  /// No description provided for @studiedProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'{studied}/{total} studied'**
+  String studiedProgress(int studied, int total);
+
+  /// No description provided for @gradedAccuracy.
+  ///
+  /// In en, this message translates to:
+  /// **'{correct}/{graded} correct ({accuracy}%)'**
+  String gradedAccuracy(int correct, int graded, int accuracy);
+
+  /// No description provided for @practiceComplete.
+  ///
+  /// In en, this message translates to:
+  /// **'Practice complete'**
+  String get practiceComplete;
+
+  /// No description provided for @roundStudied.
+  ///
+  /// In en, this message translates to:
+  /// **'This round · {count} studied'**
+  String roundStudied(int count);
+
+  /// No description provided for @retryRoundMistakes.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry mistakes from this round ({count})'**
+  String retryRoundMistakes(int count);
+
+  /// No description provided for @finishPractice.
+  ///
+  /// In en, this message translates to:
+  /// **'Finish practice'**
+  String get finishPractice;
+
+  /// No description provided for @summary.
+  ///
+  /// In en, this message translates to:
+  /// **'Summary'**
+  String get summary;
+
+  /// No description provided for @homeHelpTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Where do I get a question bank?'**
+  String get homeHelpTitle;
+
+  /// No description provided for @homeHelpBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask your teacher or the author for a .ezp file. Save it to Files or Downloads, then choose Import from File.\n\nTo make your own on a computer, prepare data.json and any images in a folder. From the GotIt project, run dart run ezp pack my-bank/ -o my-bank.ezp using your folder name.\n\nAlready have a .gotitbackup file? Choose Restore from Backup to bring back your library and progress.'**
+  String get homeHelpBody;
+
+  /// No description provided for @packageTypeError.
+  ///
+  /// In en, this message translates to:
+  /// **'Select a .ezp question bank. For a .gotitbackup file, use Restore from Backup.'**
+  String get packageTypeError;
+
+  /// No description provided for @packageSizeError.
+  ///
+  /// In en, this message translates to:
+  /// **'This file exceeds the size limit. Ask the author to split the bank.'**
+  String get packageSizeError;
+
+  /// No description provided for @packageReadError.
+  ///
+  /// In en, this message translates to:
+  /// **'Check that the file is on this device and can be opened, then try again.'**
+  String get packageReadError;
+
+  /// No description provided for @packageArchiveError.
+  ///
+  /// In en, this message translates to:
+  /// **'This package could not be opened. Download it again or ask the author to validate it with ezp.'**
+  String get packageArchiveError;
+
+  /// No description provided for @packageAnswerError.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the answer at {field} and repack the bank.'**
+  String packageAnswerError(String field);
+
+  /// No description provided for @packageFieldError.
+  ///
+  /// In en, this message translates to:
+  /// **'Check {field} in data.json, then validate and repack the bank.'**
+  String packageFieldError(String field);
+
+  /// No description provided for @packageEmptyError.
+  ///
+  /// In en, this message translates to:
+  /// **'Add an answerable question and repack the bank.'**
+  String get packageEmptyError;
+
+  /// No description provided for @libraryWriteError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not update your library. Check available storage and try again.'**
+  String get libraryWriteError;
+
+  /// No description provided for @libraryCleanupError.
+  ///
+  /// In en, this message translates to:
+  /// **'Records cleared. Some images could not be removed. Restart the app to retry cleanup.'**
+  String get libraryCleanupError;
+
+  /// No description provided for @backupShared.
+  ///
+  /// In en, this message translates to:
+  /// **'Backup sent to the selected app. Check the destination before deleting any data.'**
+  String get backupShared;
+
+  /// No description provided for @backupDismissed.
+  ///
+  /// In en, this message translates to:
+  /// **'Sharing cancelled. The backup is only in temporary storage.'**
+  String get backupDismissed;
+
+  /// No description provided for @backupUnconfirmed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not confirm sharing. Check the destination before deleting any data.'**
+  String get backupUnconfirmed;
+
+  /// No description provided for @backupInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Select a complete, undamaged .gotitbackup file.'**
+  String get backupInvalid;
+
+  /// No description provided for @backupUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'This backup version is unsupported. Update GotIt or choose another backup.'**
+  String get backupUnsupported;
+
+  /// No description provided for @backupSizeError.
+  ///
+  /// In en, this message translates to:
+  /// **'This backup exceeds the size or file count limit.'**
+  String get backupSizeError;
+
+  /// No description provided for @backupRecoveryRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Restart GotIt to recover the library. Keep the backup file until recovery completes.'**
+  String get backupRecoveryRequired;
+
+  /// No description provided for @backupStorageError.
+  ///
+  /// In en, this message translates to:
+  /// **'Check file access and available storage, then try again.'**
+  String get backupStorageError;
+
+  /// No description provided for @cancellingOperation.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelling…'**
+  String get cancellingOperation;
+
+  /// No description provided for @aiPromptHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Give me a hint without revealing the answer.'**
+  String get aiPromptHint;
+
+  /// No description provided for @aiPromptSimpler.
+  ///
+  /// In en, this message translates to:
+  /// **'I got this right. Is there a simpler way?'**
+  String get aiPromptSimpler;
+
+  /// No description provided for @aiPromptMistake.
+  ///
+  /// In en, this message translates to:
+  /// **'I answered {response}. Where did I go wrong?'**
+  String aiPromptMistake(String response);
+
+  /// No description provided for @aiPromptMissed.
+  ///
+  /// In en, this message translates to:
+  /// **'I selected {response}. Explain the options I missed.'**
+  String aiPromptMissed(String response);
+
+  /// No description provided for @aiPromptEvidence.
+  ///
+  /// In en, this message translates to:
+  /// **'Where in the passage can I find evidence?'**
+  String get aiPromptEvidence;
+
+  /// No description provided for @aiRegenerate.
+  ///
+  /// In en, this message translates to:
+  /// **'Regenerate'**
+  String get aiRegenerate;
+
+  /// No description provided for @aiRequestFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The AI request failed. Check your connection and try again.'**
+  String get aiRequestFailed;
 }
 
 class _AppLocalizationsDelegate

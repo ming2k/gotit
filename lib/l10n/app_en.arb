@@ -48,7 +48,7 @@
       }
     }
   },
-  "answeredProgress": "{total} questions • {answered} answered ({percent}%)",
+  "answeredProgress": "{total} questions • {answered} studied ({percent}%)",
   "@answeredProgress": {
     "placeholders": {
       "total": {
@@ -76,7 +76,7 @@
   "quickActions": "Quick Actions",
   "importingPackage": "Importing Package",
   "deleteQuestionBank": "Delete Question Bank",
-  "deleteBookAllProgress": "Delete “{name}” and its practice data? Submitted tests and their resources will be kept.",
+  "deleteBookAllProgress": "Delete “{name}”, its practice data and unfinished tests? Submitted tests and their resources will be kept.",
   "@deleteBookAllProgress": {
     "placeholders": {
       "name": {
@@ -84,7 +84,7 @@
       }
     }
   },
-  "deleteBookSimple": "Delete “{name}” and its practice data? Submitted tests and their resources will be kept.",
+  "deleteBookSimple": "Delete “{name}”, its practice data and unfinished tests? Submitted tests and their resources will be kept.",
   "@deleteBookSimple": {
     "placeholders": {
       "name": {
@@ -174,7 +174,7 @@
   "clearRecordsMessage": "Clear all answers, practice positions, test history and AI chats for this book? Starred questions are kept. This cannot be undone.",
   "clearRecords": "Clear Records",
   "deleteBook": "Delete Book",
-  "deleteBookAllData": "Delete “{name}” and its practice data? Submitted tests and their resources will be kept.",
+  "deleteBookAllData": "Delete “{name}”, its practice data and unfinished tests? Submitted tests and their resources will be kept.",
   "@deleteBookAllData": {
     "placeholders": {
       "name": {
@@ -689,13 +689,11 @@
     }
   },
   "aiTutorEmptyTitle": "How can I help with this question?",
-  "aiTutorEmptySubtitle": "Pick a starting point below, or ask anything in your own words.",
   "aiPromptExplain": "Explain this question",
   "aiPromptWhyAnswer": "Why is this the correct answer?",
   "aiPromptWrongOptions": "Why are the other options wrong?",
   "aiPromptStepByStep": "Walk me through it step by step",
   "aiPromptKeyConcept": "What concept is this testing?",
-  "aiModelNotConfigured": "Model not configured",
   "aiJumpToLatest": "Jump to latest",
   "close": "Close",
   "send": "Send",
@@ -715,7 +713,139 @@
       }
     }
   },
-  "aiSetUpTitle": "Set up the AI Tutor",
-  "aiSetUpMessage": "Add an API key for your AI provider to ask questions about this question.",
-  "aiOpenSettings": "Open AI Tutor Settings"
+  "aiSetUpMessage": "Connect your AI provider for hints and step-by-step explanations.",
+  "aiOpenSettings": "Add API key",
+  "activeTests": "In progress",
+  "resumeTest": "Resume test",
+  "discardTest": "Discard test",
+  "discardTestMessage": "This permanently deletes the unfinished paper and all its answers.",
+  "discardTestFailed": "Could not discard this test. Please try again.",
+  "testAlreadyActive": "Finish or discard the test above to start another one for this scope.",
+  "pauseTestTitle": "Save and exit?",
+  "pauseTestMessage": "The timer will pause. Resume this paper from the Test tab.",
+  "saveAndExitTest": "Save and exit",
+  "testDraftProgress": "{answered}/{total} answered · {time}",
+  "@testDraftProgress": {
+    "placeholders": {
+      "answered": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "studied": "Studied",
+  "viewed": "Cards viewed",
+  "viewedCard": "Viewed",
+  "viewedCount": "Viewed ({count})",
+  "@viewedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "studiedProgress": "{studied}/{total} studied",
+  "@studiedProgress": {
+    "placeholders": {
+      "studied": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "gradedAccuracy": "{correct}/{graded} correct ({accuracy}%)",
+  "@gradedAccuracy": {
+    "placeholders": {
+      "correct": {
+        "type": "int"
+      },
+      "graded": {
+        "type": "int"
+      },
+      "accuracy": {
+        "type": "int"
+      }
+    }
+  },
+  "practiceComplete": "Practice complete",
+  "roundStudied": "This round · {count} studied",
+  "@roundStudied": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "retryRoundMistakes": "Retry mistakes from this round ({count})",
+  "@retryRoundMistakes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "finishPractice": "Finish practice",
+  "summary": "Summary",
+  "homeHelpTitle": "Where do I get a question bank?",
+  "homeHelpBody": "Ask your teacher or the author for a .ezp file. Save it to Files or Downloads, then choose Import from File.\n\nTo make your own on a computer, prepare data.json and any images in a folder. From the GotIt project, run dart run ezp pack my-bank/ -o my-bank.ezp using your folder name.\n\nAlready have a .gotitbackup file? Choose Restore from Backup to bring back your library and progress.",
+  "packageTypeError": "Select a .ezp question bank. For a .gotitbackup file, use Restore from Backup.",
+  "packageSizeError": "This file exceeds the size limit. Ask the author to split the bank.",
+  "packageReadError": "Check that the file is on this device and can be opened, then try again.",
+  "packageArchiveError": "This package could not be opened. Download it again or ask the author to validate it with ezp.",
+  "packageAnswerError": "Check the answer at {field} and repack the bank.",
+  "@packageAnswerError": {
+    "placeholders": {
+      "field": {
+        "type": "String"
+      }
+    }
+  },
+  "packageFieldError": "Check {field} in data.json, then validate and repack the bank.",
+  "@packageFieldError": {
+    "placeholders": {
+      "field": {
+        "type": "String"
+      }
+    }
+  },
+  "packageEmptyError": "Add an answerable question and repack the bank.",
+  "libraryWriteError": "Could not update your library. Check available storage and try again.",
+  "libraryCleanupError": "Records cleared. Some images could not be removed. Restart the app to retry cleanup.",
+  "backupShared": "Backup sent to the selected app. Check the destination before deleting any data.",
+  "backupDismissed": "Sharing cancelled. The backup is only in temporary storage.",
+  "backupUnconfirmed": "Could not confirm sharing. Check the destination before deleting any data.",
+  "backupInvalid": "Select a complete, undamaged .gotitbackup file.",
+  "backupUnsupported": "This backup version is unsupported. Update GotIt or choose another backup.",
+  "backupSizeError": "This backup exceeds the size or file count limit.",
+  "backupRecoveryRequired": "Restart GotIt to recover the library. Keep the backup file until recovery completes.",
+  "backupStorageError": "Check file access and available storage, then try again.",
+  "cancellingOperation": "Cancelling…",
+  "aiPromptHint": "Give me a hint without revealing the answer.",
+  "aiPromptSimpler": "I got this right. Is there a simpler way?",
+  "aiPromptMistake": "I answered {response}. Where did I go wrong?",
+  "@aiPromptMistake": {
+    "placeholders": {
+      "response": {
+        "type": "String"
+      }
+    }
+  },
+  "aiPromptMissed": "I selected {response}. Explain the options I missed.",
+  "@aiPromptMissed": {
+    "placeholders": {
+      "response": {
+        "type": "String"
+      }
+    }
+  },
+  "aiPromptEvidence": "Where in the passage can I find evidence?",
+  "aiRegenerate": "Regenerate",
+  "aiRequestFailed": "The AI request failed. Check your connection and try again."
 }

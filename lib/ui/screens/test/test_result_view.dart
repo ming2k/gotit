@@ -443,7 +443,9 @@ class _TestResultScreenState extends State<TestResultScreen> {
     try {
       final session = await StudySessionRepository(_database)
           .getSessionById(widget.sessionId);
-      if (session == null) {
+      if (session == null ||
+          session.mode != StudySessionRepository.modeTest ||
+          !session.isCompleted) {
         if (mounted) Navigator.of(context).pop();
         return;
       }
@@ -469,11 +471,8 @@ class _TestResultScreenState extends State<TestResultScreen> {
         _answers = {
           for (final e in entries)
             if (e.isAnswered)
-              e.questionId: UserAnswer(
-                questionId: e.questionId,
+              e.questionId: e.toAnswer(
                 bookId: byId[e.questionId]?.bookId ?? session.bookId ?? 0,
-                responses: e.responses,
-                isCorrect: e.isCorrect,
                 answeredAt: session.lastActiveTime,
               ),
         };

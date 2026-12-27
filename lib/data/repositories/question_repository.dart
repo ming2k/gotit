@@ -1,6 +1,7 @@
 import 'package:ezp/ezp.dart';
 
 import '../database/app_database.dart';
+import '../database/sqlite_ids.dart';
 import '../models/question.dart';
 
 class QuestionRepository {
@@ -58,14 +59,22 @@ class QuestionRepository {
   Future<List<Question>> getQuestionsByIds(List<int> ids) async {
     if (ids.isEmpty) return [];
     final db = await _db.database;
-    final placeholders = List.filled(ids.length, '?').join(',');
-    final rows = await db.query(
-      'questions',
-      where: 'id IN ($placeholders)',
-      whereArgs: ids,
-      orderBy: 'sortOrder ASC, id ASC',
-    );
-    return await _populateQuestions(rows);
+    final rows = <Map<String, dynamic>>[];
+    for (final (placeholders, batch) in sqliteIdBatches(ids)) {
+      rows.addAll(
+        await db.query(
+          'questions',
+          where: 'id IN ($placeholders)',
+          whereArgs: batch,
+        ),
+      );
+    }
+    final questions = await _populateQuestions(rows);
+    questions.sort((a, b) {
+      final order = a.sortOrder.compareTo(b.sortOrder);
+      return order != 0 ? order : a.id.compareTo(b.id);
+    });
+    return questions;
   }
 
   /// Questions whose id is returned by [idSubquery], in book order.
@@ -98,6 +107,44 @@ class QuestionRepository {
     return list.isNotEmpty ? list.first : null;
   }
 
+  /// Sample IDs before fetching question bodies. Even very large banks only
+  /// send the selected paper and its parent passages across the SQLite boundary.
+  Future<List<Question>> drawTestPaper(
+    int bookId, {
+    String? nodeId,
+    required int count,
+  }) async {
+    if (count <= 0) throw ArgumentError.value(count, 'count');
+    final db = await _db.database;
+    const subtree = '''
+      WITH RECURSIVE tree(id) AS (
+        SELECT id FROM nodes WHERE id = ? AND bookId = ?
+        UNION ALL
+        SELECT n.id FROM nodes n JOIN tree t ON n.parentId = t.id
+        WHERE n.bookId = ?
+      )
+    ''';
+    final rows = await db.rawQuery(
+      '''
+      ${nodeId == null ? '' : subtree}
+      SELECT id FROM questions
+      WHERE bookId = ? AND questionType NOT IN (?, ?)
+        ${nodeId == null ? '' : 'AND nodeId IN (SELECT id FROM tree)'}
+      ORDER BY random() LIMIT ?
+      ''',
+      [
+        if (nodeId != null) ...[nodeId, bookId, bookId],
+        bookId,
+        QuestionType.passage.protocolValue,
+        QuestionType.flashcard.protocolValue,
+        count,
+      ],
+    );
+    final ids = rows.map((row) => row['id'] as int).toList();
+    final byId = {for (final q in await getQuestionsByIds(ids)) q.id: q};
+    return [for (final id in ids) byId[id]!];
+  }
+
   /// All questions that can actually be answered (passage containers excluded).
   Future<List<Question>> getAnswerableQuestions(int bookId) async {
     final db = await _db.database;
@@ -126,7 +173,7 @@ class QuestionRepository {
   Future<List<Question>> _populateQuestions(
     List<Map<String, dynamic>> rows,
   ) async {
-    final List<int> parentIds = [];
+    final parentIds = <int>{};
     for (final r in rows) {
       final pid = r['parentId'] as int?;
       if (pid != null && pid > 0) {
@@ -135,15 +182,13 @@ class QuestionRepository {
     }
 
     final Map<int, String> parentContentMap = {};
-    if (parentIds.isNotEmpty) {
+    for (final (placeholders, batch) in sqliteIdBatches(parentIds)) {
       final db = await _db.database;
-      final distinctParentIds = parentIds.toSet().toList();
-      final placeholders = List.filled(distinctParentIds.length, '?').join(',');
       final pRows = await db.query(
         'questions',
         columns: ['id', 'content'],
         where: 'id IN ($placeholders)',
-        whereArgs: distinctParentIds,
+        whereArgs: batch,
       );
       for (final pr in pRows) {
         parentContentMap[pr['id'] as int] = pr['content'] as String? ?? '';

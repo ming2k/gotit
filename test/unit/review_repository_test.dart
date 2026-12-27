@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gotit/data/database/app_database.dart';
+import 'package:gotit/data/database/sqlite_ids.dart';
 import 'package:gotit/data/models/practice_scope.dart';
 import 'package:gotit/data/models/question.dart';
 import 'package:gotit/data/models/study_session.dart';
@@ -69,6 +70,44 @@ void main() {
       );
 
   List<int> ids(List<Question> questions) => [for (final q in questions) q.id];
+
+  test('large ID filters reserve space for other SQLite arguments', () {
+    final ids = [for (var i = 1; i <= 1997; i++) i, 1, 1996];
+    final batches = sqliteIdBatches(ids, reserved: 1).toList();
+    expect(batches.map((batch) => batch.$2.length), [998, 998, 1]);
+    expect(batches.expand((batch) => batch.$2), ids.toSet().toList());
+    for (final (placeholders, values) in batches) {
+      expect(placeholders.split(','), everyElement('?'));
+      expect(placeholders.split(','), hasLength(values.length));
+    }
+  });
+
+  test(
+    'library and review include matches beyond the first ID batch',
+    () async {
+      await answer(1, true);
+      await answer(4, false, bookId: 2);
+      await reviews.setStarred(2, 4, true);
+      await sessions.saveSession(
+        const StudySession(
+          bookId: 2,
+          mode: StudySessionRepository.modePractice,
+          startTime: 1,
+          lastActiveTime: 1,
+          totalQuestions: 1,
+        ),
+      );
+      final books = [1, for (var i = 3; i < 1100; i++) i, 2, 1];
+      final counts = await reviews.getCounts(bookIds: books);
+      expect(counts.keys, unorderedEquals([1, 2]));
+      expect(counts[2]!.mistakes, 1);
+      expect(counts[2]!.starred, 1);
+      final progress = await answers.getProgressSummaries(books);
+      expect(progress[1]!.accuracy, 100);
+      expect(progress[2]!.accuracy, 0);
+      expect((await sessions.getLatestActivePractice(books)).keys, [2]);
+    },
+  );
 
   group('review sets', () {
     test('mistakes are questions whose latest answer is wrong', () async {

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart' show Listenable;
 import 'package:http/http.dart' as http;
 
 import '../../data/models/chat_message.dart';
@@ -88,6 +89,9 @@ class AiService {
 
   bool get isConfigured => _settings.aiApiKey.trim().isNotEmpty;
 
+  /// A secure-store write may complete after the settings route is popped.
+  Listenable get configurationChanges => _settings;
+
   /// Human-readable name of the model the next request will use.
   String get modelDisplayName => AiProviderCatalog.modelDisplayFor(
     _settings.aiProvider,
@@ -98,15 +102,17 @@ class AiService {
   String get providerDisplayName =>
       AiProviderCatalog.providerName(_settings.aiProvider);
 
+  bool get includesStem => _settings.aiContextIncludeStem;
+
   String buildQuestionContext(Question question) {
     final buffer = StringBuffer();
-    if (_settings.aiContextIncludeStem && question.content.isNotEmpty) {
+    if (includesStem && question.content.isNotEmpty) {
       buffer.writeln('Question:');
-      buffer.writeln(question.content);
+      buffer.writeln(question.displayStem);
       if (question.parentContent != null &&
           question.parentContent!.isNotEmpty) {
         buffer.writeln('\nContext/Passage:');
-        buffer.writeln(question.parentContent);
+        buffer.writeln(question.displayPassage);
       }
     }
 

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 import 'package:ezp/ezp.dart';
 import 'package:test/test.dart';
@@ -55,6 +56,71 @@ void main() {
       expectArchiveError(
         Uint8List.fromList(utf8.encode('not a zip')),
         startsWith('Invalid ZIP archive'),
+      );
+    });
+
+    test('truncated ZIP with an intact local signature', () {
+      final bytes = rawZip({'data.json': jsonBytes(validManifest())});
+      expectArchiveError(
+        Uint8List.sublistView(bytes, 0, bytes.length - 22),
+        startsWith('Invalid ZIP archive'),
+      );
+    });
+
+    for (final payload in ['Bank', 'asset-bytes']) {
+      test('wraps a checksum failure when reading $payload', () {
+        // Keep the manifest valid and the length intact so only the ZIP
+        // checksum distinguishes this from a usable package.
+        final archive = Archive()
+          ..add(
+            ArchiveFile.bytes('data.json', jsonBytes(validManifest()))
+              ..compression = CompressionType.none,
+          )
+          ..add(
+            ArchiveFile.string('image.bin', 'asset-bytes')
+              ..compression = CompressionType.none,
+          );
+        final bytes = ZipEncoder().encodeBytes(archive);
+        final index = latin1.decode(bytes).indexOf(payload);
+        expect(index, isNonNegative);
+        bytes[index] ^= 1;
+        expectArchiveError(bytes, startsWith('Invalid ZIP archive'));
+      });
+    }
+
+    for (final name in ['data.json', 'image.bin']) {
+      test('exact duplicate entry $name', () {
+        // Write directly to the encoder. Archive.add would deduplicate the
+        // fixture before the reader sees it.
+        final output = OutputMemoryStream();
+        ZipEncoder()
+          ..startEncode(output)
+          ..add(ArchiveFile.bytes('data.json', jsonBytes(validManifest())))
+          ..add(ArchiveFile.bytes('image.bin', [1]))
+          ..add(ArchiveFile.bytes(name, jsonBytes(validManifest())))
+          ..endEncode();
+        expectArchiveError(output.getBytes(), contains('Duplicate ZIP entry'));
+      });
+    }
+
+    test('distinct names that normalize to the same asset', () {
+      expectArchiveError(
+        rawZip({
+          'data.json': jsonBytes(validManifest()),
+          'images/a.png': [1],
+          'images/./a.png': [2],
+        }),
+        contains('Duplicate ZIP entry'),
+      );
+    });
+
+    test('symbolic links cannot stand in for assets', () {
+      final archive = Archive()
+        ..add(ArchiveFile.bytes('data.json', jsonBytes(validManifest())))
+        ..add(ArchiveFile.symlink('images/link', 'other.png'));
+      expectArchiveError(
+        ZipEncoder().encodeBytes(archive),
+        contains('Symbolic links'),
       );
     });
 

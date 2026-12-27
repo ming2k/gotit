@@ -92,6 +92,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
   late final AiService _aiService;
   final _chats = <int, AiChatController>{};
   PageController _pageController = PageController();
+  int _round = 0;
   late PracticeScope _scope = widget.scope;
   final _explanationAnchor = GlobalKey();
   bool _manualExplanationRequested = false;
@@ -205,6 +206,18 @@ class _PracticeScreenState extends State<PracticeScreen> {
 
   void _refresh() => setState(() {});
 
+  // A new controller alone inherits the mounted PageView's scroll position.
+  // Give each paper its own viewport, even when every question is retried.
+  void _startRound() {
+    _pageController.dispose();
+    _pageController = PageController(
+      initialPage: _currentIndex,
+      keepPage: false,
+    );
+    _round++;
+    _manualExplanationRequested = false;
+  }
+
   Future<void> _loadData() async {
     setState(() {
       _isLoading = true;
@@ -217,10 +230,8 @@ class _PracticeScreenState extends State<PracticeScreen> {
         Navigator.of(context).pop();
         return;
       }
-      _pageController.dispose();
-      _pageController = PageController(initialPage: _currentIndex);
       setState(() {
-        _manualExplanationRequested = false;
+        _startRound();
         _isLoading = false;
       });
     } catch (_) {
@@ -327,7 +338,11 @@ class _PracticeScreenState extends State<PracticeScreen> {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => AiChatDrawer(controller: chat),
+      builder: (_) => AiChatDrawer(
+        controller: chat,
+        answer: isPreview ? null : _session.answer(q),
+        preview: isPreview,
+      ),
     );
   }
 
@@ -358,21 +373,39 @@ class _PracticeScreenState extends State<PracticeScreen> {
     _loadData();
   }
 
-  void _openOverview() {
+  Future<void> _openOverview() async {
     _feedback.pause();
-    showModalBottomSheet(
+    final items = [
+      for (final (index, q) in _questions.indexed)
+        (status: _session.status(index), starred: _session.starred(q)),
+    ];
+    final round = _session.roundComplete ? _session.roundProgress : null;
+    final action = await showModalBottomSheet<OverviewAction>(
       context: context,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (_) => OverviewSheet(
-        totalQuestions: _questions.length,
+        items: items,
         currentIndex: _currentIndex,
-        getStatus: _session.status,
+        completedRound: round,
         onSelectQuestion: _goToQuestion,
       ),
     );
+    if (!mounted || action == null) return;
+    switch (action) {
+      case OverviewAction.finish:
+        await Navigator.of(context).maybePop();
+      case OverviewAction.retry:
+        _feedback.leavePage();
+        final scope = _session.retryMistakes();
+        if (scope == null) return;
+        setState(() {
+          _scope = scope;
+          _startRound();
+        });
+    }
   }
 
   @override
@@ -443,7 +476,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
             key: AppKeys.practiceOverviewButton,
             icon: const Icon(AppIcons.overview),
             tooltip: context.l10n.overview,
-            onPressed: _openOverview,
+            onPressed: _session.isSaving ? null : _openOverview,
           ),
           if (!isPreview)
             IconButton(
@@ -462,6 +495,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
               DopamineProgressBar(progress: progress),
             Expanded(
               child: PageView.builder(
+                key: AppKeys.practiceRound(_round),
                 controller: _pageController,
                 itemCount: _questions.length,
                 onPageChanged: _changePage,
@@ -478,11 +512,12 @@ class _PracticeScreenState extends State<PracticeScreen> {
               burst: _feedback.burst,
               needsCheck: needsCheck,
               isLast: isLast,
+              hasSummary: isLast && _session.roundComplete,
               onPrevious: _currentIndex == 0
                   ? null
                   : () => _goToQuestion(_currentIndex - 1),
               onNext: isLast
-                  ? _openOverview
+                  ? (_session.isSaving ? null : _openOverview)
                   : () => _goToQuestion(_currentIndex + 1),
               onCheck:
                   needsCheck &&
@@ -504,7 +539,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
     final flashcard = q.questionType == QuestionType.flashcard;
     return PracticeQuestionLayout(
       key: AppKeys.practicePage('${q.id}_${_session.resetCount(q)}'),
-      lowerChoices: q.choices.isNotEmpty,
+      hasChoices: q.choices.isNotEmpty,
       onUserScroll: _feedback.pause,
       reading: flashcard
           ? null
@@ -536,6 +571,9 @@ class _PracticeScreenState extends State<PracticeScreen> {
         question: q,
         responses: _session.responses(q),
         showAnswer: showAnswer,
+        onDraftChanged: submit == null
+            ? null
+            : (draft) => _session.edit(q, draft),
         onSubmit: submit,
       );
     }

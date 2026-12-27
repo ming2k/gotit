@@ -70,10 +70,12 @@ class _TestHubScreenState extends State<TestHubScreen> {
   List<(Node, int)> _flatNodes = const [];
   String? _selectedNodeId;
   List<StudySession> _history = const [];
+  List<({StudySession session, String? chapter})> _drafts = const [];
 
   bool _isLoading = true;
   bool _failed = false;
   int _loadGeneration = 0;
+  bool _examOpen = false;
 
   @override
   void initState() {
@@ -99,12 +101,11 @@ class _TestHubScreenState extends State<TestHubScreen> {
       });
     }
     try {
-      final results = await Future.wait<Object>([
+      final (books, history, drafts) = await (
         widget.bookRepository.getBooks(),
         widget.sessionRepository.getAllCompletedTests(),
-      ]);
-      final books = results[0] as List<Book>;
-      final history = results[1] as List<StudySession>;
+        widget.sessionRepository.getActiveTests(),
+      ).wait;
       final bookMap = {for (final b in books) b.id: b};
 
       int? nextBookId = _selectedBookId;
@@ -135,6 +136,7 @@ class _TestHubScreenState extends State<TestHubScreen> {
         _flatNodes = flatNodes;
         _selectedNodeId = nextNodeId;
         _history = history;
+        _drafts = drafts;
         _isLoading = false;
       });
     } catch (_) {
@@ -174,15 +176,42 @@ class _TestHubScreenState extends State<TestHubScreen> {
     return result;
   }
 
-  Future<void> _startTest(int questionCount) async {
-    final bookId = _selectedBookId;
-    if (bookId == null) return;
-    await TestScreen.open(
-      context,
-      bookId: bookId,
-      nodeId: _selectedNodeId,
-      questionCount: questionCount,
+  Future<void> _openTest({int? count, StudySession? draft}) async {
+    final bookId = draft?.bookId ?? _selectedBookId;
+    if (_examOpen || bookId == null) return;
+    // Prevent a double tap from opening two editors for the same snapshot.
+    _examOpen = true;
+    try {
+      await TestScreen.open(
+        context,
+        bookId: bookId,
+        nodeId: draft == null ? _selectedNodeId : draft.nodeId,
+        questionCount: count,
+        resumeSessionId: draft?.id,
+      );
+      if (mounted) await _load();
+    } finally {
+      _examOpen = false;
+    }
+  }
+
+  Future<void> _discardTest(StudySession session) async {
+    final l10n = context.l10n;
+    final confirmed = await ConfirmationDialog.show(
+      context: context,
+      title: l10n.discardTest,
+      message: l10n.discardTestMessage,
+      confirmText: l10n.discardTest,
+      isDestructive: true,
     );
+    if (!confirmed || !mounted) return;
+    try {
+      await widget.sessionRepository.discardActiveTest(session.id);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(l10n.discardTestFailed)));
+    }
     if (mounted) _load();
   }
 
@@ -245,17 +274,28 @@ class _TestHubScreenState extends State<TestHubScreen> {
       );
     }
 
+    final composer = _drafts.isEmpty ? 0 : _drafts.length + 1;
     return ListView.builder(
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-      itemCount: 2 + (_history.isEmpty ? 1 : _history.length),
+      itemCount: composer + 2 + (_history.isEmpty ? 1 : _history.length),
       itemBuilder: (context, index) {
-        if (index == 0) {
+        if (index < composer) {
+          if (index == 0) {
+            return StudyHeading(
+              context.l10n.activeTests,
+              count: _drafts.length,
+            );
+          }
+          final draft = _drafts[index - 1];
+          return _buildDraftCard(context, draft.session, draft.chapter);
+        }
+        if (index == composer) {
           return _books.isEmpty
               ? const SizedBox.shrink()
               : _buildComposer(context);
         }
-        if (index == 1) {
+        if (index == composer + 1) {
           return Padding(
             padding: const EdgeInsets.only(top: 28, bottom: 10),
             child: StudyHeading(
@@ -267,7 +307,7 @@ class _TestHubScreenState extends State<TestHubScreen> {
         if (_history.isEmpty) return _buildHistoryEmpty(context);
         return Padding(
           padding: const EdgeInsets.only(bottom: 10),
-          child: _buildHistoryTile(context, _history[index - 2]),
+          child: _buildHistoryTile(context, _history[index - composer - 2]),
         );
       },
     );
@@ -372,11 +412,86 @@ class _TestHubScreenState extends State<TestHubScreen> {
     );
   }
 
+  Widget _buildDraftCard(
+    BuildContext context,
+    StudySession session,
+    String? chapter,
+  ) {
+    final theme = Theme.of(context);
+    final l10n = context.l10n;
+    final book =
+        _bookMap[session.bookId]?.displayName ?? session.testBookName ?? '';
+    final scope = session.nodeId == null
+        ? l10n.wholeBook
+        : chapter ?? l10n.testScope;
+    final answered = TestSnapshot.decode(session.answersJson)
+        .where((entry) => entry.isAnswered)
+        .length;
+    return AppCard(
+      key: AppKeys.testDraftCard(session.id),
+      margin: const EdgeInsets.only(top: 10, bottom: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('$book · $scope', style: theme.textTheme.titleMedium),
+          const SizedBox(height: 6),
+          Text(
+            l10n.testDraftProgress(
+              answered,
+              session.totalQuestions,
+              Formatters.formatSeconds(session.elapsedSeconds),
+            ),
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 10),
+          LinearProgressIndicator(
+            value: session.totalQuestions > 0
+                ? (answered / session.totalQuestions).clamp(0, 1)
+                : 0,
+            minHeight: 6,
+            borderRadius: AppShapes.control,
+          ),
+          const SizedBox(height: 14),
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              FilledButton.icon(
+                key: AppKeys.testResumeButton(session.id),
+                style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
+                icon: const Icon(AppIcons.start),
+                label: Text(l10n.resumeTest),
+                onPressed: () => _openTest(draft: session),
+              ),
+              TextButton(
+                key: AppKeys.testDiscardButton(session.id),
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(48, 48),
+                  foregroundColor: theme.colorScheme.error,
+                ),
+                onPressed: () => _discardTest(session),
+                child: Text(l10n.discardTest),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildComposer(BuildContext context) {
     final settings = context.watch<SettingsRepository>();
     final count = _questionCounts.contains(settings.testQuestionCount)
         ? settings.testQuestionCount
         : _questionCounts.first;
+    final alreadyActive = _drafts.any(
+      (d) =>
+          d.session.bookId == _selectedBookId &&
+          d.session.nodeId == _selectedNodeId,
+    );
     final scope = _flatNodes
         .where((e) => e.$1.id == _selectedNodeId)
         .firstOrNull;
@@ -405,28 +520,34 @@ class _TestHubScreenState extends State<TestHubScreen> {
           ),
         ),
         const SizedBox(height: 20),
-        StudyHeading(context.l10n.testQuestionCount),
-        const SizedBox(height: 10),
-        StudyChoices<int>(
-          selected: count,
-          options: [
-            for (final n in _questionCounts)
-              StudyOption(
-                key: AppKeys.questionCountButton(n),
-                value: n,
-                label: '$n',
-              ),
-          ],
-          onChanged: settings.setTestQuestionCount,
-        ),
-        const SizedBox(height: 20),
-        FilledButton.icon(
-          key: AppKeys.testHubStartButton,
-          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
-          onPressed: () => _startTest(count),
-          icon: const Icon(AppIcons.start),
-          label: Text(context.l10n.startTest),
-        ),
+        if (alreadyActive)
+          Text(context.l10n.testAlreadyActive)
+        else ...[
+          StudyHeading(context.l10n.testQuestionCount),
+          const SizedBox(height: 10),
+          StudyChoices<int>(
+            selected: count,
+            options: [
+              for (final n in _questionCounts)
+                StudyOption(
+                  key: AppKeys.questionCountButton(n),
+                  value: n,
+                  label: '$n',
+                ),
+            ],
+            onChanged: settings.setTestQuestionCount,
+          ),
+          const SizedBox(height: 20),
+          FilledButton.icon(
+            key: AppKeys.testHubStartButton,
+            style: FilledButton.styleFrom(
+              minimumSize: const Size.fromHeight(52),
+            ),
+            onPressed: () => _openTest(count: count),
+            icon: const Icon(AppIcons.start),
+            label: Text(context.l10n.startTest),
+          ),
+        ],
       ],
     );
   }

@@ -41,19 +41,20 @@ class AiChatController extends ChangeNotifier {
     if (!_disposed && _sessionId == id && !busy) _messages = history;
   }
 
-  // Reserve the turn before the first database write, even if the sheet
-  // is dismissed immediately after the tap.
-  Future<void> send(AppLocalizations l10n, {String? text}) async {
+  /// Reserves the turn before the first database write, even if the sheet
+  /// closes immediately. False means the message never reached history.
+  /// The composer can recover it without retrying a different turn.
+  Future<bool> send(AppLocalizations l10n, {String? text}) async {
     final id = _sessionId;
-    if (_disposed || busy || id == null || !service.isConfigured) return;
+    if (_disposed || busy || id == null || !service.isConfigured) return false;
     final lastUser = _messages.lastIndexWhere((m) => m.isUser);
-    if (text == null && lastUser < 0) return;
+    if (text == null && lastUser < 0) return false;
     _stopRequested = false;
     _l10n = l10n;
     _phase = TurnPhase.connecting;
     notifyListeners();
-    try {
-      if (text != null) {
+    if (text != null) {
+      try {
         _messages.add(
           await repository.saveMessage(
             ChatMessage(
@@ -64,19 +65,25 @@ class AiChatController extends ChangeNotifier {
             ),
           ),
         );
-      } else {
-        for (final message in _messages.skip(lastUser + 1)) {
-          await repository.deleteMessage(message.id);
-        }
-        _messages.removeRange(lastUser + 1, _messages.length);
+      } catch (_) {
+        _phase = TurnPhase.idle;
+        if (!_disposed) notifyListeners();
+        return false;
       }
+    }
+    try {
       if (_stopRequested) {
         await _finish(stopped: true);
-        return;
+        return true;
       }
       notifyListeners();
       _subscription = service
-          .streamChatEvents(question: question, history: List.of(_messages))
+          .streamChatEvents(
+            question: question,
+            history: text == null
+                ? _messages.sublist(0, lastUser + 1)
+                : List.of(_messages),
+          )
           .listen(
             _onEvent,
             onError: (Object error) => _finish(error: _errorMessage(error)),
@@ -87,13 +94,14 @@ class AiChatController extends ChangeNotifier {
     } catch (error) {
       if (!_disposed) await _finish(error: _errorMessage(error));
     }
+    return true;
   }
 
   String _errorMessage(Object error) => switch (error) {
     AiConfigurationException() => _l10n.aiKeyMissing,
     AiTimeoutException() => _l10n.aiTimeout,
     AiRequestException(:final message) => _l10n.aiRequestFailedDetail(message),
-    _ => _l10n.aiError('$error'),
+    _ => _l10n.aiRequestFailed,
   };
 
   void _onEvent(AiStreamEvent event) {
@@ -126,34 +134,50 @@ class AiChatController extends ChangeNotifier {
     _subscription = null;
     final partial = delta;
     final now = DateTime.now().millisecondsSinceEpoch;
-    final saved = <ChatMessage>[];
+    final session = _sessionId!;
+    final replies = [
+      if (partial.isNotEmpty)
+        ChatMessage(
+          sessionId: session,
+          text: stopped ? _l10n.stoppedSuffix(partial) : partial,
+          isUser: false,
+          timestamp: now,
+        ),
+      if (error != null)
+        ChatMessage(
+          sessionId: session,
+          text: error,
+          isUser: false,
+          timestamp: now + 1,
+          isInterrupted: true,
+        ),
+    ];
     try {
-      if (partial.isNotEmpty) {
-        saved.add(
-          await repository.saveMessage(
-            ChatMessage(
-              sessionId: _sessionId!,
-              text: stopped ? _l10n.stoppedSuffix(partial) : partial,
-              isUser: false,
-              timestamp: now,
-            ),
-          ),
-        );
-      }
-      if (error != null) {
-        saved.add(
-          await repository.saveMessage(
-            ChatMessage(
-              sessionId: _sessionId!,
-              text: error,
-              isUser: false,
-              timestamp: now + 1,
-              isInterrupted: true,
-            ),
-          ),
-        );
-      }
+      if (replies.isEmpty) return;
+      final lastUser = _messages.lastIndexWhere((m) => m.isUser);
+      final previous = _messages.skip(lastUser + 1);
+      // Preserve the old reply on a failed or stopped regeneration.
+      final replace = {
+        for (final m in previous)
+          if (m.isInterrupted || (!stopped && error == null)) m.id,
+      };
+      final saved = await repository.saveReply(
+        session,
+        replies,
+        replaceIds: replace,
+      );
+      _messages.removeWhere((m) => replace.contains(m.id));
       _messages.addAll(saved);
+    } catch (_) {
+      _messages.add(
+        ChatMessage(
+          sessionId: session,
+          text: _l10n.libraryWriteError,
+          isUser: false,
+          timestamp: now,
+          isInterrupted: true,
+        ),
+      );
     } finally {
       _buffer.clear();
       _phase = TurnPhase.idle;

@@ -13,22 +13,21 @@ void main() {
   // A 32 dp heading followed by four 56 dp rows with 8 dp between each pair.
   const choices = SizedBox(height: 280, child: Text('Choices'));
 
-  testWidgets('wraps and row counts never recenter a short question', (
+  testWidgets('choice prompts stay at the top with a bounded gap', (
     tester,
   ) async {
-    for (final height in [640.0, 728.0]) {
-      double? stemTop;
-      double? choicesTop;
-      for (final (lines, rows) in [(1, 4), (3, 2), (2, 6)]) {
+    for (final height in [520.0, 728.0, 1024.0]) {
+      // Include a wrapped, non-integral height to catch row-based estimates.
+      for (final (lines, bodyHeight) in [(1, 280.0), (3, 152.0), (2, 397.5)]) {
         final prompt = SizedBox(height: 30.0 * lines);
-        final options = SizedBox(height: 32 + 56.0 * rows + 8 * (rows - 1));
+        final options = SizedBox(height: bodyHeight);
         await pumpLocalized(
           tester,
           Scaffold(
             body: PracticeQuestionLayout(
               reading: prompt,
               questionBody: options,
-              lowerChoices: true,
+              hasChoices: true,
             ),
           ),
           surface: Size(390, height),
@@ -36,14 +35,13 @@ void main() {
 
         final stem = tester.getRect(find.byWidget(prompt));
         final body = tester.getRect(find.byWidget(options));
-        stemTop ??= stem.top;
-        choicesTop ??= body.top;
-        expect(stem.top, stemTop);
-        expect(stem.top, 12);
-        expect(body.top, choicesTop);
-        expect(body.top, lessThan(height * .52));
-        if (rows == 4) expect(body.bottom, lessThanOrEqualTo(height - 12));
-        expect(body.top - stem.bottom, greaterThanOrEqualTo(20));
+        expect(stem.top, 20);
+        final gap = body.top - stem.bottom;
+        expect(gap, inInclusiveRange(24, 72));
+        if (lines > 1) expect(gap, 24);
+        if (lines == 1) expect(gap, height == 520 ? closeTo(32.4, .01) : 42);
+        expect(body.bottom, lessThan(height - 12));
+        expect(body.height, closeTo(bodyHeight, .01));
         expect(body.left, 16);
         expect(body.right, 390 - 16);
       }
@@ -60,17 +58,17 @@ void main() {
           body: PracticeQuestionLayout(
             reading: illustrated,
             questionBody: choices,
-            lowerChoices: true,
+            hasChoices: true,
           ),
         ),
-        surface: const Size(390, 714),
+        surface: const Size(390, 726),
       );
       final options = tester.getRect(find.byWidget(choices));
       expect(
         options.top,
-        tester.getBottomLeft(find.byWidget(illustrated)).dy + 20,
+        tester.getBottomLeft(find.byWidget(illustrated)).dy + 24,
       );
-      expect(714 - options.bottom, 12);
+      expect(726 - options.bottom, 12);
     },
   );
 
@@ -83,7 +81,7 @@ void main() {
         body: PracticeQuestionLayout(
           reading: reading,
           questionBody: choices,
-          lowerChoices: true,
+          hasChoices: true,
           explanation: explanation,
           onUserScroll: () => scrolls++,
         ),
@@ -99,7 +97,7 @@ void main() {
       ),
     );
     expect(tester.getRect(find.byWidget(choices)), before);
-    expect(find.text('Analysis').hitTestable(), findsOneWidget);
+    expect(tester.getTopLeft(find.text('Analysis')).dy, before.bottom);
     expect(scrolls, 0);
     await tester.drag(find.byWidget(choices), const Offset(0, -120));
     await tester.pumpAndSettle();
@@ -116,7 +114,7 @@ void main() {
             body: PracticeQuestionLayout(
               reading: stem,
               questionBody: choices,
-              lowerChoices: false,
+              hasChoices: false,
             ),
           ),
         ),
@@ -148,7 +146,7 @@ void main() {
             body: PracticeQuestionLayout(
               reading: reading,
               questionBody: questionBody,
-              lowerChoices: true,
+              hasChoices: true,
               onUserScroll: () => userScrolled = true,
             ),
           ),
@@ -157,10 +155,10 @@ void main() {
           surface: compactPhoneSize,
         );
         final stem = tester.getRect(find.byWidget(reading));
-        expect(stem.top, 12);
+        expect(stem.top, 20);
         expect(
           tester.getTopLeft(find.byWidget(questionBody)).dy,
-          stem.bottom + 20,
+          stem.bottom + 24,
         );
         final last = find.byKey(AppKeys.quizChoiceCard('C'));
         await tester.ensureVisible(last);

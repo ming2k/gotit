@@ -11,7 +11,6 @@ class AppSpacing {
 class AppSize {
   AppSize._();
 
-  static const double avatarLarge = 48.0;
   static const double sheetMaxHeightFraction = 0.72;
 }
 

@@ -9,7 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/config/app_environment.dart';
 import 'core/errors/crash_reporter.dart';
-import 'core/state/app_data_revision.dart';
+import 'core/state/library_state.dart';
 import 'core/theme/app_theme.dart';
 import 'data/database/app_database.dart';
 import 'data/models/study_session.dart';
@@ -173,7 +173,6 @@ Future<void> _startApp(
       fileDialog: services.fileDialog,
     );
     final seeder = environment.demoSeederFactory?.call(services);
-    var shouldReconcileInBackground = false;
 
     // Branch A: filesystem recovery, database warm-up, and last session lookup.
     Future<StudySession?> prepareData() async {
@@ -194,6 +193,7 @@ Future<void> _startApp(
           stack,
           operation: 'backup_restore_recovery',
         );
+        rethrow;
       }
 
       if (prefs.getBool(_preProdDbCheckedKey) != true) {
@@ -205,11 +205,9 @@ Future<void> _startApp(
       await services.database.database;
 
       try {
-        if (await packageService.hasPendingImports()) {
-          await packageService.reconcilePendingImports();
-        } else {
-          shouldReconcileInBackground = true;
-        }
+        // Cleanup and imports share the staging root. Finish recovery before
+        // any route can install, restore or remove package assets.
+        await packageService.reconcilePendingImports();
       } catch (error, stack) {
         reporter.recordError(error, stack, operation: 'package_reconciliation');
       }
@@ -255,6 +253,7 @@ Future<void> _startApp(
           Provider<CrashReporter>.value(value: reporter),
         ],
         child: GotItApp(
+          key: ObjectKey(services),
           settings: settings,
           environment: environment,
           services: services,
@@ -263,21 +262,6 @@ Future<void> _startApp(
         ),
       ),
     );
-
-    if (shouldReconcileInBackground) {
-      unawaited(
-        packageService.reconcilePendingImports().catchError((
-          Object error,
-          StackTrace stack,
-        ) {
-          reporter.recordError(
-            error,
-            stack,
-            operation: 'package_reconciliation',
-          );
-        }),
-      );
-    }
   } catch (error, stack) {
     reporter.recordError(error, stack, operation: 'startup', fatal: true);
     runApp(
@@ -290,13 +274,16 @@ Future<void> _startApp(
           services,
           crashContext: crashContext,
         ),
-        onContinueWithoutAi: () => _startApp(
-          reporter,
-          environment,
-          services,
-          crashContext: crashContext,
-          allowWithoutSecrets: true,
-        ),
+        onContinueWithoutAi:
+            error is SecretStoreException && !allowWithoutSecrets
+            ? () => _startApp(
+                reporter,
+                environment,
+                services,
+                crashContext: crashContext,
+                allowWithoutSecrets: true,
+              )
+            : null,
       ),
     );
   }
@@ -323,7 +310,7 @@ class GotItApp extends StatefulWidget {
 }
 
 class _GotItAppState extends State<GotItApp> {
-  final AppDataRevision _dataRevision = AppDataRevision();
+  final LibraryState _library = LibraryState();
   final ValueNotifier<int> _homeRefresh = ValueNotifier<int>(0);
   bool _consumedInitialResume = false;
   late final BookRepository _bookRepository;
@@ -373,7 +360,7 @@ class _GotItAppState extends State<GotItApp> {
   @override
   void dispose() {
     _homeRefresh.dispose();
-    _dataRevision.dispose();
+    _library.dispose();
     super.dispose();
   }
 
@@ -393,11 +380,19 @@ class _GotItAppState extends State<GotItApp> {
   Widget build(BuildContext context) {
     final settings = context.watch<SettingsRepository>();
 
-    return ChangeNotifierProvider<AppDataRevision>.value(
-      value: _dataRevision,
+    return ChangeNotifierProvider<LibraryState>.value(
+      value: _library,
       child: Builder(
         builder: (context) {
-          final revision = context.watch<AppDataRevision>().revision;
+          final library = context.watch<LibraryState>();
+          if (library.recoveryError case final error?) {
+            return StartupFailureApp(
+              error: error,
+              exposeErrorDetails: widget.environment.exposeErrorDetails,
+              onRetry: () => bootstrapApp(widget.environment),
+            );
+          }
+          final revision = library.revision;
           return MaterialApp(
             key: ValueKey(revision),
             title: widget.environment.appTitle,

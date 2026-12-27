@@ -13,7 +13,7 @@ Manual verification complements automated testing (`flutter test`, `flutter anal
 1. **`[INV-VAL-01]` Real User Journey Parity**:
    All manual verifications must be performed directly through the public UI on a real mobile device, tablet, or simulator from a clean cold start. Using private mock overrides or test-only shortcuts during manual sign-off is strictly prohibited.
 2. **`[INV-DB-01]` Relational Database Integrity**:
-   The local SQLite database (`quiz.db`) enforces strict foreign keys (`PRAGMA foreign_keys = ON;`). Deleting a book must cascade-delete all child nodes, questions, user answers, study sessions, and review records without leaving orphaned rows.
+   The local SQLite database (`quiz.db`) enforces strict foreign keys (`PRAGMA foreign_keys = ON;`). Deleting a book must remove its nodes, live questions, practice records, stars and unfinished tests. Submitted tests retain their archived papers and associated assets.
 3. **`[INV-REVIEW-01]` Review Membership**
    Review shows questions with an incorrect latest practice answer and questions the learner starred. Test submissions leave both sets unchanged.
 4. **`[INV-SEC-01]` Hardware Keystore Protection**:
@@ -21,7 +21,7 @@ Manual verification complements automated testing (`flutter test`, `flutter anal
 5. **`[INV-UI-01]` Tactile Physics & Feedback**:
    With motion enabled, choice cards scale on press and wrong submissions shake. Check streak sounds, haptics and optional confetti against the learner's settings.
 6. **`[INV-AI-01]` ADR-0008 AI Tutor Scroll Discipline**:
-   The AI Tutor companion drawer must occupy 72% of the viewport with the keyboard closed. The message list must follow chronological order (`reverseLayout = false`) with smart follow-or-pin scrolling to prevent viewport jitter during streaming generation.
+   Conversations and starter prompts use 72% of the viewport with the keyboard closed. The first-use setup sheet fits its content. Messages follow chronological order with follow-or-pin scrolling during streaming.
 7. **`[INV-KEY-01]` Critical UI Node Key Mounting**:
    All interactive, navigational, input, and dynamic list elements must mount explicit semantic Keys (governed by `AppKeys` in `lib/core/constants/app_keys.dart`). This ensures test automation harnesses (`WidgetTester.find.byKey`, integration tests) and DevTools inspectors can unambiguously locate and verify UI components without fragile text-matching or positional heuristics.
 
@@ -72,7 +72,7 @@ flutter run --flavor dev -t lib/main_dev.dart
 - **Expected Outcome**:
   - Both apps install under separate application IDs (`com.hihusky.gotit` labeled **GotIt** vs `com.hihusky.gotit.dev` labeled **GotIt Dev**) and coexist on the device with isolated data.
   - The bottom navigation bar renders four primary destinations including **Library**, **Review**, **Test**, and **Settings** in a compact 50 dp bar with no indicator pill — the selected destination is conveyed solely by its icon and label color.
-  - In **`prod`**, the Library opens clean and empty with only an **"Import from File (.ezp)"** button (no demo banks auto-seeded, no **Sample Data & QA** section in Settings).
+  - In **`prod`**, the empty Library offers **Import from File (.ezp)**, **Restore from Backup** and **Where do I get a question bank?** Check that help scrolls at 2× text scale. No demo banks or QA controls appear.
   - In **`dev`**, a clean installation automatically seeds the 7 demo question banks on startup and exposes the QA seeding controls in **Settings → Data & Storage**.
   - System status bar and navigation bar adapt transparently in edge-to-edge mode.
 
@@ -193,10 +193,10 @@ flutter run --flavor dev -t lib/main_dev.dart
   6. Repeat with large text on a small phone and check reachability on a tall phone.
   7. In **Simulated Test**, select **A**, navigate away and back, deselect it, then choose **C** and **A** and submit the test.
 - **Expected Outcome**:
-  - In practice, page between short questions with different choice counts. The prompt, first choice and primary button should keep their positions. Longer passages push the choices down and scroll above the fixed action bar. The whole row responds to taps, with a checkmark and updated selection count.
+  - In practice, page between short questions with two, four and five choices. The prompt starts 20 dp below the progress bar. The choice section follows within 24–72 dp. Spare space stays below the content. Check that selecting answers and revealing an explanation preserve the positions of the options. Long prompts and choices scroll together above the fixed action bar. The whole row responds to taps, with a checkmark and updated selection count.
   - **Check** stays disabled until a choice is selected. Leaving the question preserves the draft within this practice route without grading it.
   - Step 4 locks the choices. **A** shows a green check and **C** shows an amber missed state. The summary identifies **C** as missed. TalkBack or VoiceOver announces the selection and result of each choice.
-  - Step 5 grades **A** and **C** as correct. The page waits for **Next** even with **Auto Advance** enabled. On the last question the primary button opens **Overview**.
+  - Step 5 grades **A** and **C** as correct. The page waits for **Next** even with **Auto Advance** enabled. On the last question the primary button opens **Summary** for a completed round or **Overview** if questions remain.
   - In a simulated test each toggle updates the response without revealing the result. Clearing every choice restores the unanswered state. There is no per-question **Check**. The submitted review shows `A, C`.
 
 #### Scenario 3.7: Reading and quick practice
@@ -208,8 +208,9 @@ flutter run --flavor dev -t lib/main_dev.dart
 #### Scenario 3.8: Practice images and spacing
 
 1. Open *综合测试题库* in practice and use **Overview** to jump to question 5. Check the SVG in light and dark mode. The green circle, red star, gold rectangle and labels must render.
-2. Scroll to the last choice. Check that **D** sits just above the fixed controls. Select **B** and verify it is correct.
-3. Jump to question 10. Check the short prompt starts close to the progress bar and all four choices are reachable on a phone at normal text size.
+2. Scroll if needed and check that **D** is fully visible above the fixed controls. Select **B** and verify it is correct.
+3. Jump to question 10. Check that the page opens at the top and the choices follow the short prompt. All four choices should be reachable on a phone at normal text size.
+4. Repeat with a short multiple-choice question in a simulated test. Check the same prompt and choice spacing above the fixed navigation buttons. At 2× text scale, scroll to the final option and verify the buttons remain fixed.
 
 ---
 
@@ -250,6 +251,13 @@ Use physical Android and iOS phones with system haptics enabled. Record the devi
 
 ---
 
+#### Scenario 4.4: Practice completion and flashcards
+
+1. On a fresh mixed bank, answer one choice correctly and reveal one card. Verify two studied items and 100% graded accuracy in Library and Book Detail. Check that the overview marks the card viewed. A card-only bank should omit accuracy.
+2. Type a fill-in response, change questions, then return. Verify that the text survives and no result appears until explicit submission. Check with the keyboard visible at 2× text scale in both languages.
+3. Complete the scope with at least one wrong answer. Read the last explanation before opening **Summary**. Verify the summary counts only submissions since opening the scope.
+4. With two mistakes, choose **Retry mistakes from this round** from the last question. Check that the first question matches its number. Correct it and leave the second unanswered. Only the second mistake should remain in Review for this pair.
+
 ### Suite 5: Practice and Test Isolation
 
 1. Answer a practice question incorrectly and star it.
@@ -282,10 +290,10 @@ Use physical Android and iOS phones with system haptics enabled. Record the devi
 
 #### Scenario 7.1: Open AI Tutor & Viewport Preservation
 - **Action**:
-  1. In Practice mode, tap the sparkle icon for the AI Tutor in the bottom action bar.
+  1. Configure a provider or use the offline tutor in a development build. In Practice, tap the sparkle icon in the bottom action bar.
 - **Expected Outcome**:
   - A companion drawer uses 72% of the viewport with the keyboard closed. When the keyboard opens, the drawer grows by the keyboard inset up to the top safe area.
-  - The top 28% of the screen remains visible, keeping the question stem in sight.
+  - The top 28% of the screen remains visible with the keyboard closed. Closing the drawer returns to the same question and scroll position.
 
 #### Scenario 7.2: Token Streaming & Follow-or-Pin State Machine
 - **Action**:
@@ -323,9 +331,11 @@ Use physical Android and iOS phones with system haptics enabled. Record the devi
   3. Tap **Stop** while the status reads `Reasoning…`, then send another prompt and tap **Stop** after some answer text has appeared.
   4. Enter an invalid API key and send a prompt.
 - **Expected Outcome**:
-  - Without a key, the drawer shows **Set up the AI Tutor** with an **Open AI Tutor Settings** button; the prompts are hidden and the input is disabled.
+  - Without a key or prior messages, a short setup sheet offers **Add API key** and Close. It has no model picker, session controls or composer. Verify that adding a key and immediately returning opens the starter prompts without sending a request.
+  - Remove the key after a conversation. Reopen that question and verify the history is still readable. Delete the last conversation and check that the short setup sheet returns.
   - The status line progresses `Connecting…` → `Reasoning…` → streamed text; the new-session, delete, and session-tab controls are disabled until the turn ends.
-  - Stopping during `Reasoning…` returns the drawer to idle immediately and saves nothing; stopping after text appears keeps that text as a normal reply ending in `(Stopped)`.
+  - Stop while reasoning, then repeat after text appears. The first case keeps the prompt. The second also keeps the partial text ending in `(Stopped)`. Both offer **Regenerate**. Disconnect the network and regenerate. The previous text must remain. Reconnect and retry. A successful reply replaces the earlier attempt without duplicating the prompt.
+  - In new chats, compare the starter prompts before submission, after a correct answer, after a mistake and after missing a correct option. Check the passage prompt with stem context enabled and disabled. No request should start until a prompt is selected.
   - An invalid key shows `The AI request failed: HTTP 401: …` with the provider's own reason in a red card and a **Retry** button; the error text is never sent back to the model on the next turn.
 
 #### Scenario 7.6: Unified Reasoning Setting (ADR-0020)
@@ -348,7 +358,7 @@ Use physical Android and iOS phones with system haptics enabled. Record the devi
   3. Tap **Reset this question** (`AppIcons.reset`) in the practice top bar, then return to **Book Detail**, open the **⋮** menu, and choose **Reset all questions**.
   4. Open the **Review** tab.
 - **Expected Outcome**:
-  - The star fills solid amber, and Question 3 shows the amber Starred status in the grid.
+  - The star fills solid amber. In the grid, Question 3 shows its star alongside its answer status. Verify that the screen reader announces both and that starring a wrong answer leaves the wrong count unchanged.
   - Both resets clear answers but keep the star.
   - Select **Starred** on **Review**. The book shows one question. Tap the book to open practice on Question 3 only.
   - The Library card's answered count does not include the starred question.
@@ -387,12 +397,13 @@ Use physical Android and iOS phones with system haptics enabled. Record the devi
 
 #### Scenario 9.2: Deferred Grading and Test History
 - **Action**:
-  1. Start a **Test**, answer one question, and leave with Back.
-  2. Start another **Test**, answer one question wrong, and **Submit**.
-  3. Tap **Practice Mistakes**, then go back to the **Test** tab.
-  4. Tap the test under **Test History**.
+  1. Start a test with blanks. Type an answer and use the question map without pressing Done. Return and check the text. Clear it and check that the answered count drops. Enter another answer.
+  2. Background the app for a minute and return. Elapsed time should exclude the minute away. Use Back and cancel. Use Back again and choose **Save and exit**.
+  3. Restart GotIt and choose **Test → In progress → Resume test**. Verify the same question order, text, position and time. Edit a response and submit directly. The latest edit must determine the result.
+  4. Tap **Practice Mistakes** with at least one wrong answer, return to **Test** and reopen the submitted paper in history.
+  5. Start another paper in that scope and save it. Check that a second paper cannot replace it. Cancel a discard, then confirm discard and check that the submitted paper is still available.
 - **Expected Outcome**:
-  - The abandoned test in step 1 changes neither the Library progress nor **Mistakes**.
+  - The unfinished paper changes neither the Library progress nor **Mistakes**.
   - The submitted test shows its score and offers **Practice Mistakes**, which opens only the questions answered incorrectly in that attempt. Verify that unrelated practice mistakes and skipped test questions are absent.
   - **Test History** lists the submitted test with its score, date, correct count, and duration, and reopens the full results, including unanswered questions.
 
@@ -438,7 +449,8 @@ Use physical Android and iOS phones with system haptics enabled. Record the devi
 
 | Test Case | Procedure | Expected Resilience Behavior |
 | :--- | :--- | :--- |
-| **Corrupted Zip File** | Attempt to import a non-zip file renamed to `.ezp`. | Graceful error SnackBar: `"Invalid ZIP archive: the file does not start with a ZIP signature."` No crash, no database corruption. |
+| **Corrupted ZIP file** | Import a non-ZIP file renamed to `.ezp`. Repeat in the other language. | A localized message suggests getting another copy or asking the author to validate the package. The library stays unchanged. |
+| **Invalid answer field** | Import a bank whose manifest references a missing choice key. | Check that the feedback identifies the answer field and gives a localized correction. The library stays unchanged. |
 | **Rapid Double Tap** | Rapidly double tap choice cards or submit buttons. | Only the first tap registers. Duplicate submissions are debounced. |
 | **Network Loss in AI Stream** | Disconnect Wi-Fi while AI Tutor is streaming tokens. | The stream aborts cleanly, keeps the partial answer as a normal reply, and shows an error card with a **Retry** button that replaces both. |
 | **Empty Blanks in Cloze** | Submit a cloze question with all blanks left empty. | The submit button remains disabled or warns the user without recording an empty crash. |
@@ -452,10 +464,11 @@ Use physical Android and iOS phones with system haptics enabled. Record the devi
 
 1. Import at least two `.ezp` packages with images.
 2. Answer several questions in Practice and complete a Test.
-3. Export a backup from **Settings → Data & Storage → Export Library Backup**.
+3. Save an unfinished test. Export a backup from **Settings → Data & Storage → Export Library Backup**. Dismiss the share sheet and check that the app reports cancellation or an unconfirmed handoff. Retry, save and verify the actual file in the destination.
 4. Delete one book and reset another book's progress.
-5. Restore the `.gotitbackup` file from **Restore from Backup**.
-6. Verify the library, progress percentages, review-set counts, starred questions, test history, AI chat history, and package images match the pre-delete state.
+5. Choose **Restore from Backup**, then cancel during validation. Verify that the current library remains unchanged. Repeat and allow installation. During installation verify that Back, tab switching and reset cannot interrupt the operation.
+6. Verify the library, progress, review sets, unfinished and submitted papers, AI history and package images match the pre-delete state. Check every previously opened tab for stale records.
+7. On a clean installation repeat the restore from the empty Library. Check the same replacement warning and results.
 
 ### Scenario 5.2: Rejected Restore
 

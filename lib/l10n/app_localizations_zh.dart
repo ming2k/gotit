@@ -132,7 +132,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String answeredProgress(int total, int answered, int percent) {
-    return '$total 道题 • 已答 $answered 道（$percent%）';
+    return '$total 道题 • 已学习 $answered 道（$percent%）';
   }
 
   @override
@@ -151,12 +151,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String deleteBookAllProgress(String name) {
-    return '删除“$name”及其练习数据？已提交的测试和相关资源会保留。';
+    return '删除“$name”及其练习数据和未完成的测试？已提交的测试和相关资源会保留。';
   }
 
   @override
   String deleteBookSimple(String name) {
-    return '删除“$name”及其练习数据？已提交的测试和相关资源会保留。';
+    return '删除“$name”及其练习数据和未完成的测试？已提交的测试和相关资源会保留。';
   }
 
   @override
@@ -267,7 +267,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String deleteBookAllData(String name) {
-    return '删除“$name”及其练习数据？已提交的测试和相关资源会保留。';
+    return '删除“$name”及其练习数据和未完成的测试？已提交的测试和相关资源会保留。';
   }
 
   @override
@@ -994,9 +994,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aiTutorEmptyTitle => '关于这道题，想了解什么？';
 
   @override
-  String get aiTutorEmptySubtitle => '从下面选一个开始，或直接用自己的话提问。';
-
-  @override
   String get aiPromptExplain => '讲解这道题';
 
   @override
@@ -1010,9 +1007,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get aiPromptKeyConcept => '这道题考查什么知识点？';
-
-  @override
-  String get aiModelNotConfigured => '未配置模型';
 
   @override
   String get aiJumpToLatest => '回到最新';
@@ -1053,11 +1047,173 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get aiSetUpTitle => '设置 AI 辅导';
+  String get aiSetUpMessage => '连接 AI 服务商，获取这道题的提示和分步讲解。';
 
   @override
-  String get aiSetUpMessage => '为你的 AI 服务商添加 API 密钥后，即可针对本题提问。';
+  String get aiOpenSettings => '添加 API 密钥';
 
   @override
-  String get aiOpenSettings => '打开 AI 辅导设置';
+  String get activeTests => '未完成的测试';
+
+  @override
+  String get resumeTest => '继续测试';
+
+  @override
+  String get discardTest => '放弃测试';
+
+  @override
+  String get discardTestMessage => '这将永久删除本次未完成的试卷和作答记录。';
+
+  @override
+  String get discardTestFailed => '无法放弃测试，请重试。';
+
+  @override
+  String get testAlreadyActive => '该范围已有未完成的测试。请先完成或放弃上方的测试。';
+
+  @override
+  String get pauseTestTitle => '保存并退出测试？';
+
+  @override
+  String get pauseTestMessage => '退出后将暂停计时。可在“测试”页继续本次测试。';
+
+  @override
+  String get saveAndExitTest => '保存并退出';
+
+  @override
+  String testDraftProgress(int answered, int total, String time) {
+    return '已答 $answered/$total 题 · $time';
+  }
+
+  @override
+  String get studied => '已学习';
+
+  @override
+  String get viewed => '已看闪卡';
+
+  @override
+  String get viewedCard => '已看';
+
+  @override
+  String viewedCount(int count) {
+    return '已看（$count）';
+  }
+
+  @override
+  String studiedProgress(int studied, int total) {
+    return '已学习 $studied/$total';
+  }
+
+  @override
+  String gradedAccuracy(int correct, int graded, int accuracy) {
+    return '答对 $correct/$graded（正确率 $accuracy%）';
+  }
+
+  @override
+  String get practiceComplete => '本组练习已完成';
+
+  @override
+  String roundStudied(int count) {
+    return '本轮学习 $count 题';
+  }
+
+  @override
+  String retryRoundMistakes(int count) {
+    return '再练本轮错题（$count）';
+  }
+
+  @override
+  String get finishPractice => '结束练习';
+
+  @override
+  String get summary => '总结';
+
+  @override
+  String get homeHelpTitle => '如何获取题库？';
+
+  @override
+  String get homeHelpBody =>
+      '向老师或题库作者索取 .ezp 文件，保存到设备的“文件”或“下载”目录，再选择“从文件导入”。\n\n如需自行制作，可在电脑上把 data.json 和配图放入同一文件夹，在 GotIt 项目中运行 dart run ezp pack my-bank/ -o my-bank.ezp，把 my-bank 换成你的文件夹名。\n\n已有 .gotitbackup 文件？选择“从备份恢复”即可找回题库和学习记录。';
+
+  @override
+  String get packageTypeError => '请选择 .ezp 题库包。如果是 .gotitbackup 文件，请使用“从备份恢复”。';
+
+  @override
+  String get packageSizeError => '文件过大，请联系作者拆分题库。';
+
+  @override
+  String get packageReadError => '请确认文件已下载到本机且可读取，然后重试。';
+
+  @override
+  String get packageArchiveError => '无法打开题库包。请重新下载，或联系作者用 ezp 校验。';
+
+  @override
+  String packageAnswerError(String field) {
+    return '请检查 $field 的答案是否完整、有效，再重新打包。';
+  }
+
+  @override
+  String packageFieldError(String field) {
+    return '请检查 data.json 中的 $field，校验后重新打包。';
+  }
+
+  @override
+  String get packageEmptyError => '请添加可作答的题目后重新打包。';
+
+  @override
+  String get libraryWriteError => '无法更新题库，请检查设备可用空间后重试。';
+
+  @override
+  String get libraryCleanupError => '已清空记录，部分图片未能删除。重启应用后将再次尝试清理。';
+
+  @override
+  String get backupShared => '备份已交给所选应用。删除数据前，请确认备份已保存。';
+
+  @override
+  String get backupDismissed => '已取消分享，备份仅保存在临时目录。';
+
+  @override
+  String get backupUnconfirmed => '无法确认分享结果。删除数据前，请先检查保存位置。';
+
+  @override
+  String get backupInvalid => '请选择完整、未损坏的 .gotitbackup 文件。';
+
+  @override
+  String get backupUnsupported => '不支持此备份版本。请更新 GotIt 或选择其他备份。';
+
+  @override
+  String get backupSizeError => '备份超出文件大小或数量限制。';
+
+  @override
+  String get backupRecoveryRequired => '请重启 GotIt 恢复题库。完成恢复前，请保留备份文件。';
+
+  @override
+  String get backupStorageError => '请检查文件访问权限和可用空间，然后重试。';
+
+  @override
+  String get cancellingOperation => '正在取消…';
+
+  @override
+  String get aiPromptHint => '给我一点提示，先别告诉我答案。';
+
+  @override
+  String get aiPromptSimpler => '我答对了，有没有更简单的解法？';
+
+  @override
+  String aiPromptMistake(String response) {
+    return '我的答案是“$response”，请分析我错在哪里。';
+  }
+
+  @override
+  String aiPromptMissed(String response) {
+    return '我选了 $response，请解释我漏选的选项。';
+  }
+
+  @override
+  String get aiPromptEvidence => '请帮我定位原文依据。';
+
+  @override
+  String get aiRegenerate => '重新生成';
+
+  @override
+  String get aiRequestFailed => 'AI 请求失败。请检查连接后重试。';
 }

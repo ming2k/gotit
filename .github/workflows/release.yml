@@ -5,7 +5,7 @@ on:
     tags: ['v*']
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   android:
@@ -88,13 +88,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: android-release
+          if-no-files-found: error
           path: |
-            build/app/outputs/bundle/prodRelease/app-prod-release.aab
-            app-prod-release.aab.sha256
-
-      - uses: softprops/action-gh-release@v2
-        with:
-          files: |
             build/app/outputs/bundle/prodRelease/app-prod-release.aab
             app-prod-release.aab.sha256
 
@@ -109,3 +104,20 @@ jobs:
           cache: true
       - run: flutter pub get
       - run: flutter build ios --release --flavor prod -t lib/main_prod.dart --no-codesign
+
+  publish:
+    needs: [android, ios-compile]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-release
+      - run: sha256sum --check app-prod-release.aab.sha256
+      - uses: softprops/action-gh-release@v2
+        with:
+          fail_on_unmatched_files: true
+          files: |
+            build/app/outputs/bundle/prodRelease/app-prod-release.aab
+            app-prod-release.aab.sha256

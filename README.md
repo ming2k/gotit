@@ -16,9 +16,9 @@ A cross-platform native Flutter application for structured learning, question ba
 - **AI Tutor Companion**: 72% viewport companion drawer supporting modern OpenAI Responses API, Google Gemini, and OpenAI chat completions streaming protocols with question-aware context injection, explicit timeouts, and cancellation.
 - **Localized Interface**: English and Simplified Chinese through Flutter's `gen-l10n` pipeline, with English fallback.
 - **Study Modes**:
-  - **Practice Mode**: Flexible interactive learning with chapter practice, starring, and instant explanations. Each book and chapter keeps its own resume position.
+  - **Practice Mode**: Flexible interactive learning with chapter practice, starring, and instant explanations. Each book and chapter keeps its own resume position. A round summary offers targeted retries. Flashcards count toward progress and stay out of graded accuracy.
   - **Review**: Mistakes and starred questions gathered per book, each one tap away from practice.
-  - **Test Mode**: Simulated exam mode with customizable question counts and timer.
+  - **Test Mode**: Simulated exams with a configurable question count, foreground timer and resumable papers per book or chapter.
   - **Preview Mode**: Read-only browsing with answers and explanations revealed.
 - **Package Management**: Import question banks from `.ezp` (Easy Quiz Package) files with image asset extraction.
 - **Environment Isolation**: Separate `dev` (`com.hihusky.gotit.dev`) and `prod` (`com.hihusky.gotit`) flavors. The `dev` flavor auto-seeds 7 demo question banks on first launch and includes QA seeding controls; `prod` builds exclude all demo assets and dev/QA tooling.
@@ -82,7 +82,7 @@ flutter build appbundle --release --flavor prod -t lib/main_prod.dart
 CI runs analysis, tests (app and `ezp`), a coverage gate, generated-source checks,
 and debug builds. Tagged releases pass `tool/check_release_readiness.sh`, then
 build an obfuscated, signed AAB, upload debug symbols to Sentry, and run an
-unsigned iOS compile check. See the
+unsigned iOS compile check. Publication waits for both builds and verifies the bundle checksum. See the
 [Build & Release Guide](docs/dev/guides/build-and-release.md) and
 `docs/dev/guides/manual-testing.md` for the release checklist.
 

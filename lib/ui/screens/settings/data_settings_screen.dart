@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
@@ -9,14 +7,15 @@ import 'package:share_plus/share_plus.dart';
 import '../../../core/config/app_environment.dart';
 import '../../../core/constants/app_keys.dart';
 import '../../../core/errors/crash_reporter.dart';
-import '../../../core/state/app_data_revision.dart';
+import '../../../core/state/library_state.dart';
 import '../../../core/theme/app_icons.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../data/database/app_database.dart';
-import '../../../domain/services/backup_service.dart';
 import '../../../domain/services/package_service.dart';
 import '../../../l10n/l10n.dart';
 import '../../../platform/app_services.dart';
+import '../../common/backup_actions.dart';
+import '../../common/library_task.dart';
 import '../../common/confirmation_dialog.dart';
 import 'components/settings_page_scaffold.dart';
 import 'components/settings_widgets.dart';
@@ -49,16 +48,6 @@ class DataSettingsScreen extends StatefulWidget {
 }
 
 class _DataSettingsScreenState extends State<DataSettingsScreen> {
-  bool _isSeeding = false;
-  String _seedStatus = '';
-  double _seedProgress = 0.0;
-
-  bool _isBackingUp = false;
-  bool _isRestoring = false;
-  String _backupStatus = '';
-  double? _backupProgress;
-  Future<BackupService>? _backupServiceFuture;
-
   Map<String, int> _dbStats = {
     'books': 0,
     'questions': 0,
@@ -84,76 +73,8 @@ class _DataSettingsScreenState extends State<DataSettingsScreen> {
   Future<void> _seedDemoPackages() async {
     final seeder = widget.demoSeeder;
     if (seeder == null) return;
-
-    setState(() {
-      _isSeeding = true;
-      _seedStatus = context.l10n.preparingDemo;
-      _seedProgress = 0.0;
-    });
-
-    final successCount = await seeder.seedDemoPackages(
-      onProgress: (phase, p) {
-        if (mounted) {
-          setState(() {
-            _seedStatus = _importPhaseLabel(phase);
-            _seedProgress = p ?? 0.5;
-          });
-        }
-      },
-    );
-
-    if (!mounted) return;
-    setState(() {
-      _isSeeding = false;
-      _seedProgress = 1.0;
-    });
-
-    await _loadDatabaseStats();
-
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        content: Text(context.l10n.demoLoaded(successCount)),
-      ),
-    );
-  }
-
-  String _backupPhaseLabel(BackupPhase phase) {
-    switch (phase) {
-      case BackupPhase.creatingSnapshot:
-        return context.l10n.creatingSnapshot;
-      case BackupPhase.hashingSnapshot:
-        return context.l10n.hashingSnapshot;
-      case BackupPhase.packingArchive:
-        return context.l10n.packingArchive;
-      case BackupPhase.packingAssets:
-        return context.l10n.packingAssets;
-      case BackupPhase.complete:
-        return context.l10n.backupComplete;
-      case BackupPhase.readingArchive:
-        return context.l10n.readingArchive;
-      case BackupPhase.validatingDatabase:
-        return context.l10n.validatingDatabase;
-      case BackupPhase.installingBackup:
-        return context.l10n.installingBackup;
-      case BackupPhase.restoreComplete:
-        return context.l10n.restoreComplete;
-    }
-  }
-
-  String _importPhaseLabel(ImportPhase phase) {
-    switch (phase) {
-      case ImportPhase.readingFile:
-        return context.l10n.readingPackage;
-      case ImportPhase.verifying:
-        return context.l10n.verifyingPackage;
-      case ImportPhase.saving:
-        return context.l10n.savingQuestions;
-      case ImportPhase.complete:
-        return context.l10n.importComplete;
-    }
+    await loadDemoBanks(context, seeder);
+    if (mounted) await _loadDatabaseStats();
   }
 
   Future<void> _exportDiagnostics() async {
@@ -161,6 +82,8 @@ class _DataSettingsScreenState extends State<DataSettingsScreen> {
     final messenger = ScaffoldMessenger.of(context);
     final reporter = context.read<CrashReporter>();
     final services = context.read<AppServices>();
+    final box = context.findRenderObject() as RenderBox;
+    final origin = box.localToGlobal(Offset.zero) & box.size;
     final file = await reporter.diagnosticsFile();
     if (!mounted) return;
     if (file == null || !await file.exists()) {
@@ -190,205 +113,14 @@ class _DataSettingsScreenState extends State<DataSettingsScreen> {
       return;
     }
 
-    await SharePlus.instance.share(
+    await services.share(
       ShareParams(
         files: [XFile(file.path, mimeType: 'application/jsonl')],
         subject: l10n.diagnosticsExport,
+        sharePositionOrigin: origin,
         text: l10n.diagnosticsExport,
       ),
     );
-  }
-
-  Future<BackupService> _backupService() {
-    return _backupServiceFuture ??= BackupService.create(
-      paths: context.read<AppServices>().paths,
-      database: context.read<AppDatabase>(),
-      packageService: widget.packageService,
-    );
-  }
-
-  Future<void> _exportBackup() async {
-    if (_isBackingUp || _isRestoring) return;
-    final l10n = context.l10n;
-    final services = context.read<AppServices>();
-    setState(() {
-      _isBackingUp = true;
-      _backupStatus = l10n.preparingBackup;
-      _backupProgress = 0;
-    });
-
-    try {
-      final service = await _backupService();
-      final stamp = DateTime.now()
-          .toUtc()
-          .toIso8601String()
-          .replaceAll(':', '-')
-          .replaceAll('.', '-');
-      final suggestedName = 'GotIt-$stamp.gotitbackup';
-
-      final destination = await services.fileDialog.saveFile(
-        suggestedName: suggestedName,
-        extensions: const ['gotitbackup'],
-        title: l10n.exportBackup,
-      );
-      if (destination == null) {
-        if (mounted) {
-          setState(() {
-            _isBackingUp = false;
-            _backupStatus = '';
-            _backupProgress = null;
-          });
-        }
-        return;
-      }
-
-      final result = await service.exportTo(
-        destination,
-        onProgress: (phase, progress) {
-          if (mounted) {
-            setState(() {
-              _backupStatus = _backupPhaseLabel(phase);
-              _backupProgress = progress;
-            });
-          }
-        },
-      );
-
-      if (!mounted) return;
-      if (services.capabilities.shareSheet) {
-        await SharePlus.instance.share(
-          ShareParams(
-            files: [XFile(result.file.path, mimeType: 'application/zip')],
-            subject: l10n.exportBackup,
-            text: l10n.backupShareText(
-              result.manifest.bookCount,
-              result.manifest.questionCount,
-            ),
-          ),
-        );
-      }
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            behavior: SnackBarBehavior.floating,
-            content: Text(
-              l10n.backupCreated(
-                result.manifest.bookCount,
-                result.manifest.questionCount,
-              ),
-            ),
-          ),
-        );
-      }
-    } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            behavior: SnackBarBehavior.floating,
-            content: Text(
-              l10n.backupFailed(
-                error is BackupException ? error.message : '$error',
-              ),
-            ),
-          ),
-        );
-      }
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isBackingUp = false;
-          _backupStatus = '';
-          _backupProgress = null;
-        });
-      }
-    }
-  }
-
-  Future<void> _restoreBackup() async {
-    if (_isBackingUp || _isRestoring) return;
-
-    final picked = await context.read<AppServices>().fileDialog.pickFile(
-      extensions: const ['gotitbackup'],
-      title: context.l10n.selectBackup,
-    );
-    final path = picked?.path;
-    if (path == null || !mounted) return;
-
-    final confirmed = await ConfirmationDialog.show(
-      context: context,
-      title: context.l10n.restoreLibraryBackup,
-      message: context.l10n.restoreMessage,
-      confirmText: context.l10n.restoreBackupConfirm,
-      isDestructive: true,
-    );
-    if (!confirmed || !mounted) return;
-
-    setState(() {
-      _isRestoring = true;
-      _backupStatus = context.l10n.validatingBackup;
-      _backupProgress = 0;
-    });
-
-    try {
-      final service = await _backupService();
-      final result = await service.restoreFrom(
-        File(path),
-        onProgress: (phase, progress) {
-          if (mounted) {
-            setState(() {
-              _backupStatus = _backupPhaseLabel(phase);
-              _backupProgress = progress;
-            });
-          }
-        },
-      );
-
-      if (!mounted) return;
-      await showDialog<void>(
-        context: context,
-        barrierDismissible: false,
-        builder: (dialogContext) => AlertDialog(
-          title: Text(context.l10n.restoreComplete),
-          content: Text(
-            context.l10n.restoredSummary(
-              result.manifest.bookCount,
-              result.manifest.questionCount,
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: Text(context.l10n.reload),
-            ),
-          ],
-        ),
-      );
-      if (mounted) {
-        context.read<AppDataRevision>().markDataReplaced();
-      }
-    } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            behavior: SnackBarBehavior.floating,
-            content: Text(
-              context.l10n.restoreFailed(
-                error is BackupException ? error.message : '$error',
-              ),
-            ),
-          ),
-        );
-      }
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isRestoring = false;
-          _backupStatus = '';
-          _backupProgress = null;
-        });
-      }
-    }
   }
 
   Future<void> _clearAllData() async {
@@ -402,21 +134,44 @@ class _DataSettingsScreenState extends State<DataSettingsScreen> {
 
     if (!confirmed || !mounted) return;
 
-    await context.read<AppDatabase>().clearAll();
-    await widget.packageService.purgeAllPackages();
-    await _loadDatabaseStats();
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
-          ),
-          content: Text(context.l10n.allDataReset),
-        ),
-      );
+    final database = context.read<AppDatabase>();
+    final library = context.read<LibraryState>();
+    final strings = context.l10n;
+    final packages = widget.packageService;
+    var cleared = false;
+    try {
+      await runLibraryTask(context, strings.resetAllData, (_) async {
+        await database.clearAll();
+        cleared = true;
+        await packages.purgeAllPackages();
+      });
+      if (!cleared || !mounted) return;
+      await _showResetResult(strings.allDataReset);
+    } catch (_) {
+      if (mounted) {
+        await _showResetResult(
+          cleared ? strings.libraryCleanupError : strings.libraryWriteError,
+        );
+      }
+    } finally {
+      if (cleared) library.markDataReplaced();
     }
   }
+
+  Future<void> _showResetResult(String message) => showDialog<void>(
+    context: context,
+    builder: (dialog) => AlertDialog(
+      scrollable: true,
+      content: Text(message),
+      actions: [
+        TextButton(
+          key: AppKeys.libraryResultClose,
+          onPressed: () => Navigator.pop(dialog),
+          child: Text(dialog.l10n.close),
+        ),
+      ],
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -451,65 +206,24 @@ class _DataSettingsScreenState extends State<DataSettingsScreen> {
                     ],
                   ),
                   const SizedBox(height: 14),
-                  if (_isSeeding) ...[
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.surfaceContainerHigh
-                            .withValues(alpha: 0.5),
-                        borderRadius: BorderRadius.circular(10),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.tonalIcon(
+                      key: AppKeys.dataSeedDemoButton,
+                      onPressed: _seedDemoPackages,
+                      icon: const Icon(
+                        AppIcons.demoBanks,
+                        size: AppIconSize.inline,
                       ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              const SizedBox(
-                                width: 14,
-                                height: 14,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Text(
-                                  _seedStatus,
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 8),
-                          LinearProgressIndicator(
-                            value: _seedProgress > 0 ? _seedProgress : null,
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ] else ...[
-                    SizedBox(
-                      width: double.infinity,
-                      child: FilledButton.tonalIcon(
-                        key: AppKeys.dataSeedDemoButton,
-                        onPressed: _seedDemoPackages,
-                        icon: const Icon(
-                          AppIcons.demoBanks,
-                          size: AppIconSize.inline,
-                        ),
-                        label: Text(context.l10n.importDemoBanks),
-                        style: FilledButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 11),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
+                      label: Text(context.l10n.importDemoBanks),
+                      style: FilledButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 11),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
                         ),
                       ),
                     ),
-                  ],
+                  ),
                 ],
               ),
             ),
@@ -528,9 +242,7 @@ class _DataSettingsScreenState extends State<DataSettingsScreen> {
                   width: double.infinity,
                   child: FilledButton.tonalIcon(
                     key: AppKeys.dataExportBackupButton,
-                    onPressed: _isBackingUp || _isRestoring
-                        ? null
-                        : _exportBackup,
+                    onPressed: () => exportLibrary(context),
                     icon: const Icon(
                       AppIcons.exportFile,
                       size: AppIconSize.inline,
@@ -549,9 +261,7 @@ class _DataSettingsScreenState extends State<DataSettingsScreen> {
                   width: double.infinity,
                   child: OutlinedButton.icon(
                     key: AppKeys.dataExportDiagnosticsButton,
-                    onPressed: _isBackingUp || _isRestoring
-                        ? null
-                        : _exportDiagnostics,
+                    onPressed: _exportDiagnostics,
                     icon: const Icon(
                       AppIcons.exportFile,
                       size: AppIconSize.inline,
@@ -570,9 +280,7 @@ class _DataSettingsScreenState extends State<DataSettingsScreen> {
                   width: double.infinity,
                   child: OutlinedButton.icon(
                     key: AppKeys.dataRestoreBackupButton,
-                    onPressed: _isBackingUp || _isRestoring
-                        ? null
-                        : _restoreBackup,
+                    onPressed: () => restoreLibrary(context),
                     icon: const Icon(
                       AppIcons.importFile,
                       size: AppIconSize.inline,
@@ -586,32 +294,6 @@ class _DataSettingsScreenState extends State<DataSettingsScreen> {
                     ),
                   ),
                 ),
-                if (_isBackingUp || _isRestoring) ...[
-                  const SizedBox(height: 14),
-                  Row(
-                    children: [
-                      const SizedBox(
-                        width: 14,
-                        height: 14,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          _backupStatus,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  LinearProgressIndicator(
-                    value: _backupProgress,
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                ],
               ],
             ),
           ),
