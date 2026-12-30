@@ -9,6 +9,7 @@ class PracticeQuestionLayout extends StatelessWidget {
   final Widget? explanation;
   final bool hasChoices;
   final VoidCallback? onUserScroll;
+  final Key? contentKey;
 
   const PracticeQuestionLayout({
     super.key,
@@ -17,6 +18,7 @@ class PracticeQuestionLayout extends StatelessWidget {
     this.explanation,
     required this.hasChoices,
     this.onUserScroll,
+    this.contentKey,
   });
 
   @override
@@ -32,6 +34,13 @@ class PracticeQuestionLayout extends StatelessWidget {
           'hasExplanation',
           value: explanation != null,
           ifTrue: 'explanation',
+        ),
+      )
+      ..add(
+        FlagProperty(
+          'hasContentKey',
+          value: contentKey != null,
+          ifTrue: 'keyed',
         ),
       )
       ..add(ObjectFlagProperty<VoidCallback>.has('onUserScroll', onUserScroll));
@@ -57,6 +66,7 @@ class PracticeQuestionLayout extends StatelessWidget {
             primary: false,
             padding: EdgeInsets.fromLTRB(16, hasChoices ? 20 : 12, 16, 12),
             child: Column(
+              key: contentKey,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (reading != null)

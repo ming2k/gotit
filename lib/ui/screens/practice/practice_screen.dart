@@ -6,7 +6,6 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import '../../../core/config/app_environment.dart';
 import '../../../core/constants/app_keys.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_icons.dart';
@@ -14,10 +13,8 @@ import '../../../data/database/app_database.dart';
 import '../../../data/models/haptic_mode.dart';
 import '../../../data/models/practice_scope.dart';
 import '../../../data/models/question.dart';
-import '../../../data/repositories/chat_repository.dart';
 import '../../../data/repositories/settings_repository.dart';
 import '../../../data/repositories/study_session_repository.dart';
-import '../../../domain/services/ai_service.dart';
 import '../../../domain/services/feedback_service.dart';
 import '../../../domain/services/package_service.dart';
 import '../../../l10n/l10n.dart';
@@ -28,8 +25,6 @@ import '../../common/dopamine_progress_bar.dart';
 import '../../common/empty_state.dart';
 import '../../common/error_state.dart';
 import '../../common/markdown_view.dart';
-import 'ai_chat_controller.dart';
-import 'components/ai_chat_drawer.dart';
 import 'components/choice_question_view.dart';
 import 'components/cloze_input_view.dart';
 import 'components/flashcard_view.dart';
@@ -38,6 +33,7 @@ import 'components/overview_sheet.dart';
 import 'components/practice_action_bar.dart';
 import 'components/practice_question_layout.dart';
 import 'components/question_stem.dart';
+import 'components/tutor_sheet.dart';
 import 'practice_feedback_controller.dart';
 import 'practice_session_controller.dart';
 
@@ -88,12 +84,13 @@ class _PracticeScreenState extends State<PracticeScreen> {
   late final PracticeSessionController _session;
   late final PracticeFeedbackController _feedback;
   late final AppLifecycleListener _lifecycle;
-  late final PracticeTutor _realTutor;
-  PracticeTutor? _alternateTutor;
-  final _chats = <(int, bool), AiChatController>{};
+  late final TutorSheetHost _tutor;
   PageController _pageController = PageController();
+  int? _targetIndex;
+  int _navigationEpoch = 0;
   int _round = 0;
   late PracticeScope _scope = widget.scope;
+  final _activePageContent = GlobalKey();
   final _explanationAnchor = GlobalKey();
   bool _manualExplanationRequested = false;
   bool _isLoading = true;
@@ -109,10 +106,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
     final database = context.read<AppDatabase>();
     final paths = context.read<AppPaths>();
     final settings = context.read<SettingsRepository>();
-    _realTutor = (
-      service: AiService(settings),
-      repository: ChatRepository(database),
-    );
+    _tutor = TutorSheetHost(database: database, settings: settings);
     _session = PracticeSessionController(
       bookId: widget.bookId,
       mode: widget.mode,
@@ -143,20 +137,12 @@ class _PracticeScreenState extends State<PracticeScreen> {
     _lifecycle.dispose();
     _session.dispose();
     _feedback.dispose();
-    for (final chat in _chats.values) {
-      chat.dispose();
-    }
-    _realTutor.service.dispose();
-    _alternateTutor?.service.dispose();
+    _tutor.dispose();
     super.dispose();
   }
 
   // Map positions, since imported choices can have arbitrary keys.
   static final _choiceKeys = {
-    LogicalKeyboardKey.keyH: 0,
-    LogicalKeyboardKey.keyJ: 1,
-    LogicalKeyboardKey.keyK: 2,
-    LogicalKeyboardKey.keyL: 3,
     LogicalKeyboardKey.keyA: 0,
     LogicalKeyboardKey.keyS: 1,
     LogicalKeyboardKey.keyD: 2,
@@ -172,21 +158,52 @@ class _PracticeScreenState extends State<PracticeScreen> {
     LogicalKeyboardKey.digit9: 8,
   };
 
+  bool _isResetShortcut(LogicalKeyboardKey key, HardwareKeyboard keyboard) {
+    if (key != LogicalKeyboardKey.keyR ||
+        keyboard.isAltPressed ||
+        keyboard.isShiftPressed) {
+      return false;
+    }
+    final ctrl = keyboard.isControlPressed;
+    final meta = keyboard.isMetaPressed;
+    final platform = Theme.of(context).platform;
+    final isApple =
+        platform == TargetPlatform.iOS || platform == TargetPlatform.macOS;
+    return (ctrl && !meta) || (isApple && meta && !ctrl);
+  }
+
   KeyEventResult _handleShortcut(FocusNode node, KeyEvent event) {
     final keyboard = HardwareKeyboard.instance;
-    if (event is! KeyDownEvent ||
-        keyboard.isControlPressed ||
-        keyboard.isAltPressed ||
-        keyboard.isMetaPressed ||
-        keyboard.isShiftPressed ||
+    final isDown = event is KeyDownEvent;
+    final isRepeat = event is KeyRepeatEvent;
+    if ((!isDown && !isRepeat) ||
         ModalRoute.isCurrentOf(context) != true ||
-        !_pageController.hasClients ||
-        _pageController.position.isScrollingNotifier.value) {
+        !_pageController.hasClients) {
       return KeyEventResult.ignored;
     }
 
     final key = event.logicalKey;
+    final hasModifiers =
+        keyboard.isControlPressed ||
+        keyboard.isAltPressed ||
+        keyboard.isMetaPressed ||
+        keyboard.isShiftPressed;
+    final isReset = _isResetShortcut(key, keyboard);
+    if (hasModifiers && !isReset) {
+      return KeyEventResult.ignored;
+    }
+
     if (key == LogicalKeyboardKey.escape) {
+      final editable = FocusManager.instance.primaryFocus?.context
+          ?.findAncestorStateOfType<EditableTextState>();
+      if (editable != null) {
+        if (!editable.textEditingValue.composing.isCollapsed) {
+          return KeyEventResult.skipRemainingHandlers;
+        }
+        if (isDown) FocusManager.instance.primaryFocus?.unfocus();
+        return KeyEventResult.handled;
+      }
+      if (!isDown) return KeyEventResult.ignored;
       Navigator.of(context).maybePop();
       return KeyEventResult.handled;
     }
@@ -197,20 +214,52 @@ class _PracticeScreenState extends State<PracticeScreen> {
             q.questionType == QuestionType.cloze)) {
       return KeyEventResult.ignored;
     }
+
     switch (key) {
-      case LogicalKeyboardKey.keyQ:
+      case LogicalKeyboardKey.keyW:
       case LogicalKeyboardKey.arrowLeft:
-        _goToQuestion(_currentIndex - 1);
+        _stepQuestion(-1);
         return KeyEventResult.handled;
       case LogicalKeyboardKey.keyE:
       case LogicalKeyboardKey.arrowRight:
-        _goToQuestion(_currentIndex + 1);
+        _stepQuestion(1);
         return KeyEventResult.handled;
-      case LogicalKeyboardKey.keyW:
+    }
+
+    if (_targetIndex != null ||
+        _pageController.position.isScrollingNotifier.value) {
+      return KeyEventResult.ignored;
+    }
+
+    if (isReset) {
+      if (isDown && !isPreview && !_session.busy(q)) {
+        _resetCurrentQuestion();
+      }
+      return KeyEventResult.handled;
+    }
+
+    switch (key) {
+      case LogicalKeyboardKey.arrowUp:
+        _scrollCurrentPage(pixels: -120);
+        return KeyEventResult.handled;
+      case LogicalKeyboardKey.arrowDown:
+        _scrollCurrentPage(pixels: 120);
+        return KeyEventResult.handled;
+      case LogicalKeyboardKey.pageUp:
+        _scrollCurrentPage(viewportFraction: -0.8);
+        return KeyEventResult.handled;
+      case LogicalKeyboardKey.pageDown:
+        _scrollCurrentPage(viewportFraction: 0.8);
+        return KeyEventResult.handled;
+    }
+
+    if (!isDown) {
+      return KeyEventResult.ignored;
+    }
+
+    switch (key) {
+      case LogicalKeyboardKey.keyQ:
         _toggleStar();
-        return KeyEventResult.handled;
-      case LogicalKeyboardKey.keyR:
-        if (!isPreview && !_session.busy(q)) _resetCurrentQuestion();
         return KeyEventResult.handled;
       case LogicalKeyboardKey.keyZ:
         if (_canExplain(q)) _showExplanation();
@@ -267,6 +316,8 @@ class _PracticeScreenState extends State<PracticeScreen> {
   // Give each paper its own viewport, even when every question is retried.
   void _startRound() {
     _pageController.dispose();
+    _targetIndex = null;
+    _navigationEpoch++;
     _pageController = PageController(
       initialPage: _currentIndex,
       keepPage: false,
@@ -296,17 +347,39 @@ class _PracticeScreenState extends State<PracticeScreen> {
     }
   }
 
+  void _stepQuestion(int delta) {
+    final base = _targetIndex ?? _currentIndex;
+    _goToQuestion(base + delta);
+  }
+
   void _goToQuestion(int index) {
     if (index < 0 || index >= _questions.length) return;
+    if (!_pageController.hasClients) return;
+    if (_targetIndex == null &&
+        index == _currentIndex &&
+        !_pageController.position.isScrollingNotifier.value) {
+      return;
+    }
     _feedback.leavePage();
-    if (MediaQuery.disableAnimationsOf(context)) {
+    if ((index - _currentIndex).abs() > 1 ||
+        MediaQuery.disableAnimationsOf(context)) {
+      _targetIndex = null;
+      _navigationEpoch++;
       _pageController.jumpToPage(index);
       return;
     }
-    _pageController.animateToPage(
-      index,
-      duration: const Duration(milliseconds: 280),
-      curve: Curves.easeOutCubic,
+    _targetIndex = index;
+    final epoch = ++_navigationEpoch;
+    unawaited(
+      _pageController
+          .animateToPage(
+            index,
+            duration: const Duration(milliseconds: 180),
+            curve: Curves.easeOutCubic,
+          )
+          .whenComplete(() {
+            if (_navigationEpoch == epoch) _targetIndex = null;
+          }),
     );
   }
 
@@ -381,40 +454,45 @@ class _PracticeScreenState extends State<PracticeScreen> {
     unawaited(_update(_session.reset()));
   }
 
+  void _scrollCurrentPage({double? pixels, double? viewportFraction}) {
+    final target = _activePageContent.currentContext;
+    if (target == null) return;
+    final scrollable = Scrollable.maybeOf(target, axis: Axis.vertical);
+    if (scrollable == null) return;
+    final position = scrollable.position;
+    if (!position.hasContentDimensions || position.maxScrollExtent <= 0) {
+      return;
+    }
+    _feedback.pause();
+    final delta =
+        pixels ?? (position.viewportDimension * (viewportFraction ?? 0));
+    final next = (position.pixels + delta).clamp(
+      position.minScrollExtent,
+      position.maxScrollExtent,
+    );
+    if (next == position.pixels) return;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      position.jumpTo(next);
+      return;
+    }
+    unawaited(
+      position.animateTo(
+        next,
+        duration: const Duration(milliseconds: 120),
+        curve: Curves.easeOutCubic,
+      ),
+    );
+  }
+
   void _openAiChat({bool fromKeyboard = false}) {
     _feedback.pause();
     final q = _session.current;
-    final factory = context.read<AppEnvironment?>()?.practiceTutorFactory;
-    final settings = context.read<SettingsRepository>();
-    final keyboard =
-        fromKeyboard || context.read<AppCapabilities>().desktopWindow;
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => ListenableBuilder(
-        listenable: settings,
-        builder: (_, _) {
-          // A key can be added or removed from the sheet's settings route.
-          // Never reuse a controller or its drafts across storage backends.
-          final alternate = factory != null && factory.enabled(settings);
-          final tutor = alternate
-              ? (_alternateTutor ??= factory.create(settings))
-              : _realTutor;
-          final chat = _chats.putIfAbsent((
-            q.id,
-            alternate,
-          ), () => AiChatController(q, tutor.repository, tutor.service));
-          return AiChatDrawer(
-            key: ObjectKey(chat),
-            controller: chat,
-            answer: isPreview ? null : _session.answer(q),
-            preview: isPreview,
-            autofocusComposer: keyboard,
-          );
-        },
-      ),
+    _tutor.open(
+      context,
+      question: q,
+      answer: isPreview ? null : _session.answer(q),
+      preview: isPreview,
+      fromKeyboard: fromKeyboard,
     );
   }
 
@@ -445,13 +523,15 @@ class _PracticeScreenState extends State<PracticeScreen> {
     _loadData();
   }
 
-  Future<void> _openOverview() async {
+  Future<void> _openOverview({bool showSummary = true}) async {
     _feedback.pause();
     final items = [
       for (final (index, q) in _questions.indexed)
         (status: _session.status(index), starred: _session.starred(q)),
     ];
-    final round = _session.roundComplete ? _session.roundProgress : null;
+    final round = showSummary && _session.roundComplete
+        ? _session.roundProgress
+        : null;
     final action = await showModalBottomSheet<OverviewAction>(
       context: context,
       isScrollControlled: true,
@@ -557,7 +637,9 @@ class _PracticeScreenState extends State<PracticeScreen> {
             key: AppKeys.practiceOverviewButton,
             icon: const Icon(AppIcons.overview),
             tooltip: context.l10n.overview,
-            onPressed: _session.isSaving ? null : _openOverview,
+            onPressed: _session.isSaving
+                ? null
+                : () => _openOverview(showSummary: false),
           ),
           if (!isPreview)
             IconButton(
@@ -620,6 +702,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
     final flashcard = q.questionType == QuestionType.flashcard;
     return PracticeQuestionLayout(
       key: AppKeys.practicePage('${q.id}_${_session.resetCount(q)}'),
+      contentKey: q == _session.current ? _activePageContent : null,
       hasChoices: q.choices.isNotEmpty,
       onUserScroll: _feedback.pause,
       reading: flashcard

@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gotit/core/constants/app_keys.dart';
 import 'package:gotit/data/models/practice_scope.dart';
 import 'package:gotit/data/models/question.dart';
+import 'package:gotit/data/repositories/study_session_repository.dart';
 import 'package:gotit/l10n/l10n.dart';
 import 'package:gotit/ui/common/dopamine_progress_bar.dart';
 import 'package:gotit/ui/screens/practice/components/choice_question_view.dart';
@@ -63,15 +64,19 @@ void main() {
     await startKeyboardPractice(tester);
     await tester.sendKeyEvent(LogicalKeyboardKey.space);
     await tester.sendKeyEvent(LogicalKeyboardKey.digit9);
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
     await tester.sendKeyEvent(LogicalKeyboardKey.keyH);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyJ);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyL);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await tester.pumpAndSettle();
     expect(currentView(tester).responses, isEmpty);
 
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyL);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
     await tester.pumpAndSettle();
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyH);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
     await tester.pump(const Duration(seconds: 2));
     await tester.pumpAndSettle();
     expect(currentView(tester).responses, ['D']);
@@ -80,7 +85,7 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.space);
     await tester.pumpAndSettle();
     expect(currentView(tester).question.id, 2);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyJ);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyS);
     await tester.pumpAndSettle();
     expect(currentView(tester).responses, ['B']);
     await tester.sendKeyEvent(LogicalKeyboardKey.space);
@@ -94,9 +99,9 @@ void main() {
   ) async {
     await startKeyboardPractice(tester);
     await tester.sendKeyEvent(LogicalKeyboardKey.space);
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.keyK);
-    await tester.sendKeyRepeatEvent(LogicalKeyboardKey.keyK);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.keyK);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.keyD);
+    await tester.sendKeyRepeatEvent(LogicalKeyboardKey.keyD);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.keyD);
     await tester.pump();
     await tester.tap(choice('B'));
     await tester.pump();
@@ -115,7 +120,7 @@ void main() {
     await harness.drain(tester);
   });
 
-  testWidgets('overview blocks keys and a correct H advances once', (
+  testWidgets('overview blocks keys and a correct A advances once', (
     tester,
   ) async {
     await harness.db.update('questions', {
@@ -125,11 +130,11 @@ void main() {
     await startKeyboardPractice(tester);
     await tester.tap(find.byKey(AppKeys.practiceOverviewButton));
     await tester.pumpAndSettle();
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyJ);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyS);
     await tester.tap(find.byKey(AppKeys.overviewCloseButton));
     await tester.pumpAndSettle();
     expect(currentView(tester).responses, isEmpty);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyH);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
     await tester.pump();
     await tester.pump(const Duration(seconds: 2));
     await tester.pumpAndSettle();
@@ -159,8 +164,13 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.space);
       await tester.pumpAndSettle();
       final field = find.byKey(AppKeys.clozeInputField(0));
-      await tester.enterText(field, 'hjkl');
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.enterText(field, 'we');
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.keyW);
+      await tester.sendKeyRepeatEvent(LogicalKeyboardKey.keyW);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.keyW);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.sendKeyRepeatEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.arrowLeft);
       await tester.sendKeyEvent(LogicalKeyboardKey.space);
       await tester.pumpAndSettle();
       expect(tester.widget<TextField>(field).enabled, isNot(false));
@@ -168,6 +178,26 @@ void main() {
       await harness.drain(tester);
     },
   );
+
+  Future<void> pressChord(
+    WidgetTester tester,
+    List<LogicalKeyboardKey> modifiers,
+    LogicalKeyboardKey key, {
+    bool repeat = false,
+  }) async {
+    for (final modifier in modifiers) {
+      await tester.sendKeyDownEvent(modifier);
+    }
+    await tester.sendKeyDownEvent(key);
+    if (repeat) {
+      await tester.sendKeyRepeatEvent(key);
+    }
+    await tester.sendKeyUpEvent(key);
+    for (final modifier in modifiers.reversed) {
+      await tester.sendKeyUpEvent(modifier);
+    }
+    await tester.pumpAndSettle();
+  }
 
   testWidgets('left hand keys select, reset, star, navigate and reveal', (
     tester,
@@ -188,15 +218,371 @@ void main() {
     expect(find.text('Explanation'), findsNothing);
     await press(LogicalKeyboardKey.keyZ);
     expect(find.text('Explanation'), findsOneWidget);
+
+    // Plain R and non-reset chords must not wipe the answered question.
     await press(LogicalKeyboardKey.keyR);
+    await pressChord(tester, [
+      LogicalKeyboardKey.shiftLeft,
+    ], LogicalKeyboardKey.keyR);
+    await pressChord(tester, [
+      LogicalKeyboardKey.altLeft,
+    ], LogicalKeyboardKey.keyR);
+    await pressChord(tester, [
+      LogicalKeyboardKey.metaLeft,
+    ], LogicalKeyboardKey.keyR);
+    await pressChord(tester, [
+      LogicalKeyboardKey.controlLeft,
+      LogicalKeyboardKey.shiftLeft,
+    ], LogicalKeyboardKey.keyR);
+    await pressChord(tester, [
+      LogicalKeyboardKey.controlLeft,
+      LogicalKeyboardKey.altLeft,
+    ], LogicalKeyboardKey.keyR);
+    await pressChord(tester, [
+      LogicalKeyboardKey.controlLeft,
+      LogicalKeyboardKey.metaLeft,
+    ], LogicalKeyboardKey.keyR);
+    expect(currentView(tester).responses, ['A', 'B', 'C', 'D']);
+    expect(currentView(tester).showAnswer, isTrue);
+
+    await pressChord(
+      tester,
+      [LogicalKeyboardKey.controlLeft],
+      LogicalKeyboardKey.keyR,
+      repeat: true,
+    );
     expect(currentView(tester).responses, isEmpty);
     expect(currentView(tester).showAnswer, isFalse);
-    await press(LogicalKeyboardKey.keyW);
+
+    // Right Control also resets.
+    await press(LogicalKeyboardKey.keyA);
+    await press(LogicalKeyboardKey.space);
+    expect(currentView(tester).showAnswer, isTrue);
+    await pressChord(tester, [
+      LogicalKeyboardKey.controlRight,
+    ], LogicalKeyboardKey.keyR);
+    expect(currentView(tester).responses, isEmpty);
+    expect(currentView(tester).showAnswer, isFalse);
+
+    await press(LogicalKeyboardKey.keyQ);
     expect(find.byTooltip('Remove star'), findsOneWidget);
     await press(LogicalKeyboardKey.keyE);
     expect(currentView(tester).question.id, 2);
-    await press(LogicalKeyboardKey.keyQ);
+    await press(LogicalKeyboardKey.keyW);
     expect(currentView(tester).question.id, 1);
+    await harness.drain(tester);
+  });
+
+  testWidgets(
+    'reset shortcut accepts Cmd+R and Ctrl+R on iOS while ignoring bare R',
+    (tester) async {
+      await harness.db.update('questions', {
+        'answer': '["A"]',
+      }, where: 'id = 1');
+      await startKeyboardPractice(tester);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyS);
+      await tester.pumpAndSettle();
+      expect(currentView(tester).showAnswer, isTrue);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyR);
+      await pressChord(tester, [
+        LogicalKeyboardKey.controlLeft,
+        LogicalKeyboardKey.metaLeft,
+      ], LogicalKeyboardKey.keyR);
+      expect(currentView(tester).showAnswer, isTrue);
+
+      await pressChord(tester, [
+        LogicalKeyboardKey.metaLeft,
+      ], LogicalKeyboardKey.keyR);
+      expect(currentView(tester).responses, isEmpty);
+      expect(currentView(tester).showAnswer, isFalse);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyS);
+      await tester.pumpAndSettle();
+      expect(currentView(tester).showAnswer, isTrue);
+
+      await pressChord(tester, [
+        LogicalKeyboardKey.controlLeft,
+      ], LogicalKeyboardKey.keyR);
+      expect(currentView(tester).responses, isEmpty);
+      expect(currentView(tester).showAnswer, isFalse);
+      await harness.drain(tester);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
+
+  testWidgets(
+    'reset chord respects text focus, page transitions, and preview mode',
+    (tester) async {
+      await harness.db.update('questions', {
+        'questionType': 'fill_blank',
+        'choices': '[]',
+        'answer': '["oxygen"]',
+      }, where: 'id = 1');
+      await harness.db.update('questions', {
+        'answer': '["A"]',
+      }, where: 'id = 2');
+      await startKeyboardPractice(tester);
+
+      final field = find.byKey(AppKeys.clozeInputField(0));
+      await tester.enterText(field, 'oxy');
+      await tester.pump();
+      await pressChord(tester, [
+        LogicalKeyboardKey.controlLeft,
+      ], LogicalKeyboardKey.keyR);
+      expect(tester.widget<TextField>(field).controller!.text, 'oxy');
+
+      // After blurring with Escape, Ctrl+R clears the fill-in draft.
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      await pressChord(tester, [
+        LogicalKeyboardKey.controlLeft,
+      ], LogicalKeyboardKey.keyR);
+      expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+
+      // Move to question 2, answer it, then trigger Ctrl+R mid-page-animation.
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyE);
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyS);
+      await tester.pumpAndSettle();
+      expect(currentView(tester).question.id, 2);
+      expect(currentView(tester).showAnswer, isTrue);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyW);
+      await tester.pump(const Duration(milliseconds: 30));
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyR);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyE);
+      await tester.pumpAndSettle();
+      expect(currentView(tester).question.id, 2);
+      expect(currentView(tester).showAnswer, isTrue);
+
+      // Preview mode ignores Ctrl+R without altering revealed or saved answers.
+      await harness.pump(
+        tester,
+        const PracticeScreen(
+          key: ValueKey('preview'),
+          bookId: 1,
+          scope: QuestionIdsScope([2]),
+          mode: StudySessionRepository.modePreview,
+        ),
+      );
+      expect(find.byKey(AppKeys.practiceResetButton), findsNothing);
+      expect(currentView(tester).showAnswer, isTrue);
+      await pressChord(tester, [
+        LogicalKeyboardKey.controlLeft,
+      ], LogicalKeyboardKey.keyR);
+      expect(currentView(tester).showAnswer, isTrue);
+      expect(await harness.db.query('user_answers'), hasLength(1));
+      await harness.drain(tester);
+    },
+  );
+
+  testWidgets(
+    'rapid and repeated page keys accumulate mid-scroll while blocking answers',
+    (tester) async {
+      await harness.db.update('questions', {
+        'answer': '["A"]',
+      }, where: 'id = 1');
+      for (final id in [3, 4]) {
+        await harness.db.insert(
+          'questions',
+          Question(
+            id: id,
+            bookId: 1,
+            nodeId: 'n1',
+            sortOrder: id,
+            content: 'Question $id',
+            choices: const [
+              QuestionChoice(key: 'A', content: 'Alpha'),
+              QuestionChoice(key: 'B', content: 'Beta'),
+            ],
+            answer: const ['A'],
+          ).toMap(),
+        );
+      }
+      await harness.pump(
+        tester,
+        const PracticeScreen(bookId: 1, scope: QuestionIdsScope([1, 2, 3, 4])),
+      );
+
+      // Rapid E presses mid-animation advance twice and block stray answer keys.
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyE);
+      await tester.pump(const Duration(milliseconds: 30));
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyE);
+      await tester.pump(const Duration(milliseconds: 30));
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyE);
+      await tester.pump(const Duration(milliseconds: 30));
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyW);
+      await tester.pumpAndSettle();
+      expect(currentView(tester).question.id, 3);
+      expect(await harness.db.query('user_answers'), isEmpty);
+
+      // Holding W repeats smoothly back to question 1.
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.keyW);
+      await tester.pump(const Duration(milliseconds: 30));
+      await tester.sendKeyRepeatEvent(LogicalKeyboardKey.keyW);
+      await tester.pump(const Duration(milliseconds: 30));
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.keyW);
+      await tester.pumpAndSettle();
+      expect(currentView(tester).question.id, 1);
+
+      // Holding arrowRight repeats forward to question 4.
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pump(const Duration(milliseconds: 30));
+      await tester.sendKeyRepeatEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pump(const Duration(milliseconds: 30));
+      await tester.sendKeyRepeatEvent(LogicalKeyboardKey.arrowRight);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pumpAndSettle();
+      expect(currentView(tester).question.id, 4);
+
+      // Holding arrowLeft repeats back to question 2.
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.pump(const Duration(milliseconds: 30));
+      await tester.sendKeyRepeatEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.pumpAndSettle();
+      expect(currentView(tester).question.id, 2);
+      await harness.drain(tester);
+    },
+  );
+
+  testWidgets(
+    'Escape respects IME, blurs cloze input first, then pops practice',
+    (tester) async {
+      await harness.db.update('questions', {
+        'questionType': 'fill_blank',
+        'choices': '[]',
+        'answer': '["oxygen"]',
+      }, where: 'id = 2');
+      await harness.pump(
+        tester,
+        Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: TextButton(
+                onPressed: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const PracticeScreen(
+                        bookId: 1,
+                        scope: QuestionIdsScope([1, 2]),
+                      ),
+                    ),
+                  );
+                },
+                child: const Text('Open'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await harness.tapWithIo(tester, find.text('Open'));
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyE);
+      await tester.pumpAndSettle();
+      final field = find.byKey(AppKeys.clozeInputField(0));
+      await tester.tap(field);
+      await tester.pump();
+      tester.testTextInput.updateEditingValue(
+        const TextEditingValue(
+          text: 'oxy',
+          selection: TextSelection.collapsed(offset: 3),
+          composing: TextRange(start: 0, end: 3),
+        ),
+      );
+      await tester.pump();
+
+      // While IME is composing, Escape leaves the field focused.
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.byType(PracticeScreen), findsOneWidget);
+      expect(tester.widget<TextField>(field).controller!.text, 'oxy');
+      expect(
+        FocusManager.instance.primaryFocus?.context
+            ?.findAncestorStateOfType<EditableTextState>(),
+        isNotNull,
+      );
+
+      // Once composing ends, first Escape blurs the field without exiting.
+      tester.testTextInput.updateEditingValue(
+        const TextEditingValue(
+          text: 'oxy',
+          selection: TextSelection.collapsed(offset: 3),
+        ),
+      );
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.byType(PracticeScreen), findsOneWidget);
+      expect(
+        FocusManager.instance.primaryFocus?.context
+            ?.findAncestorStateOfType<EditableTextState>(),
+        isNull,
+      );
+
+      // Practice shortcuts immediately work again after blur.
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyW);
+      await tester.pumpAndSettle();
+      expect(currentView(tester).question.id, 1);
+
+      // Second Escape exits PracticeScreen back to the previous route.
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.byType(PracticeScreen), findsNothing);
+      expect(find.text('Open'), findsOneWidget);
+      await harness.drain(tester);
+    },
+  );
+
+  testWidgets('arrow and page keys scroll long practice questions vertically', (
+    tester,
+  ) async {
+    final longStem = List.filled(
+      24,
+      'Long prompt paragraph for vertical keyboard scrolling verification.',
+    ).join('\n\n');
+    await harness.db.update('questions', {
+      'content': longStem,
+      'answer': '["A"]',
+    }, where: 'id = 1');
+    await harness.pump(
+      tester,
+      const PracticeScreen(bookId: 1, scope: QuestionIdsScope([1])),
+      surface: compactPhoneSize,
+    );
+
+    ScrollPosition verticalPosition() => tester
+        .stateList<ScrollableState>(find.byType(Scrollable))
+        .firstWhere((s) => s.axisDirection == AxisDirection.down)
+        .position;
+
+    expect(verticalPosition().maxScrollExtent, greaterThan(200));
+    expect(verticalPosition().pixels, 0);
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowDown);
+    await tester.sendKeyRepeatEvent(LogicalKeyboardKey.arrowDown);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+    final afterArrows = verticalPosition().pixels;
+    expect(afterArrows, greaterThan(0));
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.pageDown);
+    await tester.pumpAndSettle();
+    final afterPageDown = verticalPosition().pixels;
+    expect(afterPageDown, greaterThan(afterArrows));
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await tester.pumpAndSettle();
+    expect(verticalPosition().pixels, lessThan(afterPageDown));
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.pageUp);
+    await tester.pumpAndSettle();
+    expect(verticalPosition().pixels, lessThan(afterArrows));
     await harness.drain(tester);
   });
 

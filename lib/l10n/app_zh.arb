@@ -88,6 +88,10 @@
   "resetAllQuestionsMessage": "将清除“{name}”中所有题目的练习作答，保留练习位置、收藏、测试记录和 AI 对话。此操作无法撤销。",
   "showExplanationAnalysis": "显示解析与分析",
   "aiTutor": "AI 辅导",
+  "overviewProgress": "进度",
+  "jumpToQuestion": "跳转到题号",
+  "jumpAction": "跳转",
+  "questionRange": "请输入 1 到 {total} 之间的题号",
   "questionOverview": "题目总览（{total}）",
   "correctCount": "正确（{count}）",
   "wrongCount": "错误（{count}）",
@@ -365,5 +369,9 @@
   "aiPromptMistake": "我的答案是“{response}”，请分析我错在哪里。",
   "aiPromptMissed": "我选了 {response}，请解释我漏选的选项。",
   "aiPromptEvidence": "请帮我定位原文依据。",
-  "aiRequestFailed": "AI 请求失败。请检查连接后重试。"
+  "aiRequestFailed": "AI 请求失败。请检查连接后重试。",
+  "searchQuestionsHint": "搜索题目…",
+  "searchQuestionsEmpty": "搜索题干、选项或解析。",
+  "practiceMatchingQuestions": "练习匹配题目（{count}）",
+  "viewFullImage": "查看大图"
 }

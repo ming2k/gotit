@@ -9,6 +9,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
 import '../../core/theme/app_icons.dart';
+import '../../l10n/app_localizations.dart';
+import 'image_lightbox.dart';
 
 /// Mirrors `MarkdownStyleSheet.fromTheme` for a [material_ui] [ThemeData].
 ///
@@ -89,6 +91,9 @@ class MarkdownView extends StatelessWidget {
   /// headings scaled down to sit inside a chat bubble.
   final bool dense;
 
+  /// When true, tapping a rendered image opens a full-screen zoomable view.
+  final bool zoomImages;
+
   const MarkdownView({
     super.key,
     required this.data,
@@ -97,6 +102,7 @@ class MarkdownView extends StatelessWidget {
     this.color,
     this.selectable = true,
     this.dense = false,
+    this.zoomImages = true,
   });
 
   double get _lineHeight => dense ? (style?.height ?? 1.5) : 1.5;
@@ -139,7 +145,7 @@ class MarkdownView extends StatelessWidget {
       inlineSyntaxes: [_ChineseStrongSyntax(), _MathSyntax()],
       builders: {'math': _MathBuilder()},
       selectable: selectable,
-      imageBuilder: _buildImage,
+      imageBuilder: (uri, title, alt) => _buildImage(context, uri, title, alt),
       styleSheet: _denseOverrides(
         _styleSheetFromTheme(theme).copyWith(
           p: baseStyle.copyWith(
@@ -167,7 +173,12 @@ class MarkdownView extends StatelessWidget {
     );
   }
 
-  Widget _buildImage(Uri uri, String? title, String? alt) {
+  Widget _buildImage(
+    BuildContext context,
+    Uri uri,
+    String? title,
+    String? alt,
+  ) {
     final label = alt?.trim();
     Widget onError(BuildContext _, Object _, StackTrace? _) =>
         label == null || label.isEmpty
@@ -177,8 +188,9 @@ class MarkdownView extends StatelessWidget {
     // Flutter's raster codec cannot decode SVG. Inspect only the path so
     // query parameters and fragments do not affect decoder selection.
     final isSvg = p.extension(uri.path).toLowerCase() == '.svg';
+    final Widget Function() buildGraphic;
     if (uri.scheme == 'http' || uri.scheme == 'https') {
-      return isSvg
+      buildGraphic = () => isSvg
           ? SvgPicture.network(
               uri.toString(),
               semanticsLabel: label,
@@ -189,21 +201,39 @@ class MarkdownView extends StatelessWidget {
               semanticLabel: label,
               errorBuilder: onError,
             );
+    } else {
+      final base = imageBasePath;
+      if (base == null ||
+          uri.hasScheme ||
+          uri.hasAuthority ||
+          uri.hasAbsolutePath) {
+        return const SizedBox.shrink();
+      }
+      final path = p.joinAll([base, ...uri.pathSegments]);
+      if (!p.isWithin(base, path)) return const SizedBox.shrink();
+      final file = File(path);
+      buildGraphic = () => isSvg
+          ? SvgPicture.file(file, semanticsLabel: label, errorBuilder: onError)
+          : Image.file(file, semanticLabel: label, errorBuilder: onError);
     }
 
-    final base = imageBasePath;
-    if (base == null ||
-        uri.hasScheme ||
-        uri.hasAuthority ||
-        uri.hasAbsolutePath) {
-      return const SizedBox.shrink();
-    }
-    final path = p.joinAll([base, ...uri.pathSegments]);
-    if (!p.isWithin(base, path)) return const SizedBox.shrink();
-    final file = File(path);
-    return isSvg
-        ? SvgPicture.file(file, semanticsLabel: label, errorBuilder: onError)
-        : Image.file(file, semanticLabel: label, errorBuilder: onError);
+    if (!zoomImages) return buildGraphic();
+    final caption = label != null && label.isNotEmpty ? label : title?.trim();
+    final hint =
+        Localizations.of<AppLocalizations>(
+          context,
+          AppLocalizations,
+        )?.viewFullImage ??
+        'View full image';
+    return Semantics(
+      button: true,
+      hint: hint,
+      child: GestureDetector(
+        onTap: () =>
+            showImageLightbox(context, image: buildGraphic(), caption: caption),
+        child: buildGraphic(),
+      ),
+    );
   }
 
   @override
@@ -226,6 +256,14 @@ class MarkdownView extends StatelessWidget {
           value: dense,
           ifTrue: 'dense',
           defaultValue: false,
+        ),
+      )
+      ..add(
+        FlagProperty(
+          'zoomImages',
+          value: zoomImages,
+          ifFalse: 'no image zoom',
+          defaultValue: true,
         ),
       )
       ..add(StringProperty('imageBasePath', imageBasePath, defaultValue: null))

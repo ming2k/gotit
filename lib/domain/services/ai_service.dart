@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 
 import '../../data/models/chat_message.dart';
 import '../../data/models/question.dart';
+import '../../data/models/user_answer.dart';
 import '../../data/repositories/settings_repository.dart';
 import 'ai_provider_catalog.dart';
 
@@ -104,7 +105,7 @@ class AiService {
 
   bool get includesStem => _settings.aiContextIncludeStem;
 
-  String buildQuestionContext(Question question) {
+  String buildQuestionContext(Question question, {UserAnswer? answer}) {
     final buffer = StringBuffer();
     if (includesStem && question.content.isNotEmpty) {
       buffer.writeln('Question:');
@@ -121,6 +122,15 @@ class AiService {
       for (final choice in question.choices) {
         buffer.writeln('${choice.key}: ${choice.content}');
       }
+    }
+
+    if (answer != null && answer.responses.isNotEmpty) {
+      final outcome = switch (answer.isCorrect) {
+        true => ' (Correct)',
+        false => ' (Incorrect)',
+        null => '',
+      };
+      buffer.writeln("\nLearner's Answer: ${answer.responseLabel}$outcome");
     }
 
     if (_settings.aiContextIncludeAnswer && question.hasAnswer) {
@@ -146,10 +156,12 @@ class AiService {
   Stream<String> streamChat({
     required Question question,
     required List<ChatMessage> history,
+    UserAnswer? answer,
   }) async* {
     await for (final event in streamChatEvents(
       question: question,
       history: history,
+      answer: answer,
     )) {
       if (event is AiTextDelta) yield event.text;
     }
@@ -169,6 +181,7 @@ class AiService {
   Stream<AiStreamEvent> streamChatEvents({
     required Question question,
     required List<ChatMessage> history,
+    UserAnswer? answer,
   }) {
     late final StreamController<AiStreamEvent> controller;
     StreamSubscription<String>? lineSubscription;
@@ -195,7 +208,7 @@ class AiService {
       final model = _settings.aiModel;
       final apiKey = _settings.aiApiKey.trim();
       final systemPrompt = _settings.aiSystemPrompt.trim();
-      final context = buildQuestionContext(question);
+      final context = buildQuestionContext(question, answer: answer);
 
       if (apiKey.isEmpty) {
         controller.addError(

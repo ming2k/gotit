@@ -101,4 +101,34 @@ class UserAnswerRepository {
     }
     return result;
   }
+
+  /// Direct progress for each node that has answered questions in [bookId].
+  Future<Map<String, PracticeProgress>> getNodeProgressSummaries(
+    int bookId,
+  ) async {
+    final db = await _db.database;
+    final rows = await db.rawQuery(
+      '''
+      SELECT q.nodeId AS nodeId,
+             COUNT(*) AS studiedCount,
+             COUNT(a.isCorrect) AS gradedCount,
+             SUM(CASE WHEN a.isCorrect = 1 THEN 1 ELSE 0 END) AS correctCount,
+             MAX(a.answeredAt) AS lastAnsweredAt
+      FROM user_answers a
+      INNER JOIN questions q ON q.id = a.questionId
+      WHERE a.bookId = ? AND q.nodeId IS NOT NULL AND q.nodeId != ''
+      GROUP BY q.nodeId
+      ''',
+      [bookId],
+    );
+    return {
+      for (final row in rows)
+        row['nodeId'] as String: PracticeProgress(
+          studiedCount: (row['studiedCount'] as num).toInt(),
+          gradedCount: (row['gradedCount'] as num).toInt(),
+          correctCount: (row['correctCount'] as num).toInt(),
+          lastAnsweredAt: (row['lastAnsweredAt'] as num?)?.toInt() ?? 0,
+        ),
+    };
+  }
 }

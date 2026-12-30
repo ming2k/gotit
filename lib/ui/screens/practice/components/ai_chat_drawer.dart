@@ -260,7 +260,11 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
       _inputFocus.unfocus();
     }
     _isDetachedFromBottom = false;
-    final sent = await _chat.send(context.l10n, text: text);
+    final sent = await _chat.send(
+      context.l10n,
+      text: text,
+      answer: widget.answer,
+    );
     if (mounted && !sent) {
       if (textToSend == null && _textController.text.isEmpty) {
         _textController.text = text;
@@ -273,7 +277,7 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
 
   void _retry() {
     _isDetachedFromBottom = false;
-    _chat.send(context.l10n);
+    _chat.send(context.l10n, answer: widget.answer);
   }
 
   Future<void> _openSettings() async {

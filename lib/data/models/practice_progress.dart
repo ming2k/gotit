@@ -51,4 +51,13 @@ final class PracticeProgress {
   int get wrongCount => gradedCount - correctCount;
   int? get accuracy =>
       gradedCount == 0 ? null : (correctCount / gradedCount * 100).round();
+
+  PracticeProgress operator +(PracticeProgress other) => PracticeProgress(
+    studiedCount: studiedCount + other.studiedCount,
+    gradedCount: gradedCount + other.gradedCount,
+    correctCount: correctCount + other.correctCount,
+    lastAnsweredAt: lastAnsweredAt >= other.lastAnsweredAt
+        ? lastAnsweredAt
+        : other.lastAnsweredAt,
+  );
 }

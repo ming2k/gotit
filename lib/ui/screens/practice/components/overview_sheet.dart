@@ -10,7 +10,7 @@ import '../../../../l10n/l10n.dart';
 
 enum OverviewAction { retry, finish }
 
-class OverviewSheet extends StatelessWidget {
+class OverviewSheet extends StatefulWidget {
   final List<({QuestionStatus status, bool starred})> items;
   final int currentIndex;
   final ValueChanged<int> onSelectQuestion;
@@ -25,119 +25,263 @@ class OverviewSheet extends StatelessWidget {
   });
 
   @override
+  State<OverviewSheet> createState() => _OverviewSheetState();
+
+  @override
+  void debugFillProperties(DiagnosticPropertiesBuilder properties) {
+    super.debugFillProperties(properties);
+    properties
+      ..add(IntProperty('totalQuestions', items.length))
+      ..add(IntProperty('currentIndex', currentIndex))
+      ..add(IntProperty('roundCount', completedRound?.studiedCount))
+      ..add(
+        ObjectFlagProperty<ValueChanged<int>>.has(
+          'onSelectQuestion',
+          onSelectQuestion,
+        ),
+      );
+  }
+}
+
+class _OverviewSheetState extends State<OverviewSheet> {
+  static const _gridPadding = EdgeInsets.symmetric(horizontal: 12, vertical: 8);
+  bool _positioned = false;
+
+  void _select(int index) {
+    widget.onSelectQuestion(index);
+    Navigator.of(context).pop();
+  }
+
+  Future<void> _jump() async {
+    final strings = context.l10n;
+    final total = widget.items.length;
+    final form = GlobalKey<FormState>();
+    late int number;
+    final index = await showDialog<int>(
+      context: context,
+      builder: (dialog) {
+        void submit() {
+          if (form.currentState!.validate()) {
+            form.currentState!.save();
+            Navigator.pop(dialog, number - 1);
+          }
+        }
+
+        return AlertDialog(
+          scrollable: true,
+          title: Text(strings.jumpToQuestion),
+          content: Form(
+            key: form,
+            child: TextFormField(
+              key: AppKeys.overviewJumpInput,
+              onSaved: (value) => number = int.parse(value!.trim(), radix: 10),
+              autofocus: true,
+              keyboardType: TextInputType.number,
+              textInputAction: TextInputAction.go,
+              decoration: InputDecoration(
+                hintText: '1–$total',
+                errorMaxLines: 5,
+              ),
+              validator: (value) {
+                final number = int.tryParse(value?.trim() ?? '', radix: 10);
+                return number == null || number < 1 || number > total
+                    ? strings.questionRange(total)
+                    : null;
+              },
+              onFieldSubmitted: (_) => submit(),
+            ),
+          ),
+          actions: [
+            TextButton(
+              key: AppKeys.dialogCancelButton,
+              onPressed: () => Navigator.pop(dialog),
+              child: Text(strings.cancel),
+            ),
+            FilledButton(
+              key: AppKeys.dialogConfirmButton,
+              onPressed: submit,
+              child: Text(strings.jumpAction),
+            ),
+          ],
+        );
+      },
+    );
+    if (mounted && index != null) _select(index);
+  }
+
+  @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final strings = context.l10n;
+    final items = widget.items;
     final progress = PracticeProgress.fromStatuses(items.map((e) => e.status));
     final starredCount = items.where((e) => e.starred).length;
+    final percent = items.isEmpty
+        ? 0
+        : (100 * progress.studiedCount / items.length).round();
+    final accuracy = progress.accuracy;
+    final compact = MediaQuery.textScalerOf(context).scale(14) > 18;
+    final header = Material(
+      color:
+          theme.bottomSheetTheme.modalBackgroundColor ??
+          theme.colorScheme.surfaceContainerLow,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    compact
+                        ? strings.overview
+                        : strings.questionOverview(items.length),
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                Tooltip(
+                  message: strings.jumpToQuestion,
+                  child: TextButton(
+                    key: AppKeys.overviewJumpButton,
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(48, 48),
+                    ),
+                    onPressed: items.isEmpty ? null : _jump,
+                    child: Text(strings.jumpAction),
+                  ),
+                ),
+                IconButton(
+                  key: AppKeys.overviewCloseButton,
+                  icon: const Icon(AppIcons.close),
+                  tooltip: strings.close,
+                  onPressed: () => Navigator.pop(context),
+                ),
+              ],
+            ),
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 20,
+              children: [
+                Text(
+                  '${strings.overviewProgress} $percent%',
+                  style: theme.textTheme.labelLarge,
+                ),
+                Text(
+                  '${strings.accuracy} ${accuracy == null ? '—' : '$accuracy%'}',
+                  style: theme.textTheme.labelLarge,
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 12,
+              runSpacing: 2,
+              children: [
+                _legendItem(
+                  AppIcons.check,
+                  AppColors.successColor,
+                  strings.correctCount,
+                  progress.correctCount,
+                  compact,
+                ),
+                _legendItem(
+                  AppIcons.close,
+                  AppColors.errorColor,
+                  strings.wrongCount,
+                  progress.wrongCount,
+                  compact,
+                ),
+                if (progress.viewedCount > 0)
+                  _legendItem(
+                    AppIcons.preview,
+                    theme.colorScheme.primary,
+                    strings.viewedCount,
+                    progress.viewedCount,
+                    compact,
+                  ),
+                _legendItem(
+                  AppIcons.unselected,
+                  theme.colorScheme.outline,
+                  strings.pendingCount,
+                  items.length - progress.studiedCount,
+                  compact,
+                ),
+                _legendItem(
+                  AppIcons.starred,
+                  AppColors.warningColor,
+                  strings.starredCount,
+                  starredCount,
+                  compact,
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            const Divider(height: 1),
+          ],
+        ),
+      ),
+    );
 
     return DraggableScrollableSheet(
-      initialChildSize: 0.65,
+      initialChildSize: 0.75,
       minChildSize: 0.4,
       maxChildSize: 0.9,
       expand: false,
-      builder: (context, scrollController) {
-        // Keep the summary, legend and grid in one accessible scroll area.
-        return CustomScrollView(
-          controller: scrollController,
+      builder: (context, controller) => ClipRRect(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+        child: CustomScrollView(
+          controller: controller,
           slivers: [
-            SliverToBoxAdapter(
-              child: Column(
-                children: [
-                  Container(
-                    margin: const EdgeInsets.only(top: 8, bottom: 4),
-                    width: 36,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.onSurfaceVariant.withValues(
-                        alpha: 0.3,
-                      ),
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                  if (completedRound case final round?)
-                    _summary(context, round),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 8,
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            strings.questionOverview(items.length),
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
-                        IconButton(
-                          key: AppKeys.overviewCloseButton,
-                          icon: const Icon(AppIcons.close),
-                          tooltip: strings.close,
-                          onPressed: () => Navigator.of(context).pop(),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 4,
-                    ),
-                    child: Wrap(
-                      alignment: WrapAlignment.center,
-                      spacing: 16,
-                      runSpacing: 6,
-                      children: [
-                        _legendItem(
-                          AppIcons.check,
-                          strings.correctCount(progress.correctCount),
-                        ),
-                        _legendItem(
-                          AppIcons.close,
-                          strings.wrongCount(progress.wrongCount),
-                        ),
-                        if (progress.viewedCount > 0)
-                          _legendItem(
-                            AppIcons.preview,
-                            strings.viewedCount(progress.viewedCount),
-                          ),
-                        _legendItem(
-                          AppIcons.unselected,
-                          strings.pendingCount(
-                            items.length - progress.studiedCount,
-                          ),
-                        ),
-                        _legendItem(
-                          AppIcons.starred,
-                          strings.starredCount(starredCount),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  const Divider(height: 1),
-                ],
-              ),
-            ),
+            if (widget.completedRound case final round?)
+              SliverToBoxAdapter(child: _summary(context, round)),
+            PinnedHeaderSliver(child: header),
             SliverSafeArea(
               top: false,
               sliver: SliverPadding(
-                padding: const EdgeInsets.all(16),
+                padding: _gridPadding,
                 sliver: SliverLayoutBuilder(
                   builder: (context, constraints) {
-                    const spacing = 10.0;
+                    const spacing = 8.0;
                     final columns =
-                        (constraints.crossAxisExtent + spacing) ~/
-                        (kMinInteractiveDimension + spacing);
+                        ((constraints.crossAxisExtent + spacing) ~/
+                                (kMinInteractiveDimension + spacing))
+                            .clamp(1, 10);
+                    final delegate = SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: columns,
+                      crossAxisSpacing: spacing,
+                      mainAxisSpacing: spacing,
+                    );
+                    // Position once so manual scrolling survives sheet resizes.
+                    if (!_positioned &&
+                        widget.completedRound == null &&
+                        items.isNotEmpty) {
+                      _positioned = true;
+                      final cell = delegate
+                          .getLayout(constraints)
+                          .getGeometryForChildIndex(widget.currentIndex);
+                      final headerHeight =
+                          constraints.precedingScrollExtent - _gridPadding.top;
+                      final viewport =
+                          constraints.viewportMainAxisExtent - headerHeight;
+                      final target =
+                          _gridPadding.top +
+                          cell.scrollOffset -
+                          (viewport - cell.mainAxisExtent) / 2;
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (!mounted || !controller.hasClients) return;
+                        controller.jumpTo(
+                          target.clamp(
+                            0.0,
+                            controller.position.maxScrollExtent,
+                          ),
+                        );
+                      });
+                    }
                     return SliverGrid.builder(
-                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: columns.clamp(1, 6),
-                        crossAxisSpacing: spacing,
-                        mainAxisSpacing: spacing,
-                      ),
+                      gridDelegate: delegate,
                       itemCount: items.length,
                       itemBuilder: _cell,
                     );
@@ -146,8 +290,8 @@ class OverviewSheet extends StatelessWidget {
               ),
             ),
           ],
-        );
-      },
+        ),
+      ),
     );
   }
 
@@ -203,8 +347,8 @@ class OverviewSheet extends StatelessWidget {
   Widget _cell(BuildContext context, int index) {
     final colors = Theme.of(context).colorScheme;
     final strings = context.l10n;
-    final item = items[index];
-    final current = index == currentIndex;
+    final item = widget.items[index];
+    final current = index == widget.currentIndex;
     final (color, icon, label) = switch (item.status) {
       QuestionStatus.correct => (
         AppColors.successColor,
@@ -228,7 +372,7 @@ class OverviewSheet extends StatelessWidget {
       ),
     };
     final text = [
-      strings.questionOf(index + 1, items.length),
+      strings.questionOf(index + 1, widget.items.length),
       label,
       if (item.starred) strings.reviewStarred,
     ].join(', ');
@@ -240,10 +384,7 @@ class OverviewSheet extends StatelessWidget {
       button: true,
       child: InkWell(
         key: AppKeys.overviewItem(index),
-        onTap: () {
-          onSelectQuestion(index);
-          Navigator.of(context).pop();
-        },
+        onTap: () => _select(index),
         borderRadius: radius,
         child: ExcludeSemantics(
           child: Ink(
@@ -260,7 +401,7 @@ class OverviewSheet extends StatelessWidget {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Icon(icon, size: AppIconSize.caption),
+                    Icon(icon, size: AppIconSize.caption, color: color),
                     if (item.starred)
                       const Icon(
                         AppIcons.starred,
@@ -293,29 +434,26 @@ class OverviewSheet extends StatelessWidget {
     );
   }
 
-  Widget _legendItem(IconData icon, String label) {
-    return Row(
+  Widget _legendItem(
+    IconData icon,
+    Color color,
+    String Function(int) label,
+    int count,
+    bool compact,
+  ) {
+    final item = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: AppIconSize.caption),
-        const SizedBox(width: 4),
-        Flexible(child: Text(label)),
+        Icon(icon, size: AppIconSize.caption, color: color),
+        const SizedBox(width: 3),
+        Flexible(
+          child: Text(
+            compact ? '$count' : label(count),
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ),
       ],
     );
-  }
-
-  @override
-  void debugFillProperties(DiagnosticPropertiesBuilder properties) {
-    super.debugFillProperties(properties);
-    properties
-      ..add(IntProperty('totalQuestions', items.length))
-      ..add(IntProperty('currentIndex', currentIndex))
-      ..add(IntProperty('roundCount', completedRound?.studiedCount))
-      ..add(
-        ObjectFlagProperty<ValueChanged<int>>.has(
-          'onSelectQuestion',
-          onSelectQuestion,
-        ),
-      );
+    return compact ? Tooltip(message: label(count), child: item) : item;
   }
 }

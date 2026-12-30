@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../../data/models/chat_message.dart';
 import '../../../data/models/question.dart';
+import '../../../data/models/user_answer.dart';
 import '../../../data/repositories/chat_repository.dart';
 import '../../../domain/services/ai_provider_catalog.dart';
 import '../../../domain/services/ai_service.dart';
@@ -56,7 +57,11 @@ class AiChatController extends ChangeNotifier {
   /// Reserves the turn before the first database write, even if the sheet
   /// closes immediately. False means the message never reached history.
   /// The composer can recover it without retrying a different turn.
-  Future<bool> send(AppLocalizations l10n, {String? text}) async {
+  Future<bool> send(
+    AppLocalizations l10n, {
+    String? text,
+    UserAnswer? answer,
+  }) async {
     final id = _sessionId;
     if (_disposed || busy || id == null || !service.isConfigured) return false;
     final lastUser = _messages.lastIndexWhere((m) => m.isUser);
@@ -95,6 +100,7 @@ class AiChatController extends ChangeNotifier {
             history: text == null
                 ? _messages.sublist(0, lastUser + 1)
                 : List.of(_messages),
+            answer: answer,
           )
           .listen(
             _onEvent,

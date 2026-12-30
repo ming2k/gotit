@@ -12,6 +12,7 @@ import '../../../data/models/book.dart';
 import '../../../data/models/practice_scope.dart';
 import '../../../data/models/question.dart';
 import '../../../data/repositories/book_repository.dart';
+import '../../../data/repositories/review_repository.dart';
 import '../../../data/repositories/settings_repository.dart';
 import '../../../domain/services/package_service.dart';
 import '../../../l10n/l10n.dart';
@@ -25,6 +26,7 @@ import '../practice/components/choice_question_view.dart';
 import '../practice/components/cloze_input_view.dart';
 import '../practice/components/practice_question_layout.dart';
 import '../practice/components/question_stem.dart';
+import '../practice/components/tutor_sheet.dart';
 import '../practice/practice_screen.dart';
 import 'test_attempt.dart';
 import 'test_result_view.dart';
@@ -85,9 +87,12 @@ class TestScreen extends StatefulWidget {
 class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
   late final AppDatabase _database;
   late final PackageService _packageService;
+  TutorSheetHost? _tutor;
 
   Book? _book;
   TestAttempt? _attempt;
+  Set<int> _starredIds = {};
+  final Set<int> _starring = {};
   bool _draftErrorVisible = false;
   String? _imageBasePath;
   Timer? _timer;
@@ -132,6 +137,7 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
     _typing?.cancel();
     _stopClock();
     _seconds.dispose();
+    _tutor?.dispose();
     super.dispose();
   }
 
@@ -171,9 +177,11 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
         if (mounted) Navigator.of(context).pop();
         return;
       }
-      _imageBasePath = await _packageService.getPackageImagePath(
-        book.contentHash,
-      );
+      final (imageBasePath, starredIds) = await (
+        _packageService.getPackageImagePath(book.contentHash),
+        ReviewRepository(_database).getStarredIds(book.id),
+      ).wait;
+      _imageBasePath = imageBasePath;
       if (!mounted) return;
       final id = widget.resumeSessionId;
       final attempt = id == null
@@ -193,6 +201,7 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
       setState(() {
         _book = book;
         _attempt = attempt;
+        _starredIds = starredIds;
         _isLoading = false;
       });
       if (attempt != null) {
@@ -303,6 +312,49 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _toggleStar(Question question) async {
+    if (_starring.contains(question.id)) return;
+    final next = !_starredIds.contains(question.id);
+    setState(() {
+      _starring.add(question.id);
+      if (next) {
+        _starredIds.add(question.id);
+      } else {
+        _starredIds.remove(question.id);
+      }
+    });
+    try {
+      await ReviewRepository(_database)
+          .setStarred(widget.bookId, question.id, next);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        if (next) {
+          _starredIds.remove(question.id);
+        } else {
+          _starredIds.add(question.id);
+        }
+      });
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(context.l10n.libraryWriteError)));
+    } finally {
+      if (mounted) setState(() => _starring.remove(question.id));
+    }
+  }
+
+  void _askAi(Question question) {
+    final tutor = _tutor ??= TutorSheetHost(
+      database: _database,
+      settings: context.read<SettingsRepository>(),
+    );
+    tutor.open(
+      context,
+      question: question,
+      answer: _attempt?.answers[question.id],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -346,6 +398,9 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
           answers: answers,
           elapsedSeconds: attempt.elapsedSeconds,
           imageBasePath: _imageBasePath,
+          starredIds: _starredIds,
+          onToggleStar: _toggleStar,
+          onAskAi: _askAi,
           onPracticeMistakes: () {
             final wrongIds = [
               for (final q in questions)

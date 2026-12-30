@@ -156,6 +156,63 @@ class QuestionRepository {
     return await _populateQuestions(rows);
   }
 
+  /// Searches answerable questions in [bookId] across stems, choices,
+  /// explanations, flashcards, and parent passages, in document order.
+  Future<List<Question>> searchInBook(
+    int bookId,
+    String query, {
+    int limit = 100,
+  }) async {
+    final trimmed = query.trim();
+    if (trimmed.isEmpty) return const [];
+    final escaped = trimmed
+        .replaceAll(r'\', r'\\')
+        .replaceAll('%', r'\%')
+        .replaceAll('_', r'\_');
+    final pattern = '%$escaped%';
+    final db = await _db.database;
+    final rows = await db.rawQuery(
+      '''
+      WITH RECURSIVE tree(id, path) AS (
+        SELECT id, printf('%020d', sortOrder)
+        FROM nodes
+        WHERE bookId = ? AND parentId IS NULL
+        UNION ALL
+        SELECT c.id, t.path || '/' || printf('%020d', c.sortOrder)
+        FROM nodes c JOIN tree t ON c.parentId = t.id
+      )
+      SELECT q.* FROM questions q
+      LEFT JOIN tree n ON n.id = q.nodeId
+      LEFT JOIN questions p ON p.id = q.parentId
+      WHERE q.bookId = ? AND q.questionType != ?
+        AND (
+          q.content LIKE ? ESCAPE '\\'
+          OR q.choices LIKE ? ESCAPE '\\'
+          OR q.explanation LIKE ? ESCAPE '\\'
+          OR q.front LIKE ? ESCAPE '\\'
+          OR q.back LIKE ? ESCAPE '\\'
+          OR p.content LIKE ? ESCAPE '\\'
+        )
+      ORDER BY n.path, n.id, COALESCE(p.sortOrder, q.sortOrder),
+               COALESCE(p.id, q.id), q.parentId IS NOT NULL, q.sortOrder, q.id
+      LIMIT ?
+      ''',
+      [
+        bookId,
+        bookId,
+        QuestionType.passage.protocolValue,
+        pattern,
+        pattern,
+        pattern,
+        pattern,
+        pattern,
+        pattern,
+        limit,
+      ],
+    );
+    return _populateQuestions(rows);
+  }
+
   Future<int> insertQuestion(Question question) async {
     final db = await _db.database;
     return await db.insert('questions', question.toMap());

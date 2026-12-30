@@ -208,6 +208,17 @@
   },
   "showExplanationAnalysis": "Show Explanation & Analysis",
   "aiTutor": "AI Tutor",
+  "overviewProgress": "Progress",
+  "jumpToQuestion": "Jump to question",
+  "jumpAction": "Go",
+  "questionRange": "Enter a number from 1 to {total}",
+  "@questionRange": {
+    "placeholders": {
+      "total": {
+        "type": "int"
+      }
+    }
+  },
   "questionOverview": "Question Overview ({total})",
   "@questionOverview": {
     "placeholders": {
@@ -846,5 +857,16 @@
     }
   },
   "aiPromptEvidence": "Where in the passage can I find evidence?",
-  "aiRequestFailed": "The AI request failed. Check your connection and try again."
+  "aiRequestFailed": "The AI request failed. Check your connection and try again.",
+  "searchQuestionsHint": "Search questions...",
+  "searchQuestionsEmpty": "Search stems, choices, or explanations.",
+  "practiceMatchingQuestions": "Practice matching ({count})",
+  "@practiceMatchingQuestions": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "viewFullImage": "View full image"
 }

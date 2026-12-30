@@ -42,6 +42,19 @@ abstract final class AppKeys {
   static const bookDetailPracticeButton = Key('book_detail_practice_button');
   static const bookDetailPreviewButton = Key('book_detail_preview_button');
   static const bookDetailResumeButton = Key('book_detail_resume_button');
+  static const bookDetailSearchButton = Key('book_detail_search_button');
+  static const bookDetailSearchField = Key('book_detail_search_field');
+  static const bookDetailClearSearchButton = Key(
+    'book_detail_clear_search_button',
+  );
+  static const bookDetailCloseSearchButton = Key(
+    'book_detail_close_search_button',
+  );
+  static const bookDetailPracticeSearchResults = Key(
+    'book_detail_practice_search_results',
+  );
+  static ValueKey<String> bookDetailSearchResult(int questionId) =>
+      ValueKey('book_detail_search_result_$questionId');
   static const bookDetailMoreMenu = Key('book_detail_more_menu');
   static const bookDetailResetAnswers = Key('book_detail_reset_answers');
   static const bookDetailClearRecords = Key('book_detail_clear_records');
@@ -119,6 +132,10 @@ abstract final class AppKeys {
   static const testScoreCard = Key('test_score_card');
   static ValueKey<String> testReviewItem(int id) =>
       ValueKey('test_review_item_$id');
+  static ValueKey<String> testReviewStarButton(int id) =>
+      ValueKey('test_review_star_$id');
+  static ValueKey<String> testReviewAskAiButton(int id) =>
+      ValueKey('test_review_ai_$id');
   static ValueKey<String> testQuestionBody(int id) =>
       ValueKey('test_question_body_$id');
   static const testHubBookPicker = Key('test_hub_book_picker');
@@ -158,6 +175,8 @@ abstract final class AppKeys {
   static ValueKey<String> nodePickerItem(String nodeId) =>
       ValueKey('node_picker_node_$nodeId');
 
+  static const overviewJumpButton = Key('overview_jump_button');
+  static const overviewJumpInput = Key('overview_jump_input');
   static const overviewCloseButton = Key('overview_close_button');
   static ValueKey<String> overviewItem(int index) =>
       ValueKey('overview_item_$index');
@@ -226,4 +245,6 @@ abstract final class AppKeys {
   static const confirmationDialog = Key('confirmation_dialog');
   static const dialogConfirmButton = Key('dialog_confirm_button');
   static const dialogCancelButton = Key('dialog_cancel_button');
+  static const imageLightbox = Key('image_lightbox');
+  static const imageLightboxCloseButton = Key('image_lightbox_close_button');
 }

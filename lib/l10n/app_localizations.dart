@@ -633,6 +633,30 @@ abstract class AppLocalizations {
   /// **'AI Tutor'**
   String get aiTutor;
 
+  /// No description provided for @overviewProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'Progress'**
+  String get overviewProgress;
+
+  /// No description provided for @jumpToQuestion.
+  ///
+  /// In en, this message translates to:
+  /// **'Jump to question'**
+  String get jumpToQuestion;
+
+  /// No description provided for @jumpAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Go'**
+  String get jumpAction;
+
+  /// No description provided for @questionRange.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a number from 1 to {total}'**
+  String questionRange(int total);
+
   /// No description provided for @questionOverview.
   ///
   /// In en, this message translates to:
@@ -2240,6 +2264,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The AI request failed. Check your connection and try again.'**
   String get aiRequestFailed;
+
+  /// No description provided for @searchQuestionsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search questions...'**
+  String get searchQuestionsHint;
+
+  /// No description provided for @searchQuestionsEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Search stems, choices, or explanations.'**
+  String get searchQuestionsEmpty;
+
+  /// No description provided for @practiceMatchingQuestions.
+  ///
+  /// In en, this message translates to:
+  /// **'Practice matching ({count})'**
+  String practiceMatchingQuestions(int count);
+
+  /// No description provided for @viewFullImage.
+  ///
+  /// In en, this message translates to:
+  /// **'View full image'**
+  String get viewFullImage;
 }
 
 class _AppLocalizationsDelegate

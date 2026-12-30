@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/constants/app_keys.dart';
+import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_icons.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/formatters.dart';
@@ -11,6 +12,8 @@ import '../../../data/models/practice_scope.dart';
 import '../../../data/models/question.dart';
 import '../../../data/models/test_snapshot.dart';
 import '../../../data/models/user_answer.dart';
+import '../../../data/repositories/review_repository.dart';
+import '../../../data/repositories/settings_repository.dart';
 import '../../../data/repositories/study_session_repository.dart';
 import '../../../domain/services/package_service.dart';
 import '../../../l10n/l10n.dart';
@@ -21,6 +24,7 @@ import '../../common/confirmation_dialog.dart';
 import '../../common/app_card.dart';
 import '../../common/study_controls.dart';
 import '../practice/components/choice_question_view.dart';
+import '../practice/components/tutor_sheet.dart';
 import '../practice/practice_screen.dart';
 
 /// Score, counts, and per-question review of one simulated test.
@@ -32,6 +36,9 @@ class TestResultView extends StatelessWidget {
   final Map<int, UserAnswer> answers;
   final int elapsedSeconds;
   final String? imageBasePath;
+  final Set<int> starredIds;
+  final ValueChanged<Question>? onToggleStar;
+  final ValueChanged<Question>? onAskAi;
   final VoidCallback? onPracticeMistakes;
   final VoidCallback onDone;
 
@@ -43,6 +50,9 @@ class TestResultView extends StatelessWidget {
     required this.onPracticeMistakes,
     required this.onDone,
     this.imageBasePath,
+    this.starredIds = const {},
+    this.onToggleStar,
+    this.onAskAi,
   });
 
   @override
@@ -204,6 +214,9 @@ class TestResultView extends StatelessWidget {
             question: question,
             answer: answers[question.id],
             imageBasePath: imageBasePath,
+            starred: starredIds.contains(question.id),
+            onToggleStar: onToggleStar,
+            onAskAi: onAskAi,
           ),
       ],
     );
@@ -222,7 +235,15 @@ class TestResultView extends StatelessWidget {
     properties
       ..add(IntProperty('questionCount', questions.length))
       ..add(IntProperty('answeredCount', answers.length))
+      ..add(IntProperty('starredCount', starredIds.length, defaultValue: 0))
       ..add(IntProperty('elapsedSeconds', elapsedSeconds, unit: 's'))
+      ..add(
+        ObjectFlagProperty<ValueChanged<Question>>.has(
+          'onToggleStar',
+          onToggleStar,
+        ),
+      )
+      ..add(ObjectFlagProperty<ValueChanged<Question>>.has('onAskAi', onAskAi))
       ..add(
         ObjectFlagProperty<VoidCallback>.has(
           'onPracticeMistakes',
@@ -270,12 +291,18 @@ class _ReviewTile extends StatelessWidget {
   final Question question;
   final UserAnswer? answer;
   final String? imageBasePath;
+  final bool starred;
+  final ValueChanged<Question>? onToggleStar;
+  final ValueChanged<Question>? onAskAi;
 
   const _ReviewTile({
     required this.index,
     required this.question,
     required this.answer,
     required this.imageBasePath,
+    required this.starred,
+    required this.onToggleStar,
+    required this.onAskAi,
   });
 
   @override
@@ -324,13 +351,27 @@ class _ReviewTile extends StatelessWidget {
             ),
           ),
         ),
-        title: Text(
-          stem,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: theme.textTheme.bodyMedium?.copyWith(
-            fontWeight: FontWeight.w500,
-          ),
+        title: Row(
+          children: [
+            Expanded(
+              child: Text(
+                stem,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+            if (starred) ...[
+              const SizedBox(width: 6),
+              const Icon(
+                AppIcons.starred,
+                size: AppIconSize.caption,
+                color: AppColors.warningColor,
+              ),
+            ],
+          ],
         ),
         subtitle: Text(
           isUnanswered
@@ -382,6 +423,41 @@ class _ReviewTile extends StatelessWidget {
               ),
             ),
           ],
+          if (onToggleStar != null || onAskAi != null) ...[
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (onToggleStar case final toggleStar?)
+                  OutlinedButton.icon(
+                    key: AppKeys.testReviewStarButton(question.id),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(48, 48),
+                    ),
+                    onPressed: () => toggleStar(question),
+                    icon: Icon(
+                      starred ? AppIcons.starred : AppIcons.star,
+                      size: AppIconSize.inline,
+                      color: starred ? AppColors.warningColor : null,
+                    ),
+                    label: Text(
+                      starred ? context.l10n.unstar : context.l10n.star,
+                    ),
+                  ),
+                if (onAskAi case final askAi?)
+                  FilledButton.tonalIcon(
+                    key: AppKeys.testReviewAskAiButton(question.id),
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(48, 48),
+                    ),
+                    onPressed: () => askAi(question),
+                    icon: const Icon(AppIcons.tutor, size: AppIconSize.inline),
+                    label: Text(context.l10n.aiTutor),
+                  ),
+              ],
+            ),
+          ],
         ],
       ),
     );
@@ -415,10 +491,13 @@ class TestResultScreen extends StatefulWidget {
 class _TestResultScreenState extends State<TestResultScreen> {
   late final AppDatabase _database;
   late final PackageService _packages;
+  TutorSheetHost? _tutor;
   String? _packageHash;
   int? _bookId;
   List<Question> _questions = const [];
   Map<int, UserAnswer> _answers = const {};
+  Set<int> _starredIds = {};
+  final Set<int> _starring = {};
   int _elapsedSeconds = 0;
   String? _imageBasePath;
   bool _isLoading = true;
@@ -433,6 +512,12 @@ class _TestResultScreenState extends State<TestResultScreen> {
       database: _database,
     );
     _load();
+  }
+
+  @override
+  void dispose() {
+    _tutor?.dispose();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -455,6 +540,9 @@ class _TestResultScreenState extends State<TestResultScreen> {
       final imageBasePath = await _packages.getPackageImagePath(
         session.testPackageHash ?? '',
       );
+      final starredIds = session.bookId == null
+          ? <int>{}
+          : await ReviewRepository(_database).getStarredIds(session.bookId!);
       if (!mounted) return;
       setState(() {
         _packageHash = session.testPackageHash;
@@ -476,6 +564,7 @@ class _TestResultScreenState extends State<TestResultScreen> {
                 answeredAt: session.lastActiveTime,
               ),
         };
+        _starredIds = starredIds;
         _elapsedSeconds = session.elapsedSeconds;
         _imageBasePath = imageBasePath;
         _isLoading = false;
@@ -487,6 +576,45 @@ class _TestResultScreenState extends State<TestResultScreen> {
         _failed = true;
       });
     }
+  }
+
+  Future<void> _toggleStar(Question question) async {
+    final bookId = _bookId;
+    if (bookId == null || _starring.contains(question.id)) return;
+    final next = !_starredIds.contains(question.id);
+    setState(() {
+      _starring.add(question.id);
+      if (next) {
+        _starredIds.add(question.id);
+      } else {
+        _starredIds.remove(question.id);
+      }
+    });
+    try {
+      await ReviewRepository(_database).setStarred(bookId, question.id, next);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        if (next) {
+          _starredIds.remove(question.id);
+        } else {
+          _starredIds.add(question.id);
+        }
+      });
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(context.l10n.libraryWriteError)));
+    } finally {
+      if (mounted) setState(() => _starring.remove(question.id));
+    }
+  }
+
+  void _askAi(Question question) {
+    final tutor = _tutor ??= TutorSheetHost(
+      database: _database,
+      settings: context.read<SettingsRepository>(),
+    );
+    tutor.open(context, question: question, answer: _answers[question.id]);
   }
 
   Future<void> _delete() async {
@@ -529,6 +657,9 @@ class _TestResultScreenState extends State<TestResultScreen> {
               answers: _answers,
               elapsedSeconds: _elapsedSeconds,
               imageBasePath: _imageBasePath,
+              starredIds: _starredIds,
+              onToggleStar: bookId == null ? null : _toggleStar,
+              onAskAi: bookId == null ? null : _askAi,
               onPracticeMistakes: bookId == null
                   ? null
                   : () {

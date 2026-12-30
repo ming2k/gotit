@@ -313,6 +313,20 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aiTutor => 'AI Tutor';
 
   @override
+  String get overviewProgress => 'Progress';
+
+  @override
+  String get jumpToQuestion => 'Jump to question';
+
+  @override
+  String get jumpAction => 'Go';
+
+  @override
+  String questionRange(int total) {
+    return 'Enter a number from 1 to $total';
+  }
+
+  @override
   String questionOverview(int total) {
     return 'Question Overview ($total)';
   }
@@ -1265,4 +1279,18 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get aiRequestFailed =>
       'The AI request failed. Check your connection and try again.';
+
+  @override
+  String get searchQuestionsHint => 'Search questions...';
+
+  @override
+  String get searchQuestionsEmpty => 'Search stems, choices, or explanations.';
+
+  @override
+  String practiceMatchingQuestions(int count) {
+    return 'Practice matching ($count)';
+  }
+
+  @override
+  String get viewFullImage => 'View full image';
 }

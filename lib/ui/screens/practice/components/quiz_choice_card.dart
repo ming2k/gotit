@@ -148,6 +148,7 @@ class _QuizChoiceCardState extends State<QuizChoiceCard> {
               MarkdownView(
                 data: choice.content,
                 selectable: false,
+                zoomImages: widget.onTap == null,
                 imageBasePath: widget.imageBasePath,
                 style: theme.textTheme.bodyLarge?.copyWith(fontSize: 16),
               ),

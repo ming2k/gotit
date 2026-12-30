@@ -7,6 +7,7 @@ import 'package:gotit/data/models/user_answer.dart';
 import 'package:gotit/ui/common/confirmation_dialog.dart';
 import 'package:gotit/ui/common/empty_state.dart';
 import 'package:gotit/ui/common/error_state.dart';
+import 'package:gotit/ui/common/image_lightbox.dart';
 import 'package:gotit/ui/common/metric_card.dart';
 import 'package:gotit/ui/screens/practice/components/choice_question_view.dart';
 import 'package:gotit/ui/screens/practice/components/cloze_input_view.dart';
@@ -200,6 +201,9 @@ void main() {
               ],
               answers: const {},
               elapsedSeconds: 30,
+              starredIds: {longChoiceQuestion.id},
+              onToggleStar: (_) {},
+              onAskAi: (_) {},
               onPracticeMistakes: null,
               onDone: () {},
             ),
@@ -223,6 +227,15 @@ void main() {
           find.textContaining('Original passage', findRichText: true),
           findsWidgets,
         );
+        for (final key in [
+          AppKeys.testReviewStarButton(longChoiceQuestion.id),
+          AppKeys.testReviewAskAiButton(longChoiceQuestion.id),
+        ]) {
+          final button = find.byKey(key);
+          await tester.ensureVisible(button);
+          await tester.pumpAndSettle();
+          expect(tester.getSize(button).height, greaterThanOrEqualTo(48));
+        }
       });
 
       Future<void> present(
@@ -250,6 +263,7 @@ void main() {
       }
 
       testWidgets('OverviewSheet lays out ($variant)', (tester) async {
+        int? selected;
         await present(
           tester,
           (context) => showModalBottomSheet<void>(
@@ -261,14 +275,29 @@ void main() {
                 (i) => (status: QuestionStatus.values[i % 4], starred: true),
               ),
               currentIndex: 57,
-              onSelectQuestion: (_) {},
+              onSelectQuestion: (index) => selected = index,
             ),
           ),
         );
+        expect(find.textContaining('75%'), findsOneWidget);
+        expect(find.textContaining('50%'), findsOneWidget);
+        final current = find.byKey(AppKeys.overviewItem(57));
+        expect(current.hitTestable(), findsOneWidget);
+        final top = tester.getBottomLeft(find.byType(Divider)).dy;
+        final bottom = tester.getBottomLeft(find.byType(CustomScrollView)).dy;
+        expect(tester.getCenter(current).dy, closeTo((top + bottom) / 2, 1));
+        await tester.tap(find.byKey(AppKeys.overviewJumpButton));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byKey(AppKeys.overviewJumpInput), '121');
+        await tester.tap(find.byKey(AppKeys.dialogConfirmButton));
+        await tester.pumpAndSettle();
+        expect(find.byKey(AppKeys.overviewJumpInput), findsOneWidget);
+        await tester.tap(find.byKey(AppKeys.dialogCancelButton));
+        await tester.pumpAndSettle();
         final first = find.byKey(AppKeys.overviewItem(0));
         await tester.scrollUntilVisible(
           first,
-          80,
+          -80,
           scrollable: find.descendant(
             of: find.byType(OverviewSheet),
             matching: find.byType(Scrollable),
@@ -277,6 +306,18 @@ void main() {
         await tester.pumpAndSettle();
         final cell = tester.getSize(first);
         expect(cell.shortestSide, greaterThanOrEqualTo(48));
+        expect(selected, isNull);
+        await tester.tap(find.byKey(AppKeys.overviewJumpButton));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byKey(AppKeys.overviewJumpInput), '120');
+        if (scale == 1) {
+          await tester.tap(find.byKey(AppKeys.dialogConfirmButton));
+        } else {
+          await tester.testTextInput.receiveAction(TextInputAction.go);
+        }
+        await tester.pumpAndSettle();
+        expect(selected, 119);
+        expect(find.byType(OverviewSheet), findsNothing);
       });
 
       testWidgets('Practice summary supports long counts ($variant)', (
@@ -351,6 +392,23 @@ void main() {
                 'this bank are removed permanently. This cannot be undone.',
             isDestructive: true,
           ),
+        );
+      });
+
+      testWidgets('ImageLightbox lays out ($variant)', (tester) async {
+        await present(
+          tester,
+          (context) => showImageLightbox(
+            context,
+            image: const SizedBox(width: 240, height: 180),
+            caption:
+                'Detailed reaction diagram comparing activation energy with '
+                'and without an enzyme catalyst.',
+          ),
+        );
+        expect(
+          tester.getSize(find.byKey(AppKeys.imageLightboxCloseButton)).height,
+          greaterThanOrEqualTo(48),
         );
       });
     }

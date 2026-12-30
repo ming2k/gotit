@@ -311,6 +311,20 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aiTutor => 'AI 辅导';
 
   @override
+  String get overviewProgress => '进度';
+
+  @override
+  String get jumpToQuestion => '跳转到题号';
+
+  @override
+  String get jumpAction => '跳转';
+
+  @override
+  String questionRange(int total) {
+    return '请输入 1 到 $total 之间的题号';
+  }
+
+  @override
   String questionOverview(int total) {
     return '题目总览（$total）';
   }
@@ -1213,4 +1227,18 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get aiRequestFailed => 'AI 请求失败。请检查连接后重试。';
+
+  @override
+  String get searchQuestionsHint => '搜索题目…';
+
+  @override
+  String get searchQuestionsEmpty => '搜索题干、选项或解析。';
+
+  @override
+  String practiceMatchingQuestions(int count) {
+    return '练习匹配题目（$count）';
+  }
+
+  @override
+  String get viewFullImage => '查看大图';
 }

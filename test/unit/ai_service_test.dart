@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gotit/data/models/chat_message.dart';
 import 'package:gotit/data/models/question.dart';
+import 'package:gotit/data/models/user_answer.dart';
 import 'package:gotit/data/repositories/settings_repository.dart';
 import 'package:gotit/data/security/secret_store.dart';
 import 'package:gotit/domain/services/ai_provider_catalog.dart';
@@ -210,5 +211,65 @@ void main() {
     addTearDown(service.dispose);
 
     expect(await service.testConnection(), endsWith('ms'));
+  });
+
+  test('buildQuestionContext and streamChat include learner answer', () async {
+    final settings = await settingsWithKey(key: 'sk-context');
+    late String capturedBody;
+    final client = MockClient((request) async {
+      capturedBody = request.body;
+      return http.Response(
+        'data: {"type":"response.output_text.delta","delta":"Because 2+2=4"}\n\n'
+        'data: [DONE]\n\n',
+        200,
+      );
+    });
+    final service = AiService(settings, client: client);
+    addTearDown(service.dispose);
+
+    const wrong = UserAnswer(
+      questionId: 1,
+      bookId: 1,
+      responses: ['5'],
+      isCorrect: false,
+      answeredAt: 1,
+    );
+    const right = UserAnswer(
+      questionId: 1,
+      bookId: 1,
+      responses: ['4'],
+      isCorrect: true,
+      answeredAt: 1,
+    );
+
+    expect(
+      service.buildQuestionContext(question),
+      isNot(contains("Learner's Answer")),
+    );
+    expect(
+      service.buildQuestionContext(question, answer: wrong),
+      contains("Learner's Answer: 5 (Incorrect)"),
+    );
+    expect(
+      service.buildQuestionContext(question, answer: right),
+      contains("Learner's Answer: 4 (Correct)"),
+    );
+
+    final chunks = await service
+        .streamChat(
+          question: question,
+          answer: wrong,
+          history: const [
+            ChatMessage(
+              sessionId: 1,
+              text: 'Where did I go wrong?',
+              isUser: true,
+              timestamp: 1,
+            ),
+          ],
+        )
+        .toList();
+    expect(chunks, ['Because 2+2=4']);
+    expect(capturedBody, contains("Learner's Answer: 5 (Incorrect)"));
   });
 }

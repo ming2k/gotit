@@ -1,5 +1,6 @@
 import '../data/models/chat_message.dart';
 import '../data/models/question.dart';
+import '../data/models/user_answer.dart';
 import '../data/repositories/chat_repository.dart';
 import '../domain/services/ai_provider_catalog.dart';
 import '../domain/services/ai_service.dart';
@@ -24,6 +25,7 @@ class SimulatedTutor extends AiService {
   Stream<AiStreamEvent> streamChatEvents({
     required Question question,
     required List<ChatMessage> history,
+    UserAnswer? answer,
   }) async* {
     await Future<void>.delayed(const Duration(milliseconds: 500));
     yield const AiResponseStarted();

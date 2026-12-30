@@ -1,7 +1,9 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_math_fork/flutter_math.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gotit/core/constants/app_keys.dart';
 import 'package:gotit/ui/common/markdown_view.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -140,5 +142,54 @@ void main() {
     expect(find.byType(Math), findsOneWidget);
     expect(find.textContaining('Formula'), findsOneWidget);
     expect(find.textContaining('**Formula**'), findsNothing);
+  });
+
+  testWidgets('tapping an image opens a zoomable lightbox and closes cleanly', (
+    tester,
+  ) async {
+    await pumpLocalized(
+      tester,
+      const Scaffold(
+        body: MarkdownView(
+          data: '![SVG Test Image](images/test_vector.svg)',
+          imageBasePath: demo,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(SvgPicture));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(AppKeys.imageLightbox), findsOneWidget);
+    expect(find.byType(InteractiveViewer), findsOneWidget);
+    expect(find.text('SVG Test Image'), findsOneWidget);
+
+    await tester.tap(find.byKey(AppKeys.imageLightboxCloseButton));
+    await tester.pumpAndSettle();
+    expect(find.byKey(AppKeys.imageLightbox), findsNothing);
+
+    await tester.tap(find.byType(SvgPicture));
+    await tester.pumpAndSettle();
+    expect(find.byKey(AppKeys.imageLightbox), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byKey(AppKeys.imageLightbox), findsNothing);
+  });
+
+  testWidgets('zoomImages false disables the image lightbox', (tester) async {
+    await pumpLocalized(
+      tester,
+      const Scaffold(
+        body: MarkdownView(
+          data: '![SVG Test Image](images/test_vector.svg)',
+          imageBasePath: demo,
+          zoomImages: false,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(SvgPicture));
+    await tester.pumpAndSettle();
+    expect(find.byKey(AppKeys.imageLightbox), findsNothing);
   });
 }

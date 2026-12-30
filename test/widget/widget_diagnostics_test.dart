@@ -10,6 +10,7 @@ import 'package:gotit/ui/common/confirmation_dialog.dart';
 import 'package:gotit/ui/common/dopamine_progress_bar.dart';
 import 'package:gotit/ui/common/empty_state.dart';
 import 'package:gotit/ui/common/error_state.dart';
+import 'package:gotit/ui/common/image_lightbox.dart';
 import 'package:gotit/ui/common/markdown_view.dart';
 import 'package:gotit/ui/common/metric_card.dart';
 import 'package:gotit/ui/common/app_card.dart';
@@ -179,6 +180,9 @@ void main() {
             questions: const [longChoiceQuestion],
             answers: const {},
             elapsedSeconds: 95,
+            starredIds: const {1},
+            onToggleStar: (_) {},
+            onAskAi: (_) {},
             onPracticeMistakes: () {},
             onDone: () {},
           ),
@@ -186,7 +190,10 @@ void main() {
         allOf(
           containsPair('questionCount', '1'),
           containsPair('answeredCount', '0'),
+          containsPair('starredCount', '1'),
           containsPair('elapsedSeconds', '95s'),
+          containsPair('onToggleStar', 'has onToggleStar'),
+          containsPair('onAskAi', 'has onAskAi'),
         ),
       );
     });
@@ -261,11 +268,23 @@ void main() {
   group('diagnostics never expose learner content', () {
     test('MarkdownView reports size and features, not the text', () {
       const secret = r'Private note with math $x^2$';
-      final props = _describe(const MarkdownView(data: secret, dense: true));
+      final props = _describe(
+        const MarkdownView(data: secret, dense: true, zoomImages: false),
+      );
       expect(props['dataLength'], '${secret.length} chars');
       expect(props['hasMath'], 'math');
       expect(props['dense'], 'dense');
+      expect(props['zoomImages'], 'no image zoom');
       expect(props.values.join(' '), isNot(contains('Private note')));
+
+      final lightboxProps = _describe(
+        const ImageLightbox(image: SizedBox(), caption: 'Private diagram note'),
+      );
+      expect(lightboxProps['hasCaption'], 'caption');
+      expect(
+        lightboxProps.values.join(' '),
+        isNot(contains('Private diagram')),
+      );
     });
 
     test('question widgets never include stems, choices, or typed answers', () {
