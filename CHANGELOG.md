@@ -6,6 +6,19 @@ semantic versioning.
 
 ## [Unreleased]
 
+## [1.2.6] - 2026-12-31
+
+### Added
+
+- Jump to a question by number in Question Overview. The grid opens around the current question and shows progress, graded accuracy and color-coded status counts.
+- Check chapter progress and accuracy on the book page. Search questions and explanations to start practice from a result.
+- Zoom in on images, star questions from test results and ask AI Tutor about a test answer.
+
+### Changed
+
+- Use W and E to move between questions, Q to toggle a star and Ctrl+R (Cmd+R on iOS) to reset. Use ASDF or number keys to choose answers. HJKL no longer selects answers.
+- Hold navigation keys to move through questions and use the arrow or page keys to scroll long explanations.
+
 ## [1.2.5] - 2026-12-28
 
 ### Added
