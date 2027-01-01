@@ -977,18 +977,6 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get noMistakes => '暂无错题';
-
-  @override
-  String get noMistakesMessage => '练习中做错的题目会出现在这里。';
-
-  @override
-  String get noStarred => '暂无收藏';
-
-  @override
-  String get noStarredMessage => '在练习中收藏的题目会保存在这里。';
-
-  @override
   String get newTest => '新建测试';
 
   @override
@@ -1512,9 +1500,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String roundNewMessage(String name) {
     return '为“$name”开启新一轮？以往的作答、成绩和收藏都会保留。';
   }
-
-  @override
-  String get homeFilterAll => '全部';
 
   @override
   String get homeRoundStart => '开始';

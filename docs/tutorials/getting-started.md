@@ -55,8 +55,8 @@ Revealing a flashcard counts toward progress. Only graded answers contribute to 
 
 ## 4. Resume a selection and compare rounds
 
-1. Star two questions while practicing and return to **Library**. Select **Starred** and tap the question bank. Answer one question and advance to the second.
-2. Leave practice, remove a star in preview and return to **Starred**. Continue the round. Both questions remain in the round. The next new selection uses your updated stars.
+1. Star two questions while practicing and return to **Library**. Long-press the question bank and tap **Starred**. Answer one question and advance to the second.
+2. Leave practice and tap the eye icon beside **Starred**. Remove a star in preview and return to **Starred**. Continue the round. Both questions remain in the round. The next new selection uses your updated stars.
 3. Finish the round. From **Library**, open the question bank’s **Quick Actions** menu and choose its details. Under **History**, select the completed round and choose **Repeat same questions**.
 4. Submit a response to see your answer, the solution and the previous response where available. Finish the round and open **History** to see which answers improved and which became mistakes.
 

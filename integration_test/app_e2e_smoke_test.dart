@@ -9,6 +9,7 @@ import 'package:gotit/core/constants/app_keys.dart';
 import 'package:gotit/data/database/app_database.dart';
 import 'package:gotit/data/models/practice_scope.dart';
 import 'package:gotit/data/models/study_session.dart';
+import 'package:gotit/data/models/user_answer.dart';
 import 'package:gotit/data/repositories/practice_round_repository.dart';
 import 'package:gotit/data/repositories/review_repository.dart';
 import 'package:gotit/data/repositories/settings_repository.dart';
@@ -286,27 +287,40 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
 
-    // 4. Library offers mistakes and starred filters.
-    expect(find.byKey(AppKeys.reviewSegmentMistakes), findsOneWidget);
-    expect(find.byKey(AppKeys.reviewSegmentStarred), findsOneWidget);
+    // 4. Open the bank's review actions.
+    await tapAndSettle(tester, find.byKey(AppKeys.bookQuickActions(bookId)));
+    expect(find.byKey(AppKeys.sheetStartMistakes), findsOneWidget);
+    expect(find.byKey(AppKeys.sheetStartStarred), findsOneWidget);
+    await tapAndSettle(tester, find.byKey(AppKeys.sheetClose));
 
-    // Starred practice keeps the same paper across a database reopen even
-    // after all its stars are removed. It also leaves the first answer intact.
+    // Live starred practice keeps answered items, prunes removed untouched
+    // items and appends new stars across a database reopen while leaving the
+    // whole-bank answer intact.
     final rounds = PracticeRoundRepository(services.database);
     final original = await rounds.mostRecentActive();
-    final ids = (await rounds.read(original!.id)).questionIds.take(2).toList();
+    final ids = (await rounds.read(original!.id)).questionIds.take(3).toList();
     final review = ReviewRepository(services.database);
-    for (final id in ids) {
+    for (final id in ids.take(2)) {
       await review.setStarred(bookId, id, true);
     }
     final starred = await rounds.open(
       bookId,
       const ReviewScope(ReviewSet.starred),
     );
-    await rounds.savePosition(starred!.round.id, 1);
-    for (final id in ids) {
-      await review.setStarred(bookId, id, false);
-    }
+    await rounds.submit(
+      starred!.round.id,
+      UserAnswer(
+        bookId: bookId,
+        questionId: ids[0],
+        responses: const ['B'],
+        isCorrect: false,
+        answeredAt: 1,
+      ),
+    );
+    await rounds.savePosition(starred.round.id, 1);
+    await review.setStarred(bookId, ids[0], false);
+    await review.setStarred(bookId, ids[1], false);
+    await review.setStarred(bookId, ids[2], true);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
     await services.database.close();
@@ -314,6 +328,7 @@ void main() {
     expect(find.textContaining('2 / 2'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
+    expect((await rounds.read(starred.round.id)).questionIds, [ids[0], ids[2]]);
     expect((await rounds.read(original.id)).answers[ids.first]!.responses, [
       'A',
     ]);

@@ -36,8 +36,8 @@ Screens call repositories directly for study state and use services for import, 
 ### 1. UI Layer
 
 - **Screens**: Each screen represents a cohesive user journey:
-  - The shell (`MainNavigationScreen`) provides Library, Test and Settings tabs. [ADR-0026](../adr/0026-persistent-practice-rounds.md) describes the practice workflow.
-  - `HomeScreen` filters banks by All, Mistakes and Starred. Tapping a card resumes the most recent active round in the selected scope. The quick actions offer practice and preview for each scope and a link to details.
+  - The shell (`MainNavigationScreen`) provides Library, Test and Settings tabs. [ADR-0026](../adr/0026-persistent-practice-rounds.md) and [ADR-0028](../adr/0028-dynamic-review-rounds.md) describe the practice workflow and live review round syncing.
+  - `HomeScreen` lists searchable question banks. Tapping a card resumes that bank’s most recent active round or starts whole-bank practice. The quick actions offer practice and preview for each scope and a link to details.
   - `BookDetailScreen` lists active rounds, chapters and history. Learners can continue, end, repeat or compare rounds. Only the details menu offers individual bank deletion. A dialog names the bank and requires explicit confirmation.
   - `PracticeScreen` uses `PracticeSessionController` to restore an ordered paper, saved results and drafts by round ID. Live preview shows the timeline of past attempts. A historical preview reads the chosen round. Neither advances progress. `PracticeFeedbackController` handles grading feedback and `AiChatController` manages each question's tutor conversation.
   - `TestHubScreen` lists active papers for resume or discard, lets learners choose a book, scope and question count, and opens submitted attempts in `TestResultScreen`.
@@ -68,7 +68,7 @@ Screens call repositories directly for study state and use services for import, 
   - `BookRepository`: Querying books ordered by recent study activity.
   - `NodeRepository`: Recursive chapter tree reconstruction.
   - `QuestionRepository`: Aggregating questions and parent passage contexts.
-  - `PracticeRoundRepository` freezes membership, manages drafts and progress and appends attempts transactionally. It finds comparable rounds by scope and question IDs.
+  - `PracticeRoundRepository` persists ordered papers, drafts, progress and immutable attempts transactionally. It keeps whole-bank, chapter, selected and repeated papers fixed while syncing untouched items in active live `mistakes` and `starred` rounds against current review membership, and finds comparable completed rounds by scope and question IDs.
   - `UserAnswerRepository` reads cumulative results for whole-bank and chapter practice.
   - `ReviewRepository` derives pending mistakes from the latest graded practice attempt and owns stars and per-bank counts.
   - `StudySessionRepository` stores test drafts and submitted history. A single conditional update saves the final snapshot and closes the active test. Later drafts cannot overwrite it.

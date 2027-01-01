@@ -443,4 +443,42 @@ void main() {
       expect(await answers.getUserAnswers(1), isEmpty);
     },
   );
+
+  test(
+    'active review session stays stable mid-visit and syncs changes on reopen',
+    () async {
+      const scope = ReviewScope(ReviewSet.starred);
+      final bank = await open();
+      await bank.toggleStar(); // star Q1
+      await bank.changePage(1);
+      await bank.toggleStar(); // star Q2
+
+      final starred = await open(scope: scope);
+      expect(starred.questions.map((q) => q.id), [1, 2]);
+      // Unstarring Q1 mid-session leaves Q1 on screen so it can still be
+      // answered or re-starred without shifting pages.
+      await starred.toggleStar();
+      expect(starred.starred(starred.current), isFalse);
+      expect(starred.questions.map((q) => q.id), [1, 2]);
+      await starred.submit(starred.current, ['A', 'C']);
+
+      // Unstar untouched Q2 mid-session and leave without answering it, then
+      // star Q3 in whole-bank practice.
+      await starred.changePage(1);
+      await starred.toggleStar();
+      expect(starred.questions.map((q) => q.id), [1, 2]);
+
+      await bank.changePage(2);
+      final thirdId = bank.current.id;
+      await bank.toggleStar(); // star third question (flashcard)
+
+      final resumed = await open(scope: scope);
+      expect(resumed.round!.id, starred.round!.id);
+      expect(resumed.questions.map((q) => q.id), [1, thirdId]);
+      expect(resumed.index, 1);
+      expect(resumed.current.id, thirdId);
+      expect(resumed.status(0), QuestionStatus.correct);
+      expect(resumed.status(1), QuestionStatus.unanswered);
+    },
+  );
 }

@@ -1815,30 +1815,6 @@ abstract class AppLocalizations {
   /// **'Starred ({count})'**
   String starredCount(int count);
 
-  /// No description provided for @noMistakes.
-  ///
-  /// In en, this message translates to:
-  /// **'No mistakes'**
-  String get noMistakes;
-
-  /// No description provided for @noMistakesMessage.
-  ///
-  /// In en, this message translates to:
-  /// **'Questions you miss in practice appear here.'**
-  String get noMistakesMessage;
-
-  /// No description provided for @noStarred.
-  ///
-  /// In en, this message translates to:
-  /// **'No starred questions'**
-  String get noStarred;
-
-  /// No description provided for @noStarredMessage.
-  ///
-  /// In en, this message translates to:
-  /// **'Star questions during practice to keep them here.'**
-  String get noStarredMessage;
-
   /// No description provided for @newTest.
   ///
   /// In en, this message translates to:
@@ -2768,12 +2744,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Start a new round for “{name}”? Earlier answers, scores and stars will be kept.'**
   String roundNewMessage(String name);
-
-  /// No description provided for @homeFilterAll.
-  ///
-  /// In en, this message translates to:
-  /// **'All'**
-  String get homeFilterAll;
 
   /// No description provided for @homeRoundStart.
   ///

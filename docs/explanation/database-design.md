@@ -190,7 +190,7 @@ Conversational history with the AI tutor. Sessions record settled scroll anchors
 
 ### 9. `practice_rounds`
 
-[PracticeRoundRepository](../../lib/data/repositories/practice_round_repository.dart) creates a round and its ordered items in one transaction. A partial unique index allows one active round per bank for each of whole-bank practice, each chapter, mistakes and starred questions. Selected sets resume by round ID and may coexist. Starting a replacement with an empty set leaves the current round intact.
+[PracticeRoundRepository](../../lib/data/repositories/practice_round_repository.dart) creates a round and its ordered items in one transaction. A partial unique index allows one active round per bank for each of whole-bank practice, each chapter, mistakes and starred questions. Selected sets resume by round ID and may coexist. Active live review rounds (`mistakes` and `starred` with `parentRoundId IS NULL`) reconcile untouched items against live review membership on open, list and startup lookup ([ADR-0028](../adr/0028-dynamic-review-rounds.md)); whole-bank, chapter, selected and explicitly repeated rounds (`parentRoundId IS NOT NULL`) stay fixed. Starting a replacement with an empty set leaves fixed active rounds intact.
 
 | Column | Type | Meaning |
 | :--- | :--- | :--- |
@@ -205,7 +205,7 @@ Conversational history with the AI tutor. Sessions record settled scroll anchors
 
 ### 10. `practice_round_items`
 
-The primary key is `(roundId, questionId)`. Each zero-based `position` is unique within the round. Changing a star or correcting a mistake elsewhere never changes the paper. `previousAttemptId` captures the comparison result at the start of the round. `attemptId` points to the result that counts toward this round. A pending item can hold a JSON array in `draft`.
+The primary key is `(roundId, questionId)`. Each zero-based `position` is unique within the round. For fixed papers (`book`, `chapter`, `selected`, archived rounds and explicit historical repeats), changing a star or correcting a mistake elsewhere never changes the paper. For an active live review round (`mistakes` or `starred` with `parentRoundId IS NULL`), items with any attempt recorded in the round stay anchored with their fixed `attemptId` and `previousAttemptId`; untouched items that leave the live set are pruned, surviving untouched items refresh `previousAttemptId`, and newly qualifying live items append at the end in book order. If pruning leaves only answered items the round completes automatically; if zero items remain the untouched round is deleted. A pending item can hold a JSON array in `draft`.
 
 Submission appends an attempt, assigns its ID, clears the draft and updates the round in one transaction. Resetting a question moves its result to the comparison slot and clears its current result. The old attempt stays in history. Flashcard reveals count toward completion. Accuracy divides correct results by graded results and remains absent when none have grades.
 

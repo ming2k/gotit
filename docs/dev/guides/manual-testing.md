@@ -15,7 +15,7 @@ Manual verification complements automated testing (`flutter test`, `flutter anal
 2. **`[INV-DB-01]` Relational Database Integrity**:
    The local SQLite database (`quiz.db`) enforces strict foreign keys (`PRAGMA foreign_keys = ON;`). Deleting a book must remove its nodes, live questions, practice records, stars and unfinished tests. Submitted tests retain their archived papers and associated assets.
 3. **`[INV-REVIEW-01]` Review Membership**
-   Library filters use the latest graded practice attempt for mistakes and explicit stars for favorites. Test submissions leave both sets unchanged.
+   Quick actions use the latest graded practice attempt for mistakes and explicit stars for favorites. Test submissions leave both sets unchanged.
 4. **`[INV-SEC-01]` Hardware Keystore Protection**:
    Sensitive credentials (AI API keys) must be sealed using platform-native hardware keystores (Android KeyStore AES-GCM / iOS Keychain) via `SecretStore`. Keys must never be stored in plaintext preferences, backups, logs, or crash reports.
 5. **`[INV-UI-01]` Tactile Physics & Feedback**:
@@ -256,7 +256,7 @@ Use physical Android and iOS phones with system haptics enabled. Record the devi
 1. On a fresh mixed bank, answer one choice correctly and reveal one card. Verify two studied items and 100% graded accuracy in Library and Book Detail. Check that the overview marks the card viewed. A card-only bank should omit accuracy.
 2. Type a fill-in response, change questions, then return. Verify that the text survives and no result appears until explicit submission. Check with the keyboard visible at 2× text scale in both languages.
 3. Complete the scope with at least one wrong answer. Read the last explanation before opening **Summary**. Verify the summary covers every saved result in this round, including work from before a restart.
-4. With two mistakes, choose **Retry mistakes from this round** from the last question. Check that the first question matches its number. Correct it and leave the second unanswered. Only the second mistake should remain under **Library → Mistakes** for this pair.
+4. With two mistakes, choose **Retry mistakes from this round** from the last question. Check that the first question matches its number. Correct it and leave the second unanswered. Only the second mistake should remain under **Quick Actions → Mistakes** for this pair.
 
 ### Suite 5: Practice and Test Isolation
 
@@ -349,20 +349,22 @@ Use physical Android and iOS phones with system haptics enabled. Record the devi
 
 ---
 
-### Suite 8: Library filters and round history
+### Suite 8: Library quick actions and round history
 
-#### Scenario 8.1: Starred round survives membership changes
+#### Scenario 8.1: Live review rounds sync pending items and keep answered work
 
-1. Star three questions in practice. Open **Library → Starred** and tap the bank. Check the round contains three questions and starts with zero studied.
-2. Answer one question and navigate to the second. Return to the bank's quick actions, preview **Starred** and remove all three stars. Check that the selection count drops to zero.
-3. Terminate the app and relaunch. Verify the same starred round opens at the second of three questions with one answer recorded. Return to Library and confirm **Starred** can still resume it.
-4. Complete the round. Verify its history still contains all three questions. New starred practice should require adding a star again.
+1. Star three questions in whole-bank practice (`Q1`, `Q2`, `Q3`). In **Library**, long-press the bank and tap **Starred**. Check the round contains three questions and starts with zero studied.
+2. Answer `Q1` and unstar `Q1`, then move to `Q2` without answering it. Return to **Library** and whole-bank practice: unstar `Q2` (untouched) and star a fourth question `Q4`.
+3. Terminate the app and relaunch, or return to **Library** and resume **Starred**. Verify the active starred round retained answered `Q1`, dropped untouched unstarred `Q2`, appended newly starred `Q4` (`Q1`, `Q3`, `Q4`), and kept the bookmark on the next surviving question (`Q3`).
+4. Remove the remaining stars (`Q3`, `Q4`) while leaving them untouched and return to **Library**. Verify the round auto-completes with only answered `Q1` (`1 / 1`) in **History**, leaving no stale active starred round. Starting a fresh starred round requires adding a star again.
+5. Repeat with **Mistakes**: answer one mistake, fix another untouched mistake in whole-bank practice, and create a new mistake in whole-bank practice. Verify the active mistakes round keeps the answered mistake, drops the fixed untouched mistake and appends the new mistake without changing the whole-bank round's recency order.
+6. From **History**, choose **Repeat same questions** on an earlier starred round after removing a star. Verify the repeated paper stays fixed with its original questions even while live stars are empty.
 
 #### Scenario 8.2: Correcting mistakes and previewing history
 
-1. Answer a question incorrectly in whole-bank practice and star it. In **Library → Mistakes**, open the bank. Check that the earlier choice and solution stay hidden until submission.
+1. Answer a question incorrectly in whole-bank practice and star it. In **Library**, open the bank’s quick actions and tap **Mistakes**. Check that the earlier choice and solution stay hidden until submission.
 2. Answer correctly and verify the current response, solution and prior response. Return to Library. The question leaves pending mistakes and stays starred. Check the original round still shows the wrong response.
-3. Preview **Mistakes** in quick actions. Verify the corrected question appears with both responses and their source rounds. Browsing changes neither progress nor the active practice position.
+3. Tap the eye icon beside **Mistakes** in quick actions. Verify the corrected question appears with both responses and their source rounds. Browsing changes neither progress nor the active practice position.
 4. Repeat with a test submission. Check that the grade affects only the test paper.
 
 #### Scenario 8.3: Repeat, compare and archive
@@ -426,13 +428,13 @@ Use physical Android and iOS phones with system haptics enabled. Record the devi
 
 1. On a disposable bank, try swiping its Library card and open its quick actions. Check that neither offers deletion.
 2. Open the bank's details menu and choose **Delete Question Bank**. Verify the dialog names the bank. Cancel and check that every round remains accessible.
-3. Repeat and confirm. Verify the bank disappears from all filters and submitted test papers remain readable.
+3. Repeat and confirm. Verify the bank disappears from the Library and submitted test papers remain readable.
 
 #### Scenario 10.3: Reset All Data & Cold Cleanup
 - **Action**:
   1. In **Settings** → **Data & Storage**, tap **Reset All Data**.
   2. Confirm in the destructive dialog.
-  3. Return to **Library** and check all three filters.
+  3. Return to **Library** and verify the bank list is empty.
 - **Expected Outcome**:
   - All books, sessions, answers, test history, and stars are purged cleanly.
   - All tabs display their respective empty states without crashes or residual artifacts.
@@ -474,7 +476,7 @@ Use physical Android and iOS phones with system haptics enabled. Record the devi
 1. Install a 1.0.x build (schema v1). Answer several questions, bookmark one question, add a different question to a collection, practice part of a collection, and submit a simulated test.
 2. Install the new build without uninstalling.
 3. Verify the app opens normally and every answer, submitted test, and AI chat is still present.
-4. Verify both the bookmarked and the collected question appear under **Library → Starred**, and the Library card's answered count matches the questions actually answered.
+4. Verify both the bookmarked and the collected question appear under **Quick Actions → Starred**, and the Library card's answered count matches the questions actually answered.
 5. Verify the whole-book practice position resumes where it was; the collection's practice position is no longer offered.
 6. Delete the source book and verify the submitted test remains readable in **Test History** with its archived questions intact.
 7. Repeat the upgrade with a v4 library containing active whole-bank and chapter positions. Check that the existing scopes show round 1 and retain their positions. The next round should be numbered 2 and start at zero progress. A bookmark with no saved answers should show a compact card without a progress bar.
@@ -484,7 +486,7 @@ Use physical Android and iOS phones with system haptics enabled. Record the devi
 
 1. With a 1.0.x build (schema v1), export a backup that includes a bookmarked question.
 2. On the new build, restore it from **Settings → Data & Storage → Restore from Backup**.
-3. Verify the restore succeeds, and the bookmarked question appears under **Library → Starred**.
+3. Verify the restore succeeds, and the bookmarked question appears under **Quick Actions → Starred**.
 4. Verify a backup produced by a newer build is rejected with a message asking to update the app, and the library is unchanged.
 
 ### Scenario 5.5: Interrupted Import Reconciliation
@@ -533,7 +535,7 @@ Before certifying a release candidate for production deployment, verify all gate
 - [ ] **Dark & Light Mode**: Verified visual contrast and typography across both modes.
 - [ ] **Hardware Security**: Verified an API key persists through app restart, is absent from every SharedPreferences value, and survives provider switching without a plaintext copy.
 - [ ] **Package Import**: Verified `.ezp` question banks import cleanly with image assets, duplicate imports are idempotent, and a corrupt archive leaves no book row.
-- [ ] **Review Loop**: Scenarios 8.1–8.3 and 9.1–9.2 pass: rounds survive restarts and membership changes, mistakes leave the set when answered correctly, scoped resume positions stay independent, and tests grade only on submit.
+- [ ] **Review Loop**: Scenarios 8.1–8.3 and 9.1–9.2 pass: live review rounds retain answered work while syncing pending changes, fixed repeats preserve their original papers, mistakes leave the set when answered correctly, scoped resume positions stay independent, and tests grade only on submit.
 - [ ] **Backup Round-Trip**: Export a `.gotitbackup`, mutate the library, restore the backup, and verify banks, answers, starred questions, test history, AI history, and package images are exactly restored.
 - [ ] **Upgrade Preservation**: Scenarios 5.3, 5.4 and 5.7 pass. A v1 database and backup upgrade to v5 with bookmarks, stars and submitted test papers preserved. The previous signed release upgrades in place.
 - [ ] **Localization**: Switch between System, English, and 中文; verify navigation, settings, practice, review, test, and dialogs update immediately.

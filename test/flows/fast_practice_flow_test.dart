@@ -12,6 +12,7 @@ import 'package:gotit/data/models/practice_scope.dart';
 import 'package:gotit/data/repositories/practice_round_repository.dart';
 import 'package:gotit/data/models/question.dart';
 import 'package:gotit/data/models/study_session.dart';
+import 'package:gotit/data/models/user_answer.dart';
 import 'package:gotit/data/repositories/book_repository.dart';
 import 'package:gotit/data/repositories/review_repository.dart';
 import 'package:gotit/data/repositories/question_repository.dart';
@@ -314,8 +315,20 @@ void main() {
           2,
           const ReviewScope(ReviewSet.starred),
         );
-        await rounds.savePosition(paper!.round.id, 1);
-        // The original paper stays resumable even when the live set shrinks.
+        await rounds.submit(
+          paper!.round.id,
+          const UserAnswer(
+            bookId: 2,
+            questionId: 201,
+            responses: ['A'],
+            isCorrect: true,
+            answeredAt: 1,
+          ),
+        );
+        await rounds.savePosition(paper.round.id, 1);
+        // Removing a star keeps answered 201, prunes untouched 202 and advances
+        // the bookmark to the next surviving question (203).
+        await reviewRepo.setStarred(2, 201, false);
         await reviewRepo.setStarred(2, 202, false);
         savedRound = (await rounds.mostRecentActive())!;
       });
@@ -334,10 +347,10 @@ void main() {
       });
       await tester.pumpAndSettle();
 
-      // Directly landed on PracticeScreen at Book 2, Question 2 / 3 (index 1)
+      // Directly landed on PracticeScreen at Book 2, Question 2 / 2 (OS Q3)
       expect(find.byType(PracticeScreen), findsOneWidget);
-      expect(find.text('2 / 3'), findsOneWidget);
-      expect(find.textContaining('OS Q2'), findsOneWidget);
+      expect(find.text('2 / 2'), findsOneWidget);
+      expect(find.textContaining('OS Q3'), findsOneWidget);
 
       // Navigate back to Library; must stay on Library without re-jumping
       await tester.tap(find.byType(BackButton));

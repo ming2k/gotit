@@ -25,7 +25,6 @@ abstract final class AppKeys {
       ValueKey('practice_attempt_$id');
   static const practiceHistoryRetry = Key('practice_history_retry');
 
-  static const homeFilterAll = Key('home_filter_all');
   static const sheetClose = Key('sheet_close');
   static const sheetExportBank = Key('sheet_export_bank');
   static const sheetStartMistakes = Key('sheet_start_mistakes');
@@ -197,10 +196,6 @@ abstract final class AppKeys {
     'test_practice_mistakes_button',
   );
   static const testFinishButton = Key('test_finish_button');
-
-  // ── Library filters ────────────────────────────────────────────────────────
-  static const reviewSegmentMistakes = Key('review_segment_mistakes');
-  static const reviewSegmentStarred = Key('review_segment_starred');
 
   // ── Practice Modal Sheets (Node Picker, Overview) ────────────────────────
   static const nodePickerCloseButton = Key('node_picker_close_button');

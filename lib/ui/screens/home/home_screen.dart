@@ -22,13 +22,12 @@ import '../../common/error_state.dart';
 import '../../common/app_card.dart';
 import '../../common/round_labels.dart';
 import '../../common/round_tile.dart';
-import '../../common/study_controls.dart';
 import '../book_detail/book_detail_screen.dart';
 import '../practice/practice_screen.dart';
 import 'import_feedback.dart';
 
-/// Each card opens its most recent active round, scoped to the selected
-/// filter. Long press or use the overflow button for other scopes and preview.
+/// Each card resumes its most recent active round. Long press or use the
+/// overflow button for other scopes and preview.
 class HomeScreen extends StatefulWidget {
   final BookRepository bookRepository;
   final ReviewRepository? reviewRepository;
@@ -79,7 +78,6 @@ class _HomeScreenState extends State<HomeScreen> {
   final _summaryRevision = ValueNotifier<int>(0);
   int _generation = 0;
   bool _summariesReady = false;
-  ReviewSet? _filter;
 
   List<Book> _books = [];
   // Search replaces the visible list, but the title always counts the library.
@@ -220,7 +218,6 @@ class _HomeScreenState extends State<HomeScreen> {
     );
     if (!mounted || results == null || results.isEmpty) return;
     if (results.any((result) => result.isSuccess || result.isDuplicate)) {
-      _filter = null;
       if (_searchQuery.isNotEmpty) {
         _closeSearch();
       } else {
@@ -650,76 +647,11 @@ class _HomeScreenState extends State<HomeScreen> {
       );
     }
 
-    final filter = _filter;
-    final scope = filter == null ? null : ReviewScope(filter);
-    final visible = [
-      for (final book in _books)
-        if (filter == null ||
-            (_counts[book.id]?.of(filter) ?? 0) > 0 ||
-            _activeFor(book.id, scope) != null)
-          book,
-    ];
-    final mistakes = filter == ReviewSet.mistakes;
-    final strings = context.l10n;
     return ListView.builder(
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.only(top: 4, bottom: 20),
-      itemCount: visible.isEmpty ? 2 : visible.length + 1,
-      itemBuilder: (context, index) {
-        if (index == 0) return _buildFilters();
-        if (visible.isEmpty) {
-          if (_searchQuery.isNotEmpty) {
-            return EmptyState(
-              icon: AppIcons.noResults,
-              title: strings.noResults(_searchQuery),
-              message: strings.tryDifferentSearch,
-            );
-          }
-          return EmptyState(
-            icon: mistakes ? AppIcons.complete : AppIcons.star,
-            title: mistakes ? strings.noMistakes : strings.noStarred,
-            message: mistakes
-                ? strings.noMistakesMessage
-                : strings.noStarredMessage,
-          );
-        }
-        return _buildBookCard(visible[index - 1], scope);
-      },
-    );
-  }
-
-  Widget _buildFilters() {
-    var mistakes = 0;
-    var starred = 0;
-    for (final book in _books) {
-      final counts = _counts[book.id] ?? ReviewCounts.empty;
-      mistakes += counts.mistakes;
-      starred += counts.starred;
-    }
-    final strings = context.l10n;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-      child: StudyChoices<ReviewSet?>(
-        selected: _filter,
-        options: [
-          StudyOption(
-            key: AppKeys.homeFilterAll,
-            value: null,
-            label: strings.homeFilterAll,
-          ),
-          StudyOption(
-            key: AppKeys.reviewSegmentMistakes,
-            value: ReviewSet.mistakes,
-            label: '${strings.reviewMistakes} ($mistakes)',
-          ),
-          StudyOption(
-            key: AppKeys.reviewSegmentStarred,
-            value: ReviewSet.starred,
-            label: '${strings.reviewStarred} ($starred)',
-          ),
-        ],
-        onChanged: (value) => setState(() => _filter = value),
-      ),
+      itemCount: _books.length,
+      itemBuilder: (context, index) => _buildBookCard(_books[index]),
     );
   }
 
@@ -743,32 +675,25 @@ class _HomeScreenState extends State<HomeScreen> {
     ].join(' · ');
   }
 
-  Widget _buildBookCard(Book book, ReviewScope? filter) {
+  Widget _buildBookCard(Book book) {
     final theme = Theme.of(context);
     final strings = context.l10n;
-    final round = _activeFor(book.id, filter);
-    final scope = round?.scope ?? filter ?? const BookScope();
+    final round = _activeFor(book.id, null);
+    final scope = round?.scope ?? const BookScope();
     final last = _lastNumbers[(book.id, scope)];
-    // Never divide a saved round's progress by a changing live set size.
-    final total =
-        round?.totalQuestions ??
-        (filter == null
-            ? book.totalQuestions
-            : _counts[book.id]!.of(filter.set));
+    // Active rounds own their total, including answered items that later left
+    // a live review set and fixed repeats of historical papers.
+    final total = round?.totalQuestions ?? book.totalQuestions;
     final progress =
-        round?.progress ??
-        (filter == null && last == null ? _progressSummaries[book.id] : null);
+        round?.progress ?? (last == null ? _progressSummaries[book.id] : null);
     final studied = progress?.studiedCount ?? 0;
     final muted = theme.textTheme.bodySmall?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
     final lastActivity = progress?.lastAnsweredAt ?? 0;
     final meta = [
-      if (filter == null) ...[
-        strings.chapterCount(book.totalNodes),
-        strings.questionCount(book.totalQuestions),
-      ] else
-        strings.questionCount(total),
+      strings.chapterCount(book.totalNodes),
+      strings.questionCount(book.totalQuestions),
       if (studied > 0 && lastActivity > 0) context.relativeTime(lastActivity),
     ].join(' · ');
 

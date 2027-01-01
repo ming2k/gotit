@@ -47,6 +47,11 @@ final class PracticeRound {
   /// numbering and comparison rules apply to every practice round.
   final bool isLegacy;
   final PracticeProgress progress;
+
+  /// Active mistakes and starred rounds sync untouched items with live review
+  /// membership. Explicit repeats of a historical paper stay fixed.
+  bool get isLiveReview =>
+      isActive && scope is ReviewScope && parentRoundId == null;
 }
 
 final class RoundPaper {

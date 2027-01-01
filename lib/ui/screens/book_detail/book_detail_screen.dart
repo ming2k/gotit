@@ -669,7 +669,8 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
 
   Widget _activeCard(PracticeRound round) {
     final l10n = context.l10n;
-    // Live membership may reach zero while this frozen paper is active.
+    // Live membership may reach zero while a fixed repeat or reset item keeps
+    // this round active.
     final canStartNew = switch (round.scope) {
       QuestionIdsScope() => false,
       ReviewScope(:final set) => _reviewCounts.of(set) > 0,

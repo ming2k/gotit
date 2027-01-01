@@ -384,7 +384,10 @@ void main() {
       expect(find.byKey(AppKeys.sheetStartPractice), findsOneWidget);
       expect(find.byKey(AppKeys.sheetPreviewFlashcards), findsOneWidget);
       expect(find.byKey(AppKeys.sheetViewDetails), findsOneWidget);
-      expect(find.text('Preview'), findsNWidgets(3));
+      expect(find.text('Preview'), findsNothing);
+      expect(find.byTooltip('Preview Entire Question Bank'), findsOneWidget);
+      expect(find.byTooltip('Preview Mistakes'), findsOneWidget);
+      expect(find.byTooltip('Preview Starred'), findsOneWidget);
       expect(find.text('Mistakes'), findsOneWidget);
       expect(find.text('Starred'), findsOneWidget);
       for (final key in [
@@ -557,14 +560,13 @@ void main() {
     expect(find.text('2/2 studied · 1/1 correct (100%)'), findsOneWidget);
   });
 
-  testWidgets('filters combine bank search and live counts across banks', (
+  testWidgets('review actions use the selected bank after search', (
     tester,
   ) async {
     await tester.runAsync(() async {
-      for (final id in [1, 2]) {
-        await seedBank(id);
-        await reviews.setStarred(id, id * 10 + 1, true);
-      }
+      await seedBank(1);
+      await seedBank(2);
+      await reviews.setStarred(2, 21, true);
       await userAnswerRepo.saveUserAnswer(
         1,
         12,
@@ -572,98 +574,189 @@ void main() {
       );
     });
     await pumpHomeScreen(tester);
-    expect(find.text('Mistakes (1)'), findsOneWidget);
-    expect(find.text('Starred (2)'), findsOneWidget);
-    await tester.tap(find.byKey(AppKeys.reviewSegmentMistakes));
-    await tester.pumpAndSettle();
-    expect(find.byKey(AppKeys.bookCard(1)), findsOneWidget);
-    expect(find.byKey(AppKeys.bookCard(2)), findsNothing);
-    expectLibraryCount(tester, 2);
-
     await tester.tap(find.byKey(AppKeys.homeSearchButton));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(AppKeys.homeSearchField), 'Bank 2');
     await tester.pumpAndSettle();
-    expect(find.byKey(AppKeys.bookCard(2)), findsNothing);
-    expect(find.text('Starred (1)'), findsOneWidget);
-    await tester.tap(find.byKey(AppKeys.reviewSegmentStarred));
+    expect(find.byKey(AppKeys.bookCard(1)), findsNothing);
+    await tester.tap(find.byKey(AppKeys.bookQuickActions(2)));
     await tester.pumpAndSettle();
-    expect(find.byKey(AppKeys.bookCard(2)), findsOneWidget);
-    await tester.tap(find.byKey(AppKeys.homeCloseSearchButton));
-    await tester.pumpAndSettle();
-    expect(find.byKey(AppKeys.bookCard(1)), findsOneWidget);
-    expect(find.byKey(AppKeys.bookCard(2)), findsOneWidget);
-    expect(find.text('Starred (2)'), findsOneWidget);
+    expect(
+      tester.widget<RoundTile>(find.byKey(AppKeys.sheetStartMistakes)).total,
+      0,
+    );
+    expect(
+      tester.widget<RoundTile>(find.byKey(AppKeys.sheetStartStarred)).total,
+      1,
+    );
   });
 
-  testWidgets('a frozen round survives removing all live stars and refresh', (
-    tester,
-  ) async {
-    final refresh = ValueNotifier(0);
-    addTearDown(refresh.dispose);
-    late int roundId;
-    await tester.runAsync(() async {
-      await seedBank(1);
-      await rounds.open(1, const BookScope());
-      await reviews.setStarred(1, 11, true);
-      await reviews.setStarred(1, 12, true);
-      final paper = await rounds.open(1, const ReviewScope(ReviewSet.starred));
-      roundId = paper!.round.id;
-      await rounds.submit(
-        roundId,
-        const UserAnswer(
-          bookId: 1,
-          questionId: 11,
-          responses: ['A'],
-          isCorrect: false,
-          answeredAt: 1,
-        ),
+  testWidgets(
+    'a live review round syncs additions and auto-completes on refresh',
+    (tester) async {
+      final refresh = ValueNotifier(0);
+      addTearDown(refresh.dispose);
+      late int roundId;
+      await tester.runAsync(() async {
+        await seedBank(1);
+        await QuestionRepository(appDb).insertQuestion(
+          multiSelectQuestion.copyWith(
+            id: 13,
+            bookId: 1,
+            nodeId: '',
+            sortOrder: 3,
+            content: 'Bank 1 question 3',
+          ),
+        );
+        await db.update('books', {'totalQuestions': 3}, where: 'id = 1');
+        await rounds.open(1, const BookScope());
+        await reviews.setStarred(1, 11, true);
+        await reviews.setStarred(1, 12, true);
+        final paper = await rounds.open(
+          1,
+          const ReviewScope(ReviewSet.starred),
+        );
+        roundId = paper!.round.id;
+        await rounds.submit(
+          roundId,
+          const UserAnswer(
+            bookId: 1,
+            questionId: 11,
+            responses: ['A'],
+            isCorrect: false,
+            answeredAt: 1,
+          ),
+        );
+      });
+      await pumpHomeScreen(tester, refreshSignal: refresh);
+      expect(find.text('Starred · Round 1'), findsOneWidget);
+      expect(find.text('1 / 2 completed'), findsOneWidget);
+
+      // Starring a new question updates the active review round total on refresh.
+      await tester.runAsync(() => reviews.setStarred(1, 13, true));
+      refresh.value++;
+      await tester.pumpAndSettle();
+      expect(find.text('1 / 3 completed'), findsOneWidget);
+
+      await tester.tap(find.byKey(AppKeys.bookQuickActions(1)));
+      await tester.pumpAndSettle();
+      final expanded = tester.widget<RoundTile>(
+        find.byKey(AppKeys.sheetStartStarred),
       );
-    });
-    await pumpHomeScreen(tester, refreshSignal: refresh);
-    expect(find.text('Starred · Round 1'), findsOneWidget);
-    expect(find.text('1 / 2 completed'), findsOneWidget);
-    await tester.tap(find.byKey(AppKeys.reviewSegmentStarred));
-    await tester.pumpAndSettle();
-    await tester.runAsync(() async {
-      await reviews.setStarred(1, 11, false);
-      await reviews.setStarred(1, 12, false);
-    });
-    refresh.value++;
-    await tester.pumpAndSettle();
-    expect(find.text('Starred (0)'), findsOneWidget);
-    expect(find.text('1 / 2 completed'), findsOneWidget);
-    await tester.tap(find.byKey(AppKeys.bookQuickActions(1)));
-    await tester.pumpAndSettle();
-    final row = tester.widget<RoundTile>(find.byKey(AppKeys.sheetStartStarred));
-    expect(row.onTap, isNotNull);
-    expect(row.actionLabel, 'Continue');
-    expect(row.onPreview, isNull);
-    expect(row.total, 2);
-    expect(row.progress.studiedCount, 1);
-    // Returning from another tab can change live stars while this sheet
-    // remains on the Library navigator. The frozen total stays the same.
-    await tester.runAsync(() => reviews.setStarred(1, 11, true));
-    refresh.value++;
-    await tester.pumpAndSettle();
-    final updated = tester.widget<RoundTile>(
-      find.byKey(AppKeys.sheetStartStarred),
-    );
-    expect(updated.onPreview, isNotNull);
-    expect(updated.total, 2);
-    expect(updated.progress.studiedCount, 1);
-    await tester.tap(find.byKey(AppKeys.sheetClose));
-    await tester.pumpAndSettle();
-    await tester.runAsync(() async {
-      await tester.tap(find.byKey(AppKeys.bookCard(1)));
-      await tester.pump();
-      await Future<void>.delayed(const Duration(milliseconds: 200));
-    });
-    await tester.pumpAndSettle();
-    final screen = tester.widget<PracticeScreen>(find.byType(PracticeScreen));
-    expect(screen.roundId, roundId);
-    expect(screen.scope, const ReviewScope(ReviewSet.starred));
-  });
+      expect(expanded.onTap, isNotNull);
+      expect(expanded.actionLabel, 'Continue');
+      expect(expanded.total, 3);
+      expect(expanded.progress.studiedCount, 1);
+
+      // Removing all live stars prunes untouched items (12, 13) and auto-completes
+      // round 1 with answered item 11, disabling the sheet row immediately.
+      await tester.runAsync(() async {
+        for (final id in [11, 12, 13]) {
+          await reviews.setStarred(1, id, false);
+        }
+      });
+      refresh.value++;
+      await tester.pumpAndSettle();
+      final completed = tester.widget<RoundTile>(
+        find.byKey(AppKeys.sheetStartStarred),
+      );
+      expect(completed.onTap, isNull);
+      expect(completed.onPreview, isNull);
+      expect(completed.total, 0);
+      final persisted = await tester.runAsync(() => rounds.read(roundId));
+      expect(persisted!.round.isCompleted, isTrue);
+      expect(persisted.questionIds, [11]);
+
+      // Starring again cleanly offers Round 2.
+      final strings = tester
+          .element(find.byKey(AppKeys.sheetStartStarred))
+          .l10n;
+      await tester.runAsync(() => reviews.setStarred(1, 12, true));
+      refresh.value++;
+      await tester.pumpAndSettle();
+      final next = tester.widget<RoundTile>(
+        find.byKey(AppKeys.sheetStartStarred),
+      );
+      expect(next.label, 'Starred · Round 2');
+      expect(next.actionLabel, strings.roundNew);
+      expect(next.total, 1);
+      expect(next.onPreview, isNotNull);
+    },
+  );
+
+  testWidgets(
+    'a repeated review paper survives removing all live stars and refresh',
+    (tester) async {
+      final refresh = ValueNotifier(0);
+      addTearDown(refresh.dispose);
+      late int repeatId;
+      await tester.runAsync(() async {
+        await seedBank(1);
+        await reviews.setStarred(1, 11, true);
+        await reviews.setStarred(1, 12, true);
+        final first = (await rounds.open(
+          1,
+          const ReviewScope(ReviewSet.starred),
+        ))!;
+        for (final id in first.questionIds) {
+          await rounds.submit(
+            first.round.id,
+            UserAnswer(
+              bookId: 1,
+              questionId: id,
+              responses: const ['A'],
+              isCorrect: false,
+              answeredAt: 1,
+            ),
+          );
+        }
+        final repeat = (await rounds.open(
+          1,
+          const ReviewScope(ReviewSet.starred),
+          fresh: true,
+          parentRoundId: first.round.id,
+          questionIds: first.questionIds,
+        ))!;
+        repeatId = repeat.round.id;
+        await rounds.submit(
+          repeatId,
+          const UserAnswer(
+            bookId: 1,
+            questionId: 11,
+            responses: ['A'],
+            isCorrect: false,
+            answeredAt: 2,
+          ),
+        );
+        await reviews.setStarred(1, 11, false);
+        await reviews.setStarred(1, 12, false);
+      });
+      await pumpHomeScreen(tester, refreshSignal: refresh);
+      expect(find.text('Starred · Round 2'), findsOneWidget);
+      expect(find.text('1 / 2 completed'), findsOneWidget);
+      await tester.tap(find.byKey(AppKeys.bookQuickActions(1)));
+      await tester.pumpAndSettle();
+      final row = tester.widget<RoundTile>(
+        find.byKey(AppKeys.sheetStartStarred),
+      );
+      expect(row.onTap, isNotNull);
+      expect(row.actionLabel, 'Continue');
+      expect(row.onPreview, isNull);
+      expect(row.total, 2);
+      expect(row.progress.studiedCount, 1);
+      await tester.tap(find.byKey(AppKeys.sheetClose));
+      await tester.pumpAndSettle();
+      await tester.runAsync(() async {
+        await tester.tap(find.byKey(AppKeys.bookCard(1)));
+        await tester.pump();
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+      });
+      await tester.pumpAndSettle();
+      final screen = tester.widget<PracticeScreen>(find.byType(PracticeScreen));
+      expect(screen.roundId, repeatId);
+      expect(screen.scope, const ReviewScope(ReviewSet.starred));
+    },
+  );
 
   testWidgets('a completed paper offers the next round without starting it', (
     tester,
@@ -722,7 +815,6 @@ void main() {
       }
     });
     await pumpHomeScreen(tester);
-    expect(find.text('Mistakes (0)'), findsOneWidget);
     await tester.tap(find.byKey(AppKeys.bookQuickActions(1)));
     await tester.pumpAndSettle();
     final row = tester.widget<RoundTile>(
@@ -761,7 +853,7 @@ void main() {
         expectLibraryCount(tester, 0);
       });
 
-      testWidgets('round drawer and filters remain reachable ($variant)', (
+      testWidgets('round drawer actions remain reachable ($variant)', (
         tester,
       ) async {
         await tester.runAsync(() async {
@@ -775,17 +867,6 @@ void main() {
           locale: locale,
           surface: compactPhoneSize,
         );
-        for (final key in [
-          AppKeys.homeFilterAll,
-          AppKeys.reviewSegmentMistakes,
-          AppKeys.reviewSegmentStarred,
-        ]) {
-          final control = find.byKey(key);
-          expect(
-            tester.getSize(control).shortestSide,
-            greaterThanOrEqualTo(48),
-          );
-        }
         final more = find.byKey(AppKeys.bookQuickActions(1));
         await tester.ensureVisible(more);
         await tester.pumpAndSettle();

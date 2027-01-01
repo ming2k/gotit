@@ -22,6 +22,7 @@ import 'package:gotit/l10n/l10n.dart';
 import 'package:gotit/platform/app_capabilities.dart';
 import 'package:gotit/platform/app_paths.dart';
 import 'package:gotit/platform/file_dialog.dart';
+import 'package:gotit/ui/common/round_tile.dart';
 import 'package:gotit/ui/screens/book_detail/book_detail_screen.dart';
 import 'package:gotit/ui/screens/home/home_screen.dart';
 import 'package:gotit/ui/screens/practice/practice_screen.dart';
@@ -223,20 +224,15 @@ void main() {
   Widget testHubScreen() =>
       TestHubScreen(bookRepository: bookRepo, sessionRepository: sessionRepo);
 
-  testWidgets('Review shows focused empty states for Mistakes and Starred', (
-    tester,
-  ) async {
+  testWidgets('empty review sets disable practice and preview', (tester) async {
     await tester.runAsync(seedBook);
     await pump(tester, library());
-
-    expect(find.text('Mistakes (0)'), findsOneWidget);
-    expect(find.text('Starred (0)'), findsOneWidget);
-    await tapAndWait(tester, find.byKey(AppKeys.reviewSegmentMistakes));
-    expect(find.text('No mistakes'), findsOneWidget);
-    expect(find.byKey(AppKeys.bookCard(1)), findsNothing);
-
-    await tapAndWait(tester, find.byKey(AppKeys.reviewSegmentStarred));
-    expect(find.text('No starred questions'), findsOneWidget);
+    await tapAndWait(tester, find.byKey(AppKeys.bookQuickActions(1)));
+    for (final key in [AppKeys.sheetStartMistakes, AppKeys.sheetStartStarred]) {
+      final tile = tester.widget<RoundTile>(find.byKey(key));
+      expect(tile.onTap, isNull);
+      expect(tile.onPreview, isNull);
+    }
   });
 
   testWidgets(
@@ -253,13 +249,8 @@ void main() {
       });
       await pump(tester, library());
 
-      expect(find.text('Mistakes (1)'), findsOneWidget);
-      expect(find.text('Starred (1)'), findsOneWidget);
-      await tapAndWait(tester, find.byKey(AppKeys.reviewSegmentMistakes));
-      expect(find.byKey(AppKeys.bookCard(1)), findsOneWidget);
-
-      await tapAndWait(tester, find.byKey(AppKeys.bookCard(1)));
-
+      await tapAndWait(tester, find.byKey(AppKeys.bookQuickActions(1)));
+      await tapAndWait(tester, find.byKey(AppKeys.sheetStartMistakes));
       expect(find.byType(PracticeScreen), findsOneWidget);
       expect(find.text('1 / 1'), findsOneWidget);
       expect(find.textContaining('Chem Q2'), findsOneWidget);
@@ -270,23 +261,22 @@ void main() {
     },
   );
 
-  testWidgets('Starred segment opens practice on starred questions only', (
-    tester,
-  ) async {
-    await tester.runAsync(() async {
-      await seedBook();
-      await reviewRepo.setStarred(1, 1, true);
-    });
-    await pump(tester, library());
+  testWidgets(
+    'Starred drawer action opens practice on starred questions only',
+    (tester) async {
+      await tester.runAsync(() async {
+        await seedBook();
+        await reviewRepo.setStarred(1, 1, true);
+      });
+      await pump(tester, library());
 
-    await tapAndWait(tester, find.byKey(AppKeys.reviewSegmentStarred));
-    expect(find.byKey(AppKeys.bookCard(1)), findsOneWidget);
-
-    await tapAndWait(tester, find.byKey(AppKeys.bookCard(1)));
-    expect(find.byType(PracticeScreen), findsOneWidget);
-    expect(find.text('1 / 1'), findsOneWidget);
-    expect(find.textContaining('Chem Q1'), findsOneWidget);
-  });
+      await tapAndWait(tester, find.byKey(AppKeys.bookQuickActions(1)));
+      await tapAndWait(tester, find.byKey(AppKeys.sheetStartStarred));
+      expect(find.byType(PracticeScreen), findsOneWidget);
+      expect(find.text('1 / 1'), findsOneWidget);
+      expect(find.textContaining('Chem Q1'), findsOneWidget);
+    },
+  );
 
   testWidgets('Starring in practice is stored apart from answers', (
     tester,

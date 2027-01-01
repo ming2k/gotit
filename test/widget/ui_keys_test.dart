@@ -244,9 +244,6 @@ void main() {
         AppKeys.homeSearchButton: AppIcons.search,
         AppKeys.homeImportButton: AppIcons.importFile,
       });
-      expect(find.byKey(AppKeys.homeFilterAll), findsOneWidget);
-      expect(find.byKey(AppKeys.reviewSegmentMistakes), findsOneWidget);
-      expect(find.byKey(AppKeys.reviewSegmentStarred), findsOneWidget);
       expect(find.byKey(AppKeys.bookCard(1)), findsOneWidget);
       expect(find.byKey(AppKeys.bookQuickActions(1)), findsOneWidget);
 

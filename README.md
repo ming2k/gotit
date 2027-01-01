@@ -21,7 +21,7 @@ chosen provider may charge you for requests.
 - **Localized Interface**: English and Simplified Chinese through Flutter's `gen-l10n` pipeline, with English fallback.
 - **Study Modes**:
   - **Practice** saves each round’s question order, answers, drafts and position. Resume a bank, chapter or selection independently. Flashcards count toward progress and stay out of graded accuracy.
-  - **Library** filters banks by **All**, **Mistakes** and **Starred**. Open a bank’s details to review earlier rounds, repeat the same questions and compare results.
+  - In **Library**, long-press a bank to practice or preview the whole bank, **Mistakes** or **Starred**. Open a bank’s details to review earlier rounds, repeat the same questions and compare results.
   - **Tests** let you choose a question count and resume a timed paper for a question bank or chapter. The timer pauses in the background.
   - **Preview** shows solutions and answer history without changing practice progress.
 - **Package Management**: Import question banks from `.ezp` (Easy Quiz Package) files with image asset extraction.

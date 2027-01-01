@@ -12,8 +12,13 @@ import '../models/user_answer.dart';
 import 'review_repository.dart';
 import 'user_answer_repository.dart';
 
-/// Stores a fixed ordered question set and one current answer per member.
-/// Attempts are immutable. Resetting a member only detaches its result.
+/// Persists practice rounds, ordered items, drafts and immutable attempts.
+///
+/// Whole-bank, chapter, selected and explicitly repeated papers keep fixed
+/// membership. Active live review rounds (`mistakes` and `starred` without a
+/// `parentRoundId`) retain answered or reset items while syncing untouched
+/// items with current review membership (ADR-0028). Resetting a member only
+/// detaches its result.
 final class PracticeRoundRepository {
   PracticeRoundRepository(this._db);
 
@@ -93,35 +98,208 @@ final class PracticeRoundRepository {
     return rows.map(_summary).toList();
   }
 
+  /// Reconciles active live review rounds (`mistakes` and `starred` without a
+  /// `parentRoundId`) against current review membership.
+  ///
+  /// Items with any attempt recorded in the round stay anchored so completed
+  /// work and reset items are never discarded. Untouched items that leave the
+  /// live set are pruned, untouched surviving items refresh their comparison
+  /// pointer, and newly qualifying questions are appended in book order. Never
+  /// updates `lastActiveAt` so background work in another scope cannot hijack
+  /// resume ordering. Empty untouched rounds are deleted.
+  static Future<void> _syncActiveReviewRounds(
+    DatabaseExecutor db, {
+    int? bookId,
+  }) async {
+    final where = <String>[
+      "status = 'active'",
+      "scopeType IN ('mistakes', 'starred')",
+      'parentRoundId IS NULL',
+      if (bookId != null) 'bookId = ?',
+    ];
+    final rounds = await db.query(
+      'practice_rounds',
+      columns: ['id', 'bookId', 'scopeType', 'currentIndex', 'totalQuestions'],
+      where: where.join(' AND '),
+      whereArgs: [?bookId],
+    );
+    if (rounds.isEmpty) return;
+    final now = _now;
+    for (final row in rounds) {
+      await _syncReviewRound(db, row, now);
+    }
+  }
+
+  static Future<void> _syncReviewRound(
+    DatabaseExecutor db,
+    Map<String, Object?> round,
+    int now,
+  ) async {
+    final roundId = round['id'] as int;
+    final bookId = round['bookId'] as int;
+    final set = ReviewSet.values.byName(round['scopeType'] as String);
+    final oldIndex = round['currentIndex'] as int;
+    final oldTotal = round['totalQuestions'] as int;
+    final existing = await db.rawQuery(
+      '''
+      SELECT i.questionId, i.position, i.attemptId, i.previousAttemptId,
+             EXISTS (
+               SELECT 1 FROM answer_attempts a
+               WHERE a.roundId = i.roundId AND a.questionId = i.questionId
+             ) AS hasRoundAttempt,
+             (
+               SELECT MAX(a.id) FROM answer_attempts a
+               WHERE a.questionId = i.questionId
+             ) AS latestAttemptId
+      FROM practice_round_items i
+      WHERE i.roundId = ?
+      ORDER BY i.position
+      ''',
+      [roundId],
+    );
+    final liveIds = await _questionIds(db, bookId, ReviewScope(set), null);
+    final liveSet = liveIds.toSet();
+
+    final kept = <Map<String, Object?>>[];
+    final keptIds = <int>{};
+    final removedIds = <int>[];
+    var hasStalePrevious = false;
+    for (final row in existing) {
+      final id = row['questionId'] as int;
+      final anchored = row['attemptId'] != null || row['hasRoundAttempt'] != 0;
+      if (anchored || liveSet.contains(id)) {
+        kept.add(row);
+        keptIds.add(id);
+        if (!anchored && row['previousAttemptId'] != row['latestAttemptId']) {
+          hasStalePrevious = true;
+        }
+      } else {
+        removedIds.add(id);
+      }
+    }
+    final addedIds = [
+      for (final id in liveIds)
+        if (!keptIds.contains(id)) id,
+    ];
+    if (removedIds.isEmpty && addedIds.isEmpty && !hasStalePrevious) {
+      return;
+    }
+
+    final nextTotal = kept.length + addedIds.length;
+    if (nextTotal == 0) {
+      await db.delete('practice_rounds', where: 'id = ?', whereArgs: [roundId]);
+      return;
+    }
+
+    for (final (placeholders, batch) in sqliteIdBatches(
+      removedIds,
+      reserved: 1,
+    )) {
+      await db.rawDelete(
+        'DELETE FROM practice_round_items '
+        'WHERE roundId = ? AND questionId IN ($placeholders)',
+        [roundId, ...batch],
+      );
+    }
+
+    // Surviving items only shift toward zero (`newPos <= oldPos`), so updating
+    // in ascending `newPos` order after deleting removed rows never collides
+    // with `UNIQUE (roundId, position)`.
+    var updates = db.batch();
+    for (var newPos = 0; newPos < kept.length; newPos++) {
+      final row = kept[newPos];
+      final oldPos = row['position'] as int;
+      final anchored = row['attemptId'] != null || row['hasRoundAttempt'] != 0;
+      final latest = row['latestAttemptId'] as int?;
+      final prevChanged = !anchored && row['previousAttemptId'] != latest;
+      if (oldPos == newPos && !prevChanged) continue;
+      updates.update(
+        'practice_round_items',
+        {
+          if (oldPos != newPos) 'position': newPos,
+          if (prevChanged) 'previousAttemptId': latest,
+        },
+        where: 'roundId = ? AND questionId = ?',
+        whereArgs: [roundId, row['questionId'] as int],
+      );
+      if (updates.length == 400) {
+        await updates.commit(noResult: true);
+        updates = db.batch();
+      }
+    }
+    if (updates.length > 0) await updates.commit(noResult: true);
+
+    for (var start = 0; start < addedIds.length; start += 400) {
+      final inserts = db.batch();
+      for (var i = start; i < addedIds.length && i < start + 400; i++) {
+        inserts.rawInsert(
+          '''
+          INSERT INTO practice_round_items
+            (roundId, questionId, position, previousAttemptId)
+          VALUES (?, ?, ?, (SELECT MAX(id) FROM answer_attempts WHERE questionId = ?))
+          ''',
+          [roundId, addedIds[i], kept.length + i, addedIds[i]],
+        );
+      }
+      await inserts.commit(noResult: true);
+    }
+
+    var keptBefore = 0;
+    for (var i = 0; i < oldIndex && i < existing.length; i++) {
+      if (keptIds.contains(existing[i]['questionId'] as int)) keptBefore++;
+    }
+    final nextIndex = keptBefore.clamp(0, nextTotal - 1);
+    if (nextTotal != oldTotal || nextIndex != oldIndex) {
+      await db.update(
+        'practice_rounds',
+        {'totalQuestions': nextTotal, 'currentIndex': nextIndex},
+        where: 'id = ?',
+        whereArgs: [roundId],
+      );
+    }
+    await RoundStorage.completeIfFinished(db, roundId, now);
+  }
+
   Future<List<PracticeRound>> list({int? bookId, bool? active}) async {
     final db = await _db.database;
-    final where = [
-      if (bookId != null) 'r.bookId = ?',
-      if (active != null)
-        active ? "r.status = 'active'" : "r.status <> 'active'",
-    ];
-    return _summaries(db, where.isEmpty ? '1' : where.join(' AND '), [?bookId]);
+    return db.transaction((txn) async {
+      await _syncActiveReviewRounds(txn, bookId: bookId);
+      final where = [
+        if (bookId != null) 'r.bookId = ?',
+        if (active != null)
+          active ? "r.status = 'active'" : "r.status <> 'active'",
+      ];
+      return _summaries(txn, where.isEmpty ? '1' : where.join(' AND '), [
+        ?bookId,
+      ]);
+    });
   }
 
   Future<PracticeRound?> mostRecentActive() async {
     final db = await _db.database;
-    return (await _summaries(db, '''
-      r.id = (SELECT id FROM practice_rounds WHERE status = 'active'
-              ORDER BY lastActiveAt DESC, id DESC LIMIT 1)
-    ''', [])).firstOrNull;
+    return db.transaction((txn) async {
+      await _syncActiveReviewRounds(txn);
+      return (await _summaries(txn, '''
+        r.id = (SELECT id FROM practice_rounds WHERE status = 'active'
+                ORDER BY lastActiveAt DESC, id DESC LIMIT 1)
+      ''', [])).firstOrNull;
+    });
   }
 
   Future<Map<(int, PracticeScope), int>> lastNumbers() async {
     final db = await _db.database;
-    final rows = await db.rawQuery('''
-      SELECT bookId, scopeType, MAX(number) + (MIN(number) = 0) AS number
-      FROM practice_rounds
-      WHERE scopeType IN ('book', 'mistakes', 'starred') GROUP BY bookId, scopeType
-    ''');
-    return {
-      for (final row in rows)
-        (row['bookId'] as int, _scope(row)): row['number'] as int,
-    };
+    return db.transaction((txn) async {
+      await _syncActiveReviewRounds(txn);
+      final rows = await txn.rawQuery('''
+        SELECT bookId, scopeType, MAX(number) + (MIN(number) = 0) AS number
+        FROM practice_rounds
+        WHERE scopeType IN ('book', 'mistakes', 'starred') GROUP BY bookId, scopeType
+      ''');
+      return {
+        for (final row in rows)
+          (row['bookId'] as int, _scope(row)): row['number'] as int,
+      };
+    });
   }
 
   /// Compare only finished papers with exactly the same question set.
@@ -197,8 +375,9 @@ final class PracticeRoundRepository {
     return RoundStorage.orderedIds(db, bookId, nodeId: scope.nodeId);
   }
 
-  /// Scope selection, active-round replacement, item order and comparison
-  /// pointers belong to one snapshot. An empty selection leaves it untouched.
+  /// Scope selection, live review reconciliation, active-round replacement,
+  /// item order and comparison pointers belong to one transaction. An empty
+  /// selection leaves fixed active rounds untouched and returns `null`.
   Future<RoundPaper?> open(
     int bookId,
     PracticeScope scope, {
@@ -208,8 +387,12 @@ final class PracticeRoundRepository {
     SelectedOrigin? selectedOrigin,
     List<int>? questionIds,
   }) async {
+    if (scope is ReviewScope && questionIds != null && parentRoundId == null) {
+      throw ArgumentError('Repeating a review paper requires parentRoundId');
+    }
     final db = await _db.database;
     return db.transaction((txn) async {
+      await _syncActiveReviewRounds(txn, bookId: bookId);
       final type = _type(scope);
       final scopeArgs = [bookId, type, scope.nodeId ?? ''];
       const sameScope =
@@ -225,17 +408,26 @@ final class PracticeRoundRepository {
       }
       final now = _now;
       if (resume != null) {
+        final existing = await txn.query(
+          'practice_rounds',
+          columns: ['bookId'],
+          where: 'id = ?',
+          whereArgs: [resume],
+        );
+        if (existing.isEmpty) {
+          if (scope is ReviewScope) return null;
+          throw StateError('Unknown practice round');
+        }
+        if (existing.single['bookId'] != bookId) {
+          throw StateError('Mismatched practice round');
+        }
         await txn.update(
           'practice_rounds',
           {'lastActiveAt': now},
           where: "id = ? AND bookId = ? AND status = 'active'",
           whereArgs: [resume, bookId],
         );
-        final paper = await _read(txn, resume);
-        if (paper.round.bookId != bookId) {
-          throw StateError('Mismatched practice round');
-        }
-        return paper;
+        return _read(txn, resume);
       }
 
       final ids = await _questionIds(txn, bookId, scope, questionIds);

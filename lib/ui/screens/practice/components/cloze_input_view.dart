@@ -124,112 +124,43 @@ class _ClozeInputViewState extends State<ClozeInputView> {
     final theme = Theme.of(context);
 
     if (!widget.showAnswer) {
-      if (_expectedParts.length <= 1) {
-        return Container(
-          decoration: BoxDecoration(
-            color: theme.colorScheme.surface,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: theme.colorScheme.outlineVariant,
-              width: 1.2,
-            ),
-          ),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-          child: Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  key: AppKeys.clozeInputField(0),
-                  controller: _controllers.first,
-                  enabled: _editable,
-                  onChanged: _edited,
-                  textInputAction: TextInputAction.done,
-                  onSubmitted: (_) => _submit(),
-                  decoration: InputDecoration(
-                    hintText: context.l10n.typeAnswerHint,
-                    border: InputBorder.none,
-                  ),
-                ),
-              ),
-              if (widget.onSubmit != null)
-                IconButton.filled(
-                  tooltip: context.l10n.submitAnswers,
-                  key: AppKeys.clozeSubmitButton,
-                  onPressed: _submit,
-                  icon: const Icon(AppIcons.send),
-                ),
-            ],
-          ),
-        );
-      }
-
-      // Multi-blank input fields
+      final single = _controllers.length == 1;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (int i = 0; i < _expectedParts.length; i++) ...[
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: Container(
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.surface,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: theme.colorScheme.outlineVariant,
-                    width: 1.2,
-                  ),
-                ),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 4,
-                ),
-                child: Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.surfaceContainerHighest,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        context.l10n.blank(i + 1),
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          fontWeight: FontWeight.bold,
+          for (final (i, controller) in _controllers.indexed) ...[
+            if (i > 0) const SizedBox(height: 12),
+            TextField(
+              key: AppKeys.clozeInputField(i),
+              controller: controller,
+              enabled: _editable,
+              onChanged: _edited,
+              textInputAction: i == _controllers.length - 1
+                  ? TextInputAction.done
+                  : TextInputAction.next,
+              onSubmitted: i == _controllers.length - 1
+                  ? (_) => _submit()
+                  : null,
+              decoration: InputDecoration(
+                hintText: single ? context.l10n.yourAnswer : null,
+                labelText: single ? null : context.l10n.blank(i + 1),
+                suffixIcon: single && widget.onSubmit != null
+                    ? ValueListenableBuilder<TextEditingValue>(
+                        valueListenable: controller,
+                        builder: (context, value, _) => IconButton(
+                          key: AppKeys.clozeSubmitButton,
+                          tooltip: context.l10n.submitAnswers,
+                          onPressed: value.text.trim().isEmpty ? null : _submit,
+                          color: theme.colorScheme.primary,
+                          icon: const Icon(AppIcons.check),
                         ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: TextField(
-                        key: AppKeys.clozeInputField(i),
-                        controller: _controllers[i],
-                        enabled: _editable,
-                        onChanged: _edited,
-                        textInputAction: i == _expectedParts.length - 1
-                            ? TextInputAction.done
-                            : TextInputAction.next,
-                        onSubmitted: (_) {
-                          if (i == _expectedParts.length - 1) {
-                            _submit();
-                          }
-                        },
-                        decoration: InputDecoration(
-                          hintText: context.l10n.answerForBlankHint(i + 1),
-                          border: InputBorder.none,
-                          isDense: true,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+                      )
+                    : null,
               ),
             ),
           ],
-          if (widget.onSubmit != null) ...[
-            const SizedBox(height: 4),
+          if (!single && widget.onSubmit != null) ...[
+            const SizedBox(height: 14),
             FilledButton.icon(
               key: AppKeys.clozeSubmitButton,
               style: FilledButton.styleFrom(

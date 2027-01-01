@@ -627,10 +627,6 @@
       }
     }
   },
-  "noMistakes": "No mistakes",
-  "noMistakesMessage": "Questions you miss in practice appear here.",
-  "noStarred": "No starred questions",
-  "noStarredMessage": "Star questions during practice to keep them here.",
   "newTest": "New Test",
   "questionBank": "Question Bank",
   "testScope": "Scope",
@@ -1016,7 +1012,6 @@
       }
     }
   },
-  "homeFilterAll": "All",
   "homeRoundStart": "Start",
   "homePending": "{count} to correct",
   "@homePending": {

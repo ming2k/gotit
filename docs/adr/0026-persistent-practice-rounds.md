@@ -1,6 +1,7 @@
 # ADR-0026: Keep practice rounds and answer history in the Library
 
 - **Status** Proposed, pending maintainer ratification under the [governance charter](../governance.md)
+- **Proposed amendment** [ADR-0028: Sync pending items in active review rounds](0028-dynamic-review-rounds.md)
 - **Date** 2027-01-01
 - **Would amend** [ADR-0017](0017-practice-centered-review-loop.md) and [ADR-0018](0018-decoupled-tests-and-minimalist-review.md)
 - **Related proposal** [ADR-0024](0024-practice-progress-and-rounds.md) defines the progress and grading rules used here
@@ -13,7 +14,7 @@ A learner starts a round with twelve starred questions, answers four and removes
 
 ### Entry points and progress
 
-Library, Test and Settings are the primary destinations. Library filters by All, Mistakes and Starred. A bank's quick actions offer practice and preview for each scope. Details separates active rounds, chapters and history. Deleting the bank requires confirmation from the details menu.
+Library, Test and Settings are the primary destinations. Tapping a bank resumes its most recent active round or starts whole-bank practice. Quick actions offer practice and preview for the whole bank, Mistakes and Starred. Details separates active rounds, chapters and history. Deleting the bank requires confirmation from the details menu.
 
 The [round repository](../../lib/data/repositories/practice_round_repository.dart) saves the ordered question IDs, position, drafts and references to previous attempts when it creates or updates a round. The question bank owns the content. Removing a star or correcting a mistake affects future selections. Resuming uses the existing round ID even when the current selection is empty. Cold start opens the most recently active round.
 

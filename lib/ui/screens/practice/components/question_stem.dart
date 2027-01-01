@@ -1,3 +1,4 @@
+import 'package:ezp/ezp.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -9,6 +10,18 @@ class QuestionStem extends StatelessWidget {
 
   final Question question;
   final String? imageBasePath;
+
+  // Older banks use long runs of underscores at the end of a prompt.
+  static final _trailingBlank = RegExp(r'(?<=\S[ \t])_{5,}(?=[。.!?！？]?\s*$)');
+
+  String get _stem {
+    final text = question.displayStem;
+    if (question.questionType != QuestionType.fillBlank ||
+        text.contains('\n')) {
+      return text;
+    }
+    return text.replaceFirst(_trailingBlank, '____');
+  }
 
   @override
   void debugFillProperties(DiagnosticPropertiesBuilder properties) {
@@ -47,7 +60,7 @@ class QuestionStem extends StatelessWidget {
           const SizedBox(height: 16),
         ],
         MarkdownView(
-          data: question.displayStem,
+          data: _stem,
           imageBasePath: imageBasePath,
           style: theme.textTheme.titleLarge?.copyWith(
             fontSize: 19,

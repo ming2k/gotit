@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gotit/data/database/app_database.dart';
+import 'package:gotit/data/database/round_storage.dart';
 import 'package:gotit/data/models/practice_round.dart';
 import 'package:gotit/data/models/practice_scope.dart';
 import 'package:gotit/data/models/user_answer.dart';
@@ -209,7 +210,7 @@ void main() {
     },
   );
 
-  test('restart restores fixed papers, comparison answers, drafts and independent positions', () async {
+  test('restart restores fixed papers, syncs live review rounds, and isolates positions', () async {
     final first = (await rounds.open(1, book))!;
     expect(first.questionIds, [1, 2, 3]);
     await rounds.submit(first.round.id, answer(1, false));
@@ -224,29 +225,30 @@ void main() {
     final starred = (await rounds.open(1, stars))!;
     expect(wrong.questionIds, [1]);
     expect(wrong.previous[1]!.isCorrect, isFalse);
+    expect(wrong.round.isLiveReview, isTrue);
+    expect(starred.round.isLiveReview, isTrue);
+    expect(first.round.isLiveReview, isFalse);
     await rounds.submit(starred.round.id, answer(1, true));
     await rounds.savePosition(starred.round.id, 1);
     await rounds.saveDraft(starred.round.id, 2, ['live']);
+    // Removing star 1 keeps answered item 1; removing star 2 prunes untouched
+    // item 2 and auto-completes the starred round. Answering 1 correctly also
+    // clears untouched mistakes round 1.
     for (final id in [1, 2]) {
       await reviews.setStarred(1, id, false);
     }
     await app.close();
     await open();
 
-    expect((await rounds.mostRecentActive())!.id, starred.round.id);
     expect(await rounds.open(1, mistakes, fresh: true), isNull);
     expect(await rounds.open(1, stars, fresh: true), isNull);
-    expect((await rounds.list(active: true)).length, 4);
-    final snapshot = (await rounds.open(1, stars))!;
-    expect(snapshot.questionIds, [1, 2]);
-    expect(snapshot.round.id, starred.round.id);
-    expect(snapshot.round.currentIndex, 1);
-    expect(snapshot.round.progress.studiedCount, 1);
-    expect(snapshot.answers[1]!.isCorrect, isTrue);
-    expect(snapshot.drafts[2], ['live']);
-    final restored = (await rounds.open(1, mistakes))!;
-    expect(restored.previous[1]!.isCorrect, isFalse);
-    expect(restored.answers, isEmpty);
+    expect((await rounds.list(active: true)).length, 2);
+    final completedStars = await rounds.read(starred.round.id);
+    expect(completedStars.round.isCompleted, isTrue);
+    expect(completedStars.questionIds, [1]);
+    expect(completedStars.answers[1]!.isCorrect, isTrue);
+    expect(completedStars.drafts, isEmpty);
+    expect(await rounds.open(1, mistakes, roundId: wrong.round.id), isNull);
     expect((await rounds.open(1, chapter))!.drafts[1], ['draft']);
     expect((await rounds.open(1, book))!.round.currentIndex, 2);
     expect((await ordinary.getUserAnswer(1))!.isCorrect, isFalse);
@@ -257,6 +259,303 @@ void main() {
     expect((await reviews.getEverWrongQuestions(1)).single.id, 1);
     expect((await reviews.getQuestions(1, ReviewSet.mistakes)), isEmpty);
     expect(await db.query('study_sessions'), isEmpty);
+    expect(await RoundStorage.isConsistent(db), isTrue);
+  });
+
+  group('live review rounds (ADR-0028)', () {
+    test('syncs pending additions and removals while retaining answered work and bookmark', () async {
+      // Add extra questions including one with lower sortOrder to prove
+      // newly appended live items append at the end in book order rather than
+      // inserting behind the current bookmark.
+      for (final (id, order) in [(6, 0), (7, 10), (8, 9)]) {
+        await db.insert('questions', {
+          'id': id,
+          'bookId': 1,
+          'nodeId': 'c',
+          'sortOrder': order,
+          'questionType': 'fill_blank',
+        });
+      }
+      for (final id in [1, 2, 3]) {
+        await reviews.setStarred(1, id, true);
+      }
+      final starred = (await rounds.open(1, stars))!;
+      expect(starred.questionIds, [1, 2, 3]);
+      await rounds.submit(starred.round.id, answer(1, true));
+      await rounds.saveDraft(starred.round.id, 2, ['drop-me']);
+      await rounds.saveDraft(starred.round.id, 3, ['keep-me']);
+      await rounds.savePosition(starred.round.id, 2);
+
+      // Unstar answered 1 (kept) and untouched 2 (pruned); star 6, 7, 8.
+      await reviews.setStarred(1, 1, false);
+      await reviews.setStarred(1, 2, false);
+      await reviews.setStarred(1, 7, true);
+      await reviews.setStarred(1, 8, true);
+      await reviews.setStarred(1, 6, true);
+
+      final synced = (await rounds.open(1, stars))!;
+      expect(synced.round.id, starred.round.id);
+      expect(synced.round.number, 1);
+      expect(synced.round.isActive, isTrue);
+      // Kept: [1 (answered), 3 (untouched)]. Added in book order: [6, 8, 7].
+      expect(synced.questionIds, [1, 3, 6, 8, 7]);
+      expect(synced.round.totalQuestions, 5);
+      // Bookmark stayed on question 3, shifted from index 2 to index 1.
+      expect(synced.round.currentIndex, 1);
+      expect(synced.questionIds[synced.round.currentIndex], 3);
+      expect(synced.answers[1]!.isCorrect, isTrue);
+      expect(synced.drafts, {
+        3: ['keep-me'],
+      });
+      expect(await RoundStorage.isConsistent(db), isTrue);
+
+      // Removing the currently bookmarked untouched item (3) advances to the
+      // next surviving/appended question (6) at the same compacted index.
+      await reviews.setStarred(1, 3, false);
+      final advanced = (await rounds.open(1, stars))!;
+      expect(advanced.questionIds, [1, 6, 8, 7]);
+      expect(advanced.round.currentIndex, 1);
+      expect(advanced.questionIds[advanced.round.currentIndex], 6);
+      expect(await RoundStorage.isConsistent(db), isTrue);
+    });
+
+    test('mistakes round drops fixed untouched items, appends new misses and refreshes previous attempts', () async {
+      final bank = (await rounds.open(1, book))!;
+      await rounds.submit(bank.round.id, answer(1, false));
+      await rounds.submit(bank.round.id, answer(2, false));
+      final review = (await rounds.open(1, mistakes))!;
+      expect(review.questionIds, [1, 2]);
+      await rounds.submit(review.round.id, answer(1, true));
+      await rounds.savePosition(review.round.id, 1);
+
+      // In another round, answer 2 wrong again with a new response and miss 6.
+      await db.insert('questions', {
+        'id': 6,
+        'bookId': 1,
+        'nodeId': 'c',
+        'sortOrder': 6,
+        'questionType': 'fill_blank',
+      });
+      final secondBook = (await rounds.open(1, book, fresh: true))!;
+      await rounds.submit(
+        secondBook.round.id,
+        const UserAnswer(
+          questionId: 2,
+          bookId: 1,
+          responses: ['NEW_WRONG'],
+          isCorrect: false,
+          answeredAt: 900,
+        ),
+      );
+      await rounds.submit(secondBook.round.id, answer(6, false));
+      // Also answer 1 wrong again in whole-bank practice; already answered in
+      // mistakes round 1, so it must not duplicate inside round 1.
+      await rounds.submit(secondBook.round.id, answer(1, false));
+      final beforeActivity = (await rounds.read(review.round.id))
+          .round
+          .lastActiveAt;
+
+      // Listing/syncing must never bump review's lastActiveAt over book.
+      await db.update(
+        'practice_rounds',
+        {'lastActiveAt': beforeActivity + 5000},
+        where: 'id = ?',
+        whereArgs: [secondBook.round.id],
+      );
+      expect((await rounds.mostRecentActive())!.id, secondBook.round.id);
+      expect(
+        (await rounds.read(review.round.id)).round.lastActiveAt,
+        beforeActivity,
+      );
+
+      final synced = (await rounds.open(1, mistakes))!;
+      expect(synced.round.id, review.round.id);
+      expect(synced.questionIds, [1, 2, 6]);
+      // Anchored item 1 keeps its original previousAttempt and round answer.
+      expect(synced.answers[1]!.isCorrect, isTrue);
+      expect(synced.previous[1]!.responses, ['B']);
+      // Untouched item 2 refreshed its comparison pointer to the newer miss.
+      expect(synced.previous[2]!.responses, ['NEW_WRONG']);
+      // Newly appended item 6 captured its latest attempt.
+      expect(synced.previous[6]!.isCorrect, isFalse);
+
+      // Finish round 1 by answering 2 and 6 correctly; item 1 is still a
+      // live mistake from secondBook, so opening mistakes next starts round 2.
+      await rounds.submit(synced.round.id, answer(2, true));
+      await rounds.submit(synced.round.id, answer(6, true));
+      expect((await rounds.read(synced.round.id)).round.isCompleted, isTrue);
+      final next = (await rounds.open(1, mistakes))!;
+      expect(next.round.number, 2);
+      expect(next.questionIds, [1]);
+      expect(await RoundStorage.isConsistent(db), isTrue);
+    });
+
+    test('auto-completes when remaining untouched items clear and starts next round if answered items stay wrong', () async {
+      final bank = (await rounds.open(1, book))!;
+      await rounds.submit(bank.round.id, answer(1, false));
+      await rounds.submit(bank.round.id, answer(2, false));
+      final first = (await rounds.open(1, mistakes))!;
+      // Answer 1 wrong inside mistakes round 1; leave 2 untouched.
+      await rounds.submit(first.round.id, answer(1, false));
+      // Fix 2 in a fresh whole-bank round.
+      final secondBook = (await rounds.open(1, book, fresh: true))!;
+      await rounds.submit(secondBook.round.id, answer(2, true));
+
+      // Listing reconciles mistakes round 1 into completed (1/1, 0%).
+      final active = await rounds.list(bookId: 1, active: true);
+      expect(active.map((r) => r.id), [secondBook.round.id]);
+      final finished = await rounds.read(first.round.id);
+      expect(finished.round.isCompleted, isTrue);
+      expect(finished.round.endedAt, isNotNull);
+      expect(finished.questionIds, [1]);
+      expect(finished.round.progress.accuracy, 0);
+
+      // Opening mistakes now starts round 2 for still-wrong item 1.
+      final next = (await rounds.open(1, mistakes))!;
+      expect(next.round.number, 2);
+      expect(next.questionIds, [1]);
+      expect(await RoundStorage.isConsistent(db), isTrue);
+    });
+
+    test('deletes empty untouched review rounds and keeps numbering clean, while replacing untouched items in place when new ones exist', () async {
+      await reviews.setStarred(1, 1, true);
+      final r1 = (await rounds.open(1, stars))!;
+      expect(r1.round.number, 1);
+
+      // Swap untouched 1 for newly starred 2: round 1 updates in place.
+      await reviews.setStarred(1, 1, false);
+      await reviews.setStarred(1, 2, true);
+      final swapped = (await rounds.open(1, stars))!;
+      expect(swapped.round.id, r1.round.id);
+      expect(swapped.round.number, 1);
+      expect(swapped.questionIds, [2]);
+      expect(swapped.round.currentIndex, 0);
+
+      // Removing all stars from an untouched round deletes the empty shell.
+      await reviews.setStarred(1, 2, false);
+      expect(await rounds.list(bookId: 1), isEmpty);
+      expect(await rounds.mostRecentActive(), isNull);
+      expect(await rounds.lastNumbers(), isEmpty);
+      expect(await rounds.open(1, stars, roundId: r1.round.id), isNull);
+
+      // Starring again cleanly begins at round 1.
+      await reviews.setStarred(1, 3, true);
+      final restarted = (await rounds.open(1, stars))!;
+      expect(restarted.round.number, 1);
+      expect(restarted.questionIds, [3]);
+      expect(await RoundStorage.isConsistent(db), isTrue);
+    });
+
+    test('keeps reset items anchored so answer_attempts round references stay consistent', () async {
+      await reviews.setStarred(1, 1, true);
+      await reviews.setStarred(1, 2, true);
+      final paper = (await rounds.open(1, stars))!;
+      await rounds.submit(paper.round.id, answer(1, false));
+      await rounds.reset(paper.round.id, 1);
+      await reviews.setStarred(1, 1, false);
+      await reviews.setStarred(1, 2, false);
+
+      final synced = (await rounds.open(1, stars))!;
+      expect(synced.round.id, paper.round.id);
+      expect(synced.round.isActive, isTrue);
+      expect(synced.questionIds, [1]);
+      expect(synced.answers, isEmpty);
+      expect(synced.previous[1]!.isCorrect, isFalse);
+      expect(await RoundStorage.isConsistent(db), isTrue);
+    });
+
+    test('explicit repeat of a historical review round stays fixed even as live membership changes', () async {
+      await reviews.setStarred(1, 1, true);
+      await reviews.setStarred(1, 2, true);
+      final first = (await rounds.open(1, stars))!;
+      await rounds.submit(first.round.id, answer(1, false));
+      await rounds.submit(first.round.id, answer(2, true));
+
+      // Guard: repeating a review paper requires parentRoundId.
+      await expectLater(
+        rounds.open(1, stars, fresh: true, questionIds: [1, 2]),
+        throwsArgumentError,
+      );
+
+      await reviews.setStarred(1, 1, false);
+      await reviews.setStarred(1, 2, false);
+      await reviews.setStarred(1, 3, true);
+      final repeat = (await rounds.open(
+        1,
+        stars,
+        fresh: true,
+        parentRoundId: first.round.id,
+        questionIds: first.questionIds,
+      ))!;
+      expect(repeat.round.isLiveReview, isFalse);
+      expect(repeat.questionIds, [1, 2]);
+      expect(await rounds.open(1, stars, fresh: true), isNotNull);
+
+      // Create another repeat when live stars are completely empty and verify
+      // it stays untouched across syncs and failed empty fresh replacements.
+      await reviews.setStarred(1, 3, false);
+      final frozenRepeat = (await rounds.open(
+        1,
+        stars,
+        fresh: true,
+        parentRoundId: first.round.id,
+        questionIds: first.questionIds,
+      ))!;
+      expect(await rounds.open(1, stars, fresh: true), isNull);
+      final resumed = (await rounds.open(1, stars))!;
+      expect(resumed.round.id, frozenRepeat.round.id);
+      expect(resumed.questionIds, [1, 2]);
+      expect(await RoundStorage.isConsistent(db), isTrue);
+    });
+
+    test(
+      'large dynamic review sync handles >1000 removals and additions safely',
+      () async {
+        final batch = db.batch();
+        for (var i = 6; i <= 2300; i++) {
+          batch.insert('questions', {
+            'id': i,
+            'bookId': 1,
+            'sortOrder': i,
+            'questionType': 'fill_blank',
+          });
+          if (i <= 1150) {
+            batch.insert('starred_questions', {
+              'questionId': i,
+              'bookId': 1,
+              'starredAt': i,
+            });
+          }
+        }
+        await batch.commit(noResult: true);
+        final paper = (await rounds.open(1, stars))!;
+        expect(paper.questionIds, hasLength(1145));
+        await rounds.submit(paper.round.id, answer(6, true));
+        await rounds.savePosition(paper.round.id, 1144);
+
+        // Unstar all 1145 initial items and star 1150 new items (1151..2300).
+        await db.delete('starred_questions', where: 'bookId = 1');
+        final nextStars = db.batch();
+        for (var i = 1151; i <= 2300; i++) {
+          nextStars.insert('starred_questions', {
+            'questionId': i,
+            'bookId': 1,
+            'starredAt': i,
+          });
+        }
+        await nextStars.commit(noResult: true);
+
+        final synced = (await rounds.open(1, stars))!;
+        expect(synced.round.id, paper.round.id);
+        expect(synced.questionIds, hasLength(1151));
+        expect(synced.questionIds.first, 6);
+        expect(synced.questionIds[1], 1151);
+        expect(synced.questionIds.last, 2300);
+        // Old index pointed at removed last item; advances to first added item.
+        expect(synced.round.currentIndex, 1);
+        expect(await RoundStorage.isConsistent(db), isTrue);
+      },
+    );
   });
 
   test('completed, reset and repeated papers retain immutable attempts and original grades', () async {

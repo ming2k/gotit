@@ -132,20 +132,69 @@ void main() {
   }
 
   testWidgets(
-    'When the live set empties the frozen round can only continue or end',
+    'When the live set empties an active repeat paper can only continue or end',
     (tester) async {
-      final paper = (await repo.open(1, starred))!;
-      for (final id in paper.questionIds) {
+      final first = await complete(firstCorrect: true);
+      final repeat = (await repo.open(
+        1,
+        starred,
+        fresh: true,
+        parentRoundId: first.id,
+        questionIds: const [1, 2],
+      ))!;
+      for (final id in repeat.questionIds) {
         await review.setStarred(1, id, false);
       }
       await harness.pump(tester, const BookDetailScreen(bookId: 1));
-      await tap(tester, AppKeys.roundActions(paper.round.id));
+      await tap(tester, AppKeys.roundActions(repeat.round.id));
       expect(find.byKey(AppKeys.roundNew), findsNothing);
       expect(find.byKey(AppKeys.roundEnd), findsOneWidget);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      expect(find.byKey(AppKeys.roundTile(paper.round.id)), findsOneWidget);
-      expect((await repo.mostRecentActive())!.id, paper.round.id);
+      expect(find.byKey(AppKeys.roundTile(repeat.round.id)), findsOneWidget);
+      expect((await repo.mostRecentActive())!.id, repeat.round.id);
+      await harness.drain(tester);
+    },
+  );
+
+  testWidgets(
+    'When the live set empties a live review round completes with answered work or clears when untouched',
+    (tester) async {
+      final untouched = (await repo.open(1, starred))!;
+      for (final id in untouched.questionIds) {
+        await review.setStarred(1, id, false);
+      }
+      await harness.pump(tester, const BookDetailScreen(bookId: 1));
+      expect(find.byKey(AppKeys.roundTile(untouched.round.id)), findsNothing);
+      expect(await repo.list(bookId: 1), isEmpty);
+
+      for (final id in [1, 2]) {
+        await review.setStarred(1, id, true);
+      }
+      final partial = (await repo.open(1, starred))!;
+      await repo.submit(
+        partial.round.id,
+        const UserAnswer(
+          bookId: 1,
+          questionId: 1,
+          responses: ['A'],
+          isCorrect: true,
+          answeredAt: 1,
+        ),
+      );
+      for (final id in partial.questionIds) {
+        await review.setStarred(1, id, false);
+      }
+      await harness.pump(
+        tester,
+        const BookDetailScreen(key: ValueKey('partial'), bookId: 1),
+      );
+      expect(find.byKey(AppKeys.roundTile(partial.round.id)), findsNothing);
+      await tap(tester, AppKeys.bookDetailHistoryTab);
+      expect(find.byKey(AppKeys.roundTile(partial.round.id)), findsOneWidget);
+      final finished = await repo.read(partial.round.id);
+      expect(finished.round.isCompleted, isTrue);
+      expect(finished.questionIds, [1]);
       await harness.drain(tester);
     },
   );

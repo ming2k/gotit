@@ -1026,19 +1026,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get noMistakes => 'No mistakes';
-
-  @override
-  String get noMistakesMessage => 'Questions you miss in practice appear here.';
-
-  @override
-  String get noStarred => 'No starred questions';
-
-  @override
-  String get noStarredMessage =>
-      'Star questions during practice to keep them here.';
-
-  @override
   String get newTest => 'New Test';
 
   @override
@@ -1597,9 +1584,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String roundNewMessage(String name) {
     return 'Start a new round for “$name”? Earlier answers, scores and stars will be kept.';
   }
-
-  @override
-  String get homeFilterAll => 'All';
 
   @override
   String get homeRoundStart => 'Start';

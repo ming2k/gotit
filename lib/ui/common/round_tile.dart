@@ -146,38 +146,19 @@ class RoundTile extends StatelessWidget {
       ),
     );
     if (previewKey == null && onPreview == null) return practice;
-    final preview = TextButton.icon(
-      key: previewKey,
-      onPressed: onPreview,
-      style: TextButton.styleFrom(
-        minimumSize: const Size(48, 48),
-        padding: const EdgeInsets.symmetric(horizontal: 8),
-        backgroundColor: scheme.surfaceContainerLow,
-        shape: RoundedRectangleBorder(borderRadius: AppShapes.control),
-      ),
-      icon: const Icon(AppIcons.preview, size: 18),
-      label: Text(
-        context.l10n.preview,
-        semanticsLabel: context.l10n.roundPreviewScope(previewLabel ?? label),
-      ),
-    );
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
-        if (constraints.maxWidth < 104 + 180 * scale) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [practice, preview],
-          );
-        }
-        return Row(
-          children: [
-            Expanded(child: practice),
-            const SizedBox(width: 4),
-            preview,
-          ],
-        );
-      },
+    return Row(
+      children: [
+        Expanded(child: practice),
+        const SizedBox(width: 4),
+        IconButton(
+          key: previewKey,
+          tooltip: context.l10n.roundPreviewScope(previewLabel ?? label),
+          onPressed: onPreview,
+          color: scheme.onSurfaceVariant,
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+          icon: const Icon(AppIcons.preview, size: 22),
+        ),
+      ],
     );
   }
 
