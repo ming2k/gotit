@@ -26,8 +26,7 @@ android {
 
     defaultConfig {
         applicationId = "com.hihusky.gotit"
-        // Android 8.0+; required by the production Sentry SDK and a reasonable
-        // security baseline for Keystore-backed crypto.
+        // Android 8.0+ is the supported mobile baseline.
         minSdk = 26
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
@@ -51,6 +50,9 @@ android {
         create("prod") {
             dimension = "env"
             manifestPlaceholders["appName"] = "GotIt"
+            // The local release tool binds the signed APK to the source commit.
+            manifestPlaceholders["gotitRevision"] =
+                providers.environmentVariable("GOTIT_RELEASE_REVISION").orElse("local").get()
         }
     }
 

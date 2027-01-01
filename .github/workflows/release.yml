@@ -1,6 +1,8 @@
 name: Release
 
+# Manual runs validate the selected ref without creating a tag or release.
 on:
+  workflow_dispatch:
   push:
     tags: ['v*']
 
@@ -8,116 +10,61 @@ permissions:
   contents: read
 
 jobs:
-  android:
+  source:
     runs-on: ubuntu-latest
-    env:
-      SYMBOLS_DIR: build/symbols/android
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
-          # Full history and tags: the release gate compares the build number
-          # with the previous release tag.
           fetch-depth: 0
+          persist-credentials: false
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: 3.50.0
+          flutter-version: 3.50.1
           channel: stable
           cache: true
-
-      - name: Decode release keystore
-        env:
-          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      - name: Check release candidate
         run: |
-          if [ -z "$KEYSTORE_BASE64" ]; then
-            echo "ANDROID_KEYSTORE_BASE64 is not configured" >&2
+          tag="v$(awk '/^version:/{split($2,v,"+"); print v[1]}' pubspec.yaml)"
+          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" != "$tag" ]]; then
+            echo "Expected tag $tag for this commit" >&2
             exit 1
           fi
-          echo "$KEYSTORE_BASE64" | base64 --decode > android/gotit-release.jks
-
-      - name: Write key.properties
-        env:
-          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          tool/check_release_readiness.sh --tag "$tag"
+          git diff --exit-code
+      - name: Check release tooling
         run: |
-          cat > android/key.properties <<EOF
-          storePassword=$STORE_PASSWORD
-          keyPassword=$KEY_PASSWORD
-          keyAlias=$KEY_ALIAS
-          storeFile=$PWD/android/gotit-release.jks
-          EOF
-
-      - name: Release gate
-        run: tool/check_release_readiness.sh --tag "$GITHUB_REF_NAME"
-
-      - name: Build obfuscated app bundle
-        run: |
-          flutter build appbundle --release --flavor prod -t lib/main_prod.dart \
-            --obfuscate \
-            --split-debug-info="$SYMBOLS_DIR" \
-            --extra-gen-snapshot-options=--save-obfuscation-map="$SYMBOLS_DIR/obfuscation.map.json" \
-            --dart-define=SENTRY_DSN="${{ secrets.SENTRY_DSN }}"
-
-      - name: Upload debug symbols to Sentry
-        env:
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-          SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
-          SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
-          CRASH_REPORTING: ${{ secrets.SENTRY_DSN != '' }}
-        run: |
-          # Symbols are mandatory whenever crash reporting is compiled in.
-          if [ "$CRASH_REPORTING" = "true" ]; then
-            tool/upload_symbols.sh "$SYMBOLS_DIR" --required
-          else
-            tool/upload_symbols.sh "$SYMBOLS_DIR"
-          fi
-
-      # Private backup for `flutter symbolize`; never attached to the public
-      # release because the obfuscation map reveals original identifiers.
-      - name: Keep symbols and obfuscation map
-        uses: actions/upload-artifact@v4
-        with:
-          name: android-symbols-${{ github.ref_name }}
-          path: ${{ env.SYMBOLS_DIR }}
-          retention-days: 90
-          if-no-files-found: error
-
-      - name: Checksums
-        run: sha256sum build/app/outputs/bundle/prodRelease/app-prod-release.aab > app-prod-release.aab.sha256
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: android-release
-          if-no-files-found: error
-          path: |
-            build/app/outputs/bundle/prodRelease/app-prod-release.aab
-            app-prod-release.aab.sha256
+          shellcheck tool/*.sh
+          tool/test_release_workflow.sh
 
   ios-compile:
     runs-on: macos-latest
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: 3.50.0
+          flutter-version: 3.50.1
           channel: stable
           cache: true
       - run: flutter pub get
       - run: flutter build ios --release --flavor prod -t lib/main_prod.dart --no-codesign
 
   publish:
-    needs: [android, ios-compile]
+    if: github.event_name == 'push' && github.ref_type == 'tag' && github.event.created && !github.event.deleted && !github.event.forced
+    needs: [source, ios-compile]
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v4
         with:
-          name: android-release
-      - run: sha256sum --check app-prod-release.aab.sha256
-      - uses: softprops/action-gh-release@v2
-        with:
-          fail_on_unmatched_files: true
-          files: |
-            build/app/outputs/bundle/prodRelease/app-prod-release.aab
-            app-prod-release.aab.sha256
+          persist-credentials: false
+      - name: Verify the signed draft and publish it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: tool/publish_release.sh

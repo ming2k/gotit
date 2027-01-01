@@ -22,6 +22,10 @@ esac
 cd "$ROOT"
 mkdir -p "$OUT"
 
+# ZIP stores DOS timestamps in local time, even for a fixed UTC instant.
+# Use the same time zone when generating and checking the bundled fixtures.
+export TZ=UTC
+
 status=0
 for dir in "$SRC"/*/; do
   name="$(basename "$dir")"

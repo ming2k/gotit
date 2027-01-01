@@ -37,6 +37,9 @@ migrate_working_dir/
 
 # Symbolication related
 app.*.symbols
+obfuscation.map.json
+*.aab
+*.apk
 
 # Obfuscation related
 app.*.map.json

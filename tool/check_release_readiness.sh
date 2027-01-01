@@ -107,15 +107,32 @@ if $metadata_only; then
   echo; echo "$failures check(s) failed." >&2; exit 1
 fi
 
+work="$(mktemp -d "${TMPDIR:-/tmp}/gotit-release.XXXXXXXX")"
+trap 'rm -rf -- "$work"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
 run() {
   local label="$1"; shift
-  if "$@" >/tmp/release-check.$$ 2>&1; then
+  if "$@" >"$work/output.log" 2>&1; then
     pass "$label"
+    if [[ "$1" == run_test_suite ]]; then tail -n 1 "$work/output.log"; fi
   else
     fail "$label"
-    tail -n 30 /tmp/release-check.$$ >&2
+    tail -n 30 "$work/output.log" >&2
   fi
-  rm -f /tmp/release-check.$$
+}
+
+run_test_suite() {
+  local directory="$1" runner="$2" report="$work/$2.jsonl"
+  # A cancelled Flutter test process can exit zero. Require the test
+  # runner's successful completion event as well as its exit status.
+  (cd "$directory" && "$runner" test --reporter expanded \
+    --file-reporter "json:$report") || return 1
+  if ! grep -F '"type":"done"' "$report" | grep -F '"success":true' >/dev/null; then
+    echo "Missing successful test completion event for $runner." >&2
+    return 1
+  fi
 }
 
 step "Generated sources"
@@ -134,12 +151,12 @@ step "Quality"
 run "dart format" dart format --output=none --set-exit-if-changed lib test integration_test packages/ezp
 run "flutter analyze --fatal-infos" flutter analyze --fatal-infos
 run "ezp: dart analyze --fatal-infos" bash -c 'cd packages/ezp && dart analyze --fatal-infos'
-run "ezp: dart test" bash -c 'cd packages/ezp && dart test'
-run "flutter test" flutter test
+run "ezp: dart test" run_test_suite packages/ezp dart
+run "flutter test" run_test_suite . flutter
 
 echo
 if [ "$failures" -eq 0 ]; then
-  echo "Release ${tag:-$version} is ready."
+  echo "Source checks passed for ${tag:-$version}."
 else
   echo "$failures check(s) failed." >&2
   exit 1
