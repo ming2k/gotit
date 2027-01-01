@@ -350,7 +350,7 @@ void main() {
       });
       await tester.pumpAndSettle();
       expect(find.text('2 / 2'), findsOneWidget);
-      expect(find.text('Entire Question Bank · Round 1'), findsOneWidget);
+      expect(find.text('Entire Question Bank · Round 1'), findsNothing);
       expect((await tester.runAsync(() => rounds.list()))!.length, 1);
     },
   );
@@ -447,6 +447,17 @@ void main() {
     final clear = find.byKey(AppKeys.homeClearSearchButton);
     expect(field, findsOneWidget);
     expect(clear, findsNothing);
+
+    final decoration = tester.widget<TextField>(field).decoration!;
+    expect(decoration.focusedBorder?.borderSide, BorderSide.none);
+    expect(tester.getSize(field).height, 48);
+    expect(
+      find.descendant(
+        of: field,
+        matching: find.byKey(AppKeys.homeCloseSearchButton),
+      ),
+      findsOneWidget,
+    );
 
     await tester.enterText(field, 'Math');
     await tester.pumpAndSettle();
@@ -916,8 +927,11 @@ void main() {
         await tester.tap(find.byKey(AppKeys.homeSearchButton));
         await tester.pumpAndSettle();
         final field = find.byKey(AppKeys.homeSearchField);
+        expect(field.hitTestable(), findsOneWidget);
+        final searchHeight = tester.getSize(field).height;
         await tester.enterText(field, 'Chemistry');
         await tester.pumpAndSettle();
+        expect(tester.getSize(field).height, searchHeight);
         for (final key in [
           AppKeys.homeCloseSearchButton,
           AppKeys.homeClearSearchButton,

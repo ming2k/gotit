@@ -353,18 +353,44 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
           ),
       if (q.parentContent?.trim().isNotEmpty == true &&
           _chat.service.includesStem)
-        _Suggestion('evidence', l10n.aiPromptEvidence, AppIcons.explanation),
-      _Suggestion('explain', l10n.aiPromptExplain, AppIcons.explanation),
+        _Suggestion(
+          'evidence',
+          l10n.aiPromptEvidence,
+          AppIcons.explanation,
+          label: l10n.aiActionEvidence,
+        ),
+      _Suggestion(
+        'explain',
+        l10n.aiPromptExplain,
+        AppIcons.explanation,
+        label: l10n.aiActionExplain,
+      ),
       if (q.hasAnswer)
-        _Suggestion('why_answer', l10n.aiPromptWhyAnswer, AppIcons.help),
+        _Suggestion(
+          'why_answer',
+          l10n.aiPromptWhyAnswer,
+          AppIcons.help,
+          label: l10n.aiActionWhyAnswer,
+        ),
       if (q.isChoiceBased)
         _Suggestion(
           'wrong_options',
           l10n.aiPromptWrongOptions,
           AppIcons.compareAnswers,
+          label: l10n.aiActionWrongOptions,
         ),
-      _Suggestion('step_by_step', l10n.aiPromptStepByStep, AppIcons.steps),
-      _Suggestion('key_concept', l10n.aiPromptKeyConcept, AppIcons.keyConcept),
+      _Suggestion(
+        'step_by_step',
+        l10n.aiPromptStepByStep,
+        AppIcons.steps,
+        label: l10n.aiActionSteps,
+      ),
+      _Suggestion(
+        'key_concept',
+        l10n.aiPromptKeyConcept,
+        AppIcons.keyConcept,
+        label: l10n.aiActionConcept,
+      ),
     ];
   }
 
@@ -718,73 +744,10 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
     );
   }
 
-  Widget _buildEmptyState(BuildContext context) {
-    final theme = Theme.of(context);
-    final suggestions = _suggestions(context);
-    return SingleChildScrollView(
-      key: AppKeys.aiChatEmptyState,
-      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      padding: const EdgeInsets.all(AppSpacing.large),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            context.l10n.aiTutorEmptyTitle,
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.medium),
-          Material(
-            color: theme.colorScheme.inset,
-            shape: AppShapes.cardShape,
-            clipBehavior: Clip.antiAlias,
-            child: Column(
-              children: [
-                for (final suggestion in suggestions) ...[
-                  if (suggestion != suggestions.first)
-                    const Divider(indent: 48),
-                  InkWell(
-                    key: AppKeys.aiChatSuggestion(suggestion.id),
-                    onTap: () => _sendMessage(suggestion: suggestion.prompt),
-                    child: Container(
-                      constraints: const BoxConstraints(minHeight: 48),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.large,
-                        vertical: AppSpacing.small,
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            suggestion.icon,
-                            size: AppIconSize.list,
-                            color: theme.colorScheme.primary,
-                          ),
-                          const SizedBox(width: AppSpacing.medium),
-                          Expanded(
-                            child: Text(
-                              suggestion.prompt,
-                              style: theme.textTheme.bodyMedium,
-                            ),
-                          ),
-                          const SizedBox(width: AppSpacing.small),
-                          Icon(
-                            AppIcons.useSuggestion,
-                            size: AppIconSize.caption,
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget _buildEmptyState(BuildContext context) => _StarterPrompts(
+    suggestions: _suggestions(context),
+    onSend: (prompt) => _sendMessage(suggestion: prompt),
+  );
 
   // ── Conversation ─────────────────────────────────────────────────────────
 
@@ -994,10 +957,131 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
 class _Suggestion {
   final String id;
   final String prompt;
-
   final IconData icon;
+  final String? label;
 
-  const _Suggestion(this.id, this.prompt, this.icon);
+  const _Suggestion(this.id, this.prompt, this.icon, {this.label});
+}
+
+class _StarterPrompts extends StatelessWidget {
+  final List<_Suggestion> suggestions;
+  final ValueChanged<String> onSend;
+
+  const _StarterPrompts({required this.suggestions, required this.onSend});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return SingleChildScrollView(
+      key: AppKeys.aiChatEmptyState,
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      padding: const EdgeInsets.all(AppSpacing.large),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final paired =
+              constraints.maxWidth >=
+              20 * MediaQuery.textScalerOf(context).scale(14);
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: AppSpacing.small,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(bottom: AppSpacing.xsmall),
+                child: Text(
+                  context.l10n.aiTutorEmptyTitle,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              _card(theme, suggestions.first, featured: true),
+              for (var i = 1; i < suggestions.length; i += paired ? 2 : 1)
+                if (paired && i + 1 < suggestions.length)
+                  IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: AppSpacing.small,
+                      children: [
+                        Expanded(child: _card(theme, suggestions[i])),
+                        Expanded(child: _card(theme, suggestions[i + 1])),
+                      ],
+                    ),
+                  )
+                else
+                  _card(theme, suggestions[i]),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _card(
+    ThemeData theme,
+    _Suggestion suggestion, {
+    bool featured = false,
+  }) {
+    final colors = theme.colorScheme;
+    final accent = colors.primary;
+    return Material(
+      color: featured
+          ? Color.alphaBlend(
+              accent.withValues(alpha: AppAlpha.statusContainer),
+              colors.surface,
+            )
+          : colors.inset,
+      shape: RoundedRectangleBorder(
+        borderRadius: featured ? AppShapes.card : AppShapes.control,
+        side: featured
+            ? BorderSide(color: accent.withValues(alpha: 0.24))
+            : BorderSide.none,
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        key: AppKeys.aiChatSuggestion(suggestion.id),
+        onTap: () => onSend(suggestion.prompt),
+        child: Container(
+          constraints: BoxConstraints(minHeight: featured ? 72 : 56),
+          padding: const EdgeInsets.all(AppSpacing.medium),
+          child: Row(
+            spacing: AppSpacing.small,
+            children: [
+              if (featured)
+                CircleAvatar(
+                  radius: 17,
+                  backgroundColor: accent,
+                  foregroundColor: colors.onPrimary,
+                  child: Icon(suggestion.icon, size: AppIconSize.list),
+                )
+              else
+                Icon(
+                  suggestion.icon,
+                  size: AppIconSize.inline,
+                  color: colors.onSurfaceVariant,
+                ),
+              Expanded(
+                child: Text(
+                  featured
+                      ? suggestion.prompt
+                      : suggestion.label ?? suggestion.prompt,
+                  semanticsLabel: suggestion.prompt,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: featured ? FontWeight.w600 : FontWeight.w500,
+                  ),
+                ),
+              ),
+              if (featured)
+                Icon(
+                  AppIcons.useSuggestion,
+                  size: AppIconSize.list,
+                  color: accent,
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _DragHandle extends StatelessWidget {

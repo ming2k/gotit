@@ -63,63 +63,6 @@ class _OverviewSheetState extends State<OverviewSheet> {
     Navigator.of(context).pop();
   }
 
-  Future<void> _jump() async {
-    final strings = context.l10n;
-    final total = widget.items.length;
-    final form = GlobalKey<FormState>();
-    late int number;
-    final index = await showDialog<int>(
-      context: context,
-      builder: (dialog) {
-        void submit() {
-          if (form.currentState!.validate()) {
-            form.currentState!.save();
-            Navigator.pop(dialog, number - 1);
-          }
-        }
-
-        return AlertDialog(
-          scrollable: true,
-          title: Text(strings.jumpToQuestion),
-          content: Form(
-            key: form,
-            child: TextFormField(
-              key: AppKeys.overviewJumpInput,
-              onSaved: (value) => number = int.parse(value!.trim(), radix: 10),
-              autofocus: true,
-              keyboardType: TextInputType.number,
-              textInputAction: TextInputAction.go,
-              decoration: InputDecoration(
-                hintText: '1–$total',
-                errorMaxLines: 5,
-              ),
-              validator: (value) {
-                final number = int.tryParse(value?.trim() ?? '', radix: 10);
-                return number == null || number < 1 || number > total
-                    ? strings.questionRange(total)
-                    : null;
-              },
-              onFieldSubmitted: (_) => submit(),
-            ),
-          ),
-          actions: [
-            TextButton(
-              key: AppKeys.dialogCancelButton,
-              onPressed: () => Navigator.pop(dialog),
-              child: Text(strings.cancel),
-            ),
-            FilledButton(
-              key: AppKeys.dialogConfirmButton,
-              onPressed: submit,
-              child: Text(strings.jumpAction),
-            ),
-          ],
-        );
-      },
-    );
-    if (mounted && index != null) _select(index);
-  }
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -152,17 +95,6 @@ class _OverviewSheetState extends State<OverviewSheet> {
                     ),
                   ),
                 ),
-                Tooltip(
-                  message: strings.jumpToQuestion,
-                  child: TextButton(
-                    key: AppKeys.overviewJumpButton,
-                    style: TextButton.styleFrom(
-                      minimumSize: const Size(48, 48),
-                    ),
-                    onPressed: items.isEmpty ? null : _jump,
-                    child: Text(strings.jumpAction),
-                  ),
-                ),
                 IconButton(
                   key: AppKeys.overviewCloseButton,
                   icon: const Icon(AppIcons.close),
@@ -171,64 +103,57 @@ class _OverviewSheetState extends State<OverviewSheet> {
                 ),
               ],
             ),
-            Wrap(
-              alignment: WrapAlignment.center,
-              spacing: 20,
+            Row(
               children: [
-                Text(
-                  '${strings.overviewProgress} $percent%',
-                  style: theme.textTheme.labelLarge,
-                ),
-                Text(
-                  '${strings.accuracy} ${accuracy == null ? '—' : '$accuracy%'}',
-                  style: theme.textTheme.labelLarge,
-                ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Wrap(
-              alignment: WrapAlignment.center,
-              spacing: 12,
-              runSpacing: 2,
-              children: [
-                _legendItem(
-                  AppIcons.check,
-                  AppColors.successColor,
-                  strings.correctCount,
-                  progress.correctCount,
-                  compact,
-                ),
-                _legendItem(
-                  AppIcons.close,
-                  AppColors.errorColor,
-                  strings.wrongCount,
-                  progress.wrongCount,
-                  compact,
-                ),
-                if (progress.viewedCount > 0)
-                  _legendItem(
-                    AppIcons.preview,
-                    theme.colorScheme.primary,
-                    strings.viewedCount,
-                    progress.viewedCount,
-                    compact,
+                Expanded(child: _metric(strings.overviewProgress, '$percent%')),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: _metric(
+                    strings.accuracy,
+                    accuracy == null ? '—' : '$accuracy%',
                   ),
-                _legendItem(
-                  AppIcons.unselected,
-                  theme.colorScheme.outline,
-                  strings.pendingCount,
-                  items.length - progress.studiedCount,
-                  compact,
-                ),
-                _legendItem(
-                  AppIcons.starred,
-                  AppColors.warningColor,
-                  strings.starredCount,
-                  starredCount,
-                  compact,
                 ),
               ],
             ),
+            const SizedBox(height: 10),
+            _legend([
+              _legendItem(
+                AppIcons.check,
+                AppColors.successColor,
+                strings.correctCount,
+                progress.correctCount,
+                compact,
+              ),
+              _legendItem(
+                AppIcons.close,
+                AppColors.errorColor,
+                strings.wrongCount,
+                progress.wrongCount,
+                compact,
+              ),
+              if (progress.viewedCount > 0)
+                _legendItem(
+                  AppIcons.preview,
+                  theme.colorScheme.primary,
+                  strings.viewedCount,
+                  progress.viewedCount,
+                  compact,
+                ),
+              _legendItem(
+                AppIcons.unselected,
+                theme.colorScheme.outline,
+                strings.pendingCount,
+                items.length - progress.studiedCount,
+                compact,
+              ),
+              _legendItem(
+                AppIcons.starred,
+                AppColors.warningColor,
+                strings.starredCount,
+                starredCount,
+                compact,
+              ),
+            ]),
             const SizedBox(height: 8),
             const Divider(height: 1),
           ],
@@ -449,6 +374,47 @@ class _OverviewSheetState extends State<OverviewSheet> {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _metric(String label, String value) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        Text(
+          value,
+          style: theme.textTheme.titleLarge?.copyWith(
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _legend(List<Widget> entries) {
+    return Column(
+      spacing: 6,
+      children: [
+        for (var i = 0; i < entries.length; i += 2)
+          Row(
+            children: [
+              Expanded(child: entries[i]),
+              const SizedBox(width: 16),
+              Expanded(
+                child: i + 1 < entries.length
+                    ? entries[i + 1]
+                    : const SizedBox.shrink(),
+              ),
+            ],
+          ),
+      ],
     );
   }
 

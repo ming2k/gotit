@@ -339,12 +339,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get overviewProgress => 'Progress';
 
   @override
-  String get jumpToQuestion => 'Jump to question';
-
-  @override
-  String get jumpAction => 'Go';
-
-  @override
   String questionRange(int total) {
     return 'Enter a number from 1 to $total';
   }
@@ -1126,6 +1120,24 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aiTutorEmptyTitle => 'How can I help with this question?';
 
   @override
+  String get aiActionEvidence => 'Find evidence';
+
+  @override
+  String get aiActionExplain => 'Explain it';
+
+  @override
+  String get aiActionWhyAnswer => 'Why this answer?';
+
+  @override
+  String get aiActionWrongOptions => 'Other options';
+
+  @override
+  String get aiActionSteps => 'Step by step';
+
+  @override
+  String get aiActionConcept => 'Key concept';
+
+  @override
   String get aiPromptExplain => 'Explain this question';
 
   @override
@@ -1378,6 +1390,9 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get aiRequestFailed =>
       'The AI request failed. Check your connection and try again.';
+
+  @override
+  String get practiceSearchHint => 'Search or jump to #';
 
   @override
   String get searchQuestionsHint => 'Search questions...';

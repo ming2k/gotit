@@ -463,38 +463,9 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        leading: _isSearchActive
-            ? IconButton(
-                key: AppKeys.homeCloseSearchButton,
-                icon: const Icon(AppIcons.back),
-                tooltip: context.l10n.closeSearchTooltip,
-                onPressed: _closeSearch,
-              )
-            : null,
-        title: _isSearchActive
-            ? TextField(
-                key: AppKeys.homeSearchField,
-                controller: _searchController,
-                autofocus: true,
-                decoration: InputDecoration(
-                  hintText: context.l10n.searchQuestionBanksHint,
-                  border: InputBorder.none,
-                  suffixIcon: _searchQuery.isEmpty
-                      ? null
-                      : IconButton(
-                          key: AppKeys.homeClearSearchButton,
-                          icon: const Icon(AppIcons.close),
-                          tooltip: MaterialLocalizations.of(context)
-                              .clearButtonTooltip,
-                          onPressed: () {
-                            _searchController.clear();
-                            _updateSearch('');
-                          },
-                        ),
-                ),
-                onChanged: _updateSearch,
-              )
-            : _buildLibraryTitle(),
+        automaticallyImplyLeading: !_isSearchActive,
+        titleSpacing: _isSearchActive ? 12 : null,
+        title: _isSearchActive ? _buildLibrarySearch() : _buildLibraryTitle(),
         actions: [
           if (!_isSearchActive)
             IconButton(
@@ -514,6 +485,53 @@ class _HomeScreenState extends State<HomeScreen> {
         ],
       ),
       body: RefreshIndicator(onRefresh: _loadData, child: _buildBody()),
+    );
+  }
+
+  Widget _buildLibrarySearch() {
+    final theme = Theme.of(context);
+    const border = OutlineInputBorder(
+      borderRadius: BorderRadius.all(Radius.circular(28)),
+      borderSide: BorderSide.none,
+    );
+    return TextField(
+      key: AppKeys.homeSearchField,
+      controller: _searchController,
+      autofocus: true,
+      textInputAction: TextInputAction.search,
+      textAlignVertical: TextAlignVertical.center,
+      style: theme.textTheme.bodyLarge,
+      decoration: InputDecoration(
+        hintText: context.l10n.searchQuestionBanksHint,
+        hintStyle: theme.textTheme.bodyLarge?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
+        filled: true,
+        fillColor: theme.colorScheme.surfaceContainer,
+        border: border,
+        focusedBorder: border,
+        isDense: true,
+        contentPadding: const EdgeInsetsDirectional.only(end: 16),
+        prefixIcon: IconButton(
+          color: theme.colorScheme.onSurface,
+          key: AppKeys.homeCloseSearchButton,
+          icon: const Icon(AppIcons.back, size: AppIconSize.action),
+          tooltip: context.l10n.closeSearchTooltip,
+          onPressed: _closeSearch,
+        ),
+        suffixIcon: _searchQuery.isEmpty
+            ? null
+            : IconButton(
+                key: AppKeys.homeClearSearchButton,
+                icon: const Icon(AppIcons.close, size: AppIconSize.list),
+                tooltip: MaterialLocalizations.of(context).clearButtonTooltip,
+                onPressed: () {
+                  _searchController.clear();
+                  _updateSearch('');
+                },
+              ),
+      ),
+      onChanged: _updateSearch,
     );
   }
 

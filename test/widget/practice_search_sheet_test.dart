@@ -84,6 +84,96 @@ void main() {
 
   tearDown(harness.tearDown);
 
+  testWidgets('search fits content above the keyboard and shrinks on clear', (
+    tester,
+  ) async {
+    await harness.pump(
+      tester,
+      const PracticeScreen(bookId: 1),
+      surface: const Size(400, 800),
+    );
+    await tester.tap(find.byKey(AppKeys.practiceSearchButton));
+    await tester.pumpAndSettle();
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    await tester.pumpAndSettle();
+
+    final sheet = find.byKey(AppKeys.practiceSearchSheet);
+    final field = find.byKey(AppKeys.practiceSearchField);
+    double visibleHeight() => 500 - tester.getTopLeft(sheet).dy;
+    final initial = visibleHeight();
+    expect(initial, lessThan(250));
+    expect(find.text('Search or jump to #'), findsOneWidget);
+    expect(
+      find.text('Enter a number from 1 to 5').hitTestable(),
+      findsOneWidget,
+    );
+
+    await tester.enterText(field, 'Which');
+    await tester.pumpAndSettle();
+    final expanded = visibleHeight();
+    expect(expanded, greaterThan(initial));
+    expect(expanded, lessThanOrEqualTo(350));
+    expect(find.byKey(AppKeys.practiceSearchResult(3)), findsOneWidget);
+
+    await tester.enterText(field, 'xyzzy');
+    await tester.pumpAndSettle();
+    expect(visibleHeight(), lessThan(expanded));
+    expect(
+      find.byKey(AppKeys.questionSearchIncludeExplanation).hitTestable(),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(AppKeys.practiceClearSearchButton));
+    await tester.pumpAndSettle();
+    expect(visibleHeight(), closeTo(initial, 1));
+    await harness.drain(tester);
+  });
+
+  testWidgets(
+    'search respects the status bar and jumps within the active queue',
+    (tester) async {
+      await harness.pump(
+        tester,
+        const PracticeScreen(bookId: 1, scope: ChapterScope('n1')),
+        surface: compactPhoneSize,
+        textScale: maxSupportedTextScale,
+      );
+      expect(find.textContaining('Round 1'), findsNothing);
+      final field = find.byKey(AppKeys.practiceSearchField);
+      final jump = find.byKey(AppKeys.practiceSearchJumpButton);
+      for (final submit in [false, true]) {
+        await tester.tap(find.byKey(AppKeys.practiceSearchButton));
+        await tester.pumpAndSettle();
+        tester.view
+          ..viewPadding = const FakeViewPadding(top: 44)
+          ..padding = const FakeViewPadding(top: 44)
+          ..viewInsets = const FakeViewPadding(bottom: 240);
+        await tester.pumpAndSettle();
+        expect(
+          tester.getTopLeft(find.byKey(AppKeys.practiceSearchSheet)).dy,
+          greaterThanOrEqualTo(44),
+        );
+        await tester.enterText(field, '4');
+        await tester.pumpAndSettle();
+        expect(jump, findsNothing);
+        expect(find.text('Enter a number from 1 to 3'), findsOneWidget);
+        await tester.enterText(field, submit ? '#1' : '3');
+        await tester.pumpAndSettle();
+        expect(jump.hitTestable(), findsOneWidget);
+        if (submit) {
+          await tester.testTextInput.receiveAction(TextInputAction.go);
+        } else {
+          await tester.tap(jump);
+        }
+        tester.view.viewInsets = const FakeViewPadding();
+        await tester.pumpAndSettle();
+        expect(field, findsNothing);
+        expect(find.text(submit ? '1 / 3' : '3 / 3'), findsOneWidget);
+      }
+      await harness.drain(tester);
+    },
+  );
+
   testWidgets(
     'in-practice search scopes default off explanations, quick-peeks across chapters without losing draft, and jumps inside queue',
     (tester) async {
@@ -289,7 +379,10 @@ void main() {
         // Search and open Quick Peek at 2.0x scale with zero overflow.
         await tester.enterText(find.byKey(AppKeys.practiceSearchField), 'CH4');
         await tester.pumpAndSettle();
-        await tester.tap(find.byKey(AppKeys.practiceSearchResult(4)));
+        final result = find.byKey(AppKeys.practiceSearchResult(4));
+        await tester.ensureVisible(result);
+        await tester.pumpAndSettle();
+        await tester.tap(result);
         await tester.pumpAndSettle();
 
         for (final key in [

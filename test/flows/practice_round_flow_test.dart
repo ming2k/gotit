@@ -96,8 +96,12 @@ void main() {
 
       await harness.pump(tester, const PracticeScreen(bookId: 1));
       expect(find.text('2 / 2'), findsOneWidget);
-      expect(find.text('1/2'), findsOneWidget);
+      expect(find.text('1/2'), findsNothing);
       final strings = tester.element(next).l10n;
+      expect(
+        find.bySemanticsLabel(strings.studiedProgress(1, 2)),
+        findsOneWidget,
+      );
       await tester.tap(first);
       await tester.pumpAndSettle();
       await tester.tap(next);

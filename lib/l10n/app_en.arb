@@ -196,8 +196,6 @@
   "aiConsentInvalidTarget": "Check the AI service address in Settings before sending.",
   "aiConsentChanged": "Sharing settings changed. Nothing was sent. Retry to review the recipient.",
   "overviewProgress": "Progress",
-  "jumpToQuestion": "Jump to question",
-  "jumpAction": "Go",
   "questionRange": "Enter a number from 1 to {total}",
   "@questionRange": {
     "placeholders": {
@@ -707,6 +705,12 @@
     }
   },
   "aiTutorEmptyTitle": "How can I help with this question?",
+  "aiActionEvidence": "Find evidence",
+  "aiActionExplain": "Explain it",
+  "aiActionWhyAnswer": "Why this answer?",
+  "aiActionWrongOptions": "Other options",
+  "aiActionSteps": "Step by step",
+  "aiActionConcept": "Key concept",
   "aiPromptExplain": "Explain this question",
   "aiPromptWhyAnswer": "Why is this the correct answer?",
   "aiPromptWrongOptions": "Why are the other options wrong?",
@@ -868,6 +872,7 @@
   },
   "aiPromptEvidence": "Where in the passage can I find evidence?",
   "aiRequestFailed": "The AI request failed. Check your connection and try again.",
+  "practiceSearchHint": "Search or jump to #",
   "searchQuestionsHint": "Search questions...",
   "searchQuestionsEmpty": "Search stems, choices, or explanations.",
   "searchScopeStem": "Stem",

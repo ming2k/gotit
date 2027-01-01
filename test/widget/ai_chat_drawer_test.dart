@@ -270,6 +270,37 @@ void main() {
     expect(sendButton().onPressed, isNotNull);
   });
 
+  testWidgets('the answer prompt spans both columns above short actions', (
+    tester,
+  ) async {
+    final service = AiService(await settings(apiKey: 'test'));
+    addTearDown(service.dispose);
+    await pumpDrawer(
+      tester,
+      service: service,
+      surface: const Size(390, 844),
+      dark: true,
+      answer: const UserAnswer(
+        responses: ['A'],
+        isCorrect: false,
+        answeredAt: 1,
+      ),
+    );
+    Rect card(String id) =>
+        tester.getRect(find.byKey(AppKeys.aiChatSuggestion(id)));
+    final featured = card('mistake');
+    final left = card('explain');
+    final right = card('why_answer');
+    expect(featured.left, left.left);
+    expect(featured.right, right.right);
+    expect(featured.bottom, lessThan(left.top));
+    expect(left.right, lessThan(right.left));
+    expect(left.top, right.top);
+    expect(left.bottom, right.bottom);
+    expect(find.text('Explain it'), findsOneWidget);
+    expect(find.bySemanticsLabel('Explain this question'), findsOneWidget);
+  });
+
   testWidgets('composer text is vertically centred on the send button', (
     tester,
   ) async {
@@ -970,6 +1001,19 @@ void main() {
           surface: compactPhoneSize,
         );
         expect(find.byKey(AppKeys.aiChatEmptyState), findsOneWidget);
+        final explain = find.byKey(AppKeys.aiChatSuggestion('explain'));
+        final why = find.byKey(AppKeys.aiChatSuggestion('why_answer'));
+        expect(
+          tester.getRect(explain).bottom,
+          lessThan(tester.getRect(why).top),
+        );
+        final last = find.byKey(AppKeys.aiChatSuggestion('key_concept'));
+        await tester.ensureVisible(last);
+        await tester.pumpAndSettle();
+        expect(
+          tester.getSize(last.hitTestable()).height,
+          greaterThanOrEqualTo(48),
+        );
       });
 
       testWidgets('keyboard leaves room for chat and large text ($variant)', (

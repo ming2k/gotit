@@ -26,7 +26,6 @@ import '../../common/dopamine_progress_bar.dart';
 import '../../common/empty_state.dart';
 import '../../common/error_state.dart';
 import '../../common/markdown_view.dart';
-import '../../common/round_labels.dart';
 import 'components/answer_history.dart';
 import 'components/choice_question_view.dart';
 import 'components/cloze_input_view.dart';
@@ -573,6 +572,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: Colors.transparent,
       builder: (_) => PracticeSearchSheet(
         bookId: widget.bookId,
@@ -733,7 +733,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
           IconButton(
             key: AppKeys.practiceSearchButton,
             icon: const Icon(AppIcons.search),
-            tooltip: context.l10n.searchTooltip,
+            tooltip: context.l10n.practiceSearchHint,
             onPressed: _openSearch,
           ),
           IconButton(
@@ -797,10 +797,22 @@ class _PracticeScreenState extends State<PracticeScreen> {
         onPointerDown: (_) => _feedback.pause(),
         child: Column(
           children: [
-            if (MediaQuery.viewInsetsOf(context).bottom == 0)
-              _roundHeading(settings.showPracticeProgress),
+            if (isPreview && MediaQuery.viewInsetsOf(context).bottom == 0)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: Text(
+                  context.l10n.practicePreviewNote,
+                  style: Theme.of(context).textTheme.labelLarge,
+                ),
+              ),
             if (!isPreview && settings.showPracticeProgress)
-              DopamineProgressBar(progress: progress),
+              Semantics(
+                label: context.l10n.studiedProgress(
+                  _session.studiedCount,
+                  total,
+                ),
+                child: DopamineProgressBar(progress: progress),
+              ),
             Expanded(
               child: PageView.builder(
                 key: AppKeys.practiceRound(_round),
@@ -838,48 +850,6 @@ class _PracticeScreenState extends State<PracticeScreen> {
             ),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _roundHeading(bool showProgress) {
-    final strings = context.l10n;
-    final theme = Theme.of(context);
-    final round = _session.round;
-    final title = round == null
-        ? strings.practicePreviewNote
-        : roundLabel(context, round, chapter: round.chapterTitle);
-    final label = isPreview && round != null
-        ? '${strings.preview} · $title'
-        : title;
-    return Padding(
-      key: AppKeys.practiceRoundLabel,
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-      child: Row(
-        children: [
-          Expanded(
-            child: Tooltip(
-              message: label,
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.labelLarge,
-              ),
-            ),
-          ),
-          if (showProgress && !isPreview) ...[
-            const SizedBox(width: 8),
-            Text(
-              '${_session.studiedCount}/${_questions.length}',
-              semanticsLabel: strings.studiedProgress(
-                _session.studiedCount,
-                _questions.length,
-              ),
-              style: theme.textTheme.labelMedium,
-            ),
-          ],
-        ],
       ),
     );
   }

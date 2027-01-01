@@ -316,12 +316,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get overviewProgress => '进度';
 
   @override
-  String get jumpToQuestion => '跳转到题号';
-
-  @override
-  String get jumpAction => '跳转';
-
-  @override
   String questionRange(int total) {
     return '请输入 1 到 $total 之间的题号';
   }
@@ -1067,6 +1061,24 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aiTutorEmptyTitle => '关于这道题，想了解什么？';
 
   @override
+  String get aiActionEvidence => '定位原文';
+
+  @override
+  String get aiActionExplain => '讲解题目';
+
+  @override
+  String get aiActionWhyAnswer => '答案依据';
+
+  @override
+  String get aiActionWrongOptions => '分析其他选项';
+
+  @override
+  String get aiActionSteps => '分步解题';
+
+  @override
+  String get aiActionConcept => '核心考点';
+
+  @override
   String get aiPromptExplain => '讲解这道题';
 
   @override
@@ -1296,6 +1308,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get aiRequestFailed => 'AI 请求失败。请检查连接后重试。';
+
+  @override
+  String get practiceSearchHint => '搜题或输入题号';
 
   @override
   String get searchQuestionsHint => '搜索题目…';

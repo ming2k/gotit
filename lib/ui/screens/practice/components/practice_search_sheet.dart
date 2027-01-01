@@ -17,7 +17,6 @@ import '../../../../data/models/user_answer.dart';
 import '../../../../data/repositories/question_repository.dart';
 import '../../../../data/repositories/user_answer_repository.dart';
 import '../../../../l10n/l10n.dart';
-import '../../../common/empty_state.dart';
 import '../../../common/markdown_view.dart';
 import '../../../common/question_search_widgets.dart';
 import 'choice_question_view.dart';
@@ -80,6 +79,7 @@ class _PracticeSearchSheetState extends State<PracticeSearchSheet> {
   late final Map<String, String> _chapterTitles;
 
   final TextEditingController _searchController = TextEditingController();
+  final _resultsController = ScrollController();
   final FocusNode _searchFocus = FocusNode(debugLabel: 'Practice search');
 
   Map<int, UserAnswer> _answersByQuestion = const {};
@@ -105,6 +105,7 @@ class _PracticeSearchSheetState extends State<PracticeSearchSheet> {
 
   @override
   void dispose() {
+    _resultsController.dispose();
     _searchController.dispose();
     _searchFocus.dispose();
     super.dispose();
@@ -141,6 +142,9 @@ class _PracticeSearchSheetState extends State<PracticeSearchSheet> {
   }
 
   Future<void> _runSearch(String query, Set<QuestionSearchField> fields) async {
+    if (query != _query && _resultsController.hasClients) {
+      _resultsController.jumpTo(0);
+    }
     final generation = ++_searchGeneration;
     setState(() {
       _query = query;
@@ -222,11 +226,7 @@ class _PracticeSearchSheetState extends State<PracticeSearchSheet> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final media = MediaQuery.of(context);
-    final maxHeight = media.size.height - media.viewPadding.top;
-    final sheetHeight = math.min(
-      maxHeight,
-      media.size.height * 0.85 + media.viewInsets.bottom,
-    );
+    final bottom = math.max(media.viewInsets.bottom, media.padding.bottom);
 
     return FocusScope(
       debugLabel: 'Practice search panel',
@@ -238,40 +238,64 @@ class _PracticeSearchSheetState extends State<PracticeSearchSheet> {
         color: theme.colorScheme.surface,
         clipBehavior: Clip.antiAlias,
         borderRadius: AppShapes.sheet,
-        child: SizedBox(
-          height: sheetHeight,
-          child: Padding(
-            padding: EdgeInsets.only(
-              bottom: math.max(media.viewInsets.bottom, media.padding.bottom),
-            ),
-            child: Column(
-              children: [
-                Container(
-                  margin: const EdgeInsets.only(top: 8, bottom: 4),
-                  width: 36,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.onSurfaceVariant.withValues(
-                      alpha: 0.3,
-                    ),
-                    borderRadius: BorderRadius.circular(2),
+        child: Padding(
+          padding: EdgeInsets.only(bottom: bottom),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final peek = _peekedQuestion;
+              return ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight:
+                      constraints.maxHeight * (peek == null ? 0.7 : 0.85),
+                ),
+                child: AnimatedSize(
+                  duration: const Duration(milliseconds: 200),
+                  curve: Curves.easeOutCubic,
+                  alignment: Alignment.topCenter,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        margin: const EdgeInsets.only(top: 8, bottom: 4),
+                        width: 36,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.onSurfaceVariant.withValues(
+                            alpha: 0.3,
+                          ),
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                      Flexible(
+                        child: peek == null
+                            ? _buildSearchView(theme)
+                            : _buildPeekView(theme, peek),
+                      ),
+                    ],
                   ),
                 ),
-                Expanded(
-                  child: _peekedQuestion == null
-                      ? _buildSearchView(theme)
-                      : _buildPeekView(theme, _peekedQuestion!),
-                ),
-              ],
-            ),
+              );
+            },
           ),
         ),
       ),
     );
   }
 
+  void _jump(int index) {
+    Navigator.of(context).pop();
+    widget.onJumpToQuestion(index);
+  }
+
   Widget _buildSearchView(ThemeData theme) {
+    final total = widget.queueIndexByQuestionId.length;
+    final query = _query.trim();
+    final numeric = RegExp(r'^#?[0-9]+$').hasMatch(query);
+    final number = numeric ? int.tryParse(query.replaceFirst('#', '')) : null;
+    final canJump = number != null && number >= 1 && number <= total;
+
     return Column(
+      mainAxisSize: MainAxisSize.min,
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
@@ -283,9 +307,14 @@ class _PracticeSearchSheetState extends State<PracticeSearchSheet> {
                   controller: _searchController,
                   focusNode: _searchFocus,
                   autofocus: widget.autofocus,
-                  textInputAction: TextInputAction.search,
+                  textInputAction: canJump
+                      ? TextInputAction.go
+                      : TextInputAction.search,
+                  onSubmitted: (_) {
+                    if (canJump) _jump(number - 1);
+                  },
                   decoration: InputDecoration(
-                    hintText: context.l10n.searchQuestionsHint,
+                    hintText: context.l10n.practiceSearchHint,
                     prefixIcon: const Icon(
                       AppIcons.search,
                       size: AppIconSize.list,
@@ -320,73 +349,124 @@ class _PracticeSearchSheetState extends State<PracticeSearchSheet> {
             ],
           ),
         ),
-        QuestionSearchScopeBar(selectedFields: _fields, onToggle: _toggleField),
-        const Divider(height: 1),
-        Expanded(child: _buildSearchResults(theme)),
+        Flexible(
+          child: CustomScrollView(
+            shrinkWrap: true,
+            controller: _resultsController,
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            slivers: [
+              if (numeric)
+                SliverPadding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 4,
+                  ),
+                  sliver: SliverToBoxAdapter(
+                    child: canJump
+                        ? FilledButton.tonal(
+                            key: AppKeys.practiceSearchJumpButton,
+                            style: FilledButton.styleFrom(
+                              minimumSize: const Size(48, 48),
+                            ),
+                            onPressed: () => _jump(number - 1),
+                            child: Text(
+                              context.l10n.searchJumpToQuestionNumber(number),
+                            ),
+                          )
+                        : Text(context.l10n.questionRange(total)),
+                  ),
+                ),
+              SliverToBoxAdapter(
+                child: QuestionSearchScopeBar(
+                  selectedFields: _fields,
+                  onToggle: _toggleField,
+                ),
+              ),
+              const SliverToBoxAdapter(child: Divider(height: 1)),
+              _buildSearchResults(theme),
+            ],
+          ),
+        ),
       ],
     );
   }
 
   Widget _buildSearchResults(ThemeData theme) {
-    final trimmed = _query.trim();
-    if (trimmed.isEmpty) {
-      return EmptyState(
-        icon: AppIcons.search,
-        title: context.l10n.searchQuestionsHint,
-        message: context.l10n.searchQuestionsEmpty,
-      );
-    }
-    if (_isSearching && _hits.isEmpty) {
-      return const Center(child: CircularProgressIndicator());
-    }
     if (_hits.isEmpty) {
-      return EmptyState(
-        icon: AppIcons.noResults,
-        title: context.l10n.noResults(_query),
-        message: context.l10n.tryDifferentSearch,
-        action: !_fields.contains(QuestionSearchField.explanation)
-            ? FilledButton.tonal(
-                key: AppKeys.questionSearchIncludeExplanation,
-                onPressed: _includeExplanation,
-                child: Text(context.l10n.searchAlsoIncludeExplanation),
-              )
-            : null,
+      final empty = _query.trim().isEmpty;
+      return SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+          child: Column(
+            children: [
+              if (_isSearching)
+                const LinearProgressIndicator()
+              else
+                Text(
+                  empty
+                      ? context.l10n.questionRange(
+                          widget.queueIndexByQuestionId.length,
+                        )
+                      : context.l10n.noResults(_query),
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              if (!empty &&
+                  !_isSearching &&
+                  !_fields.contains(QuestionSearchField.explanation)) ...[
+                const SizedBox(height: 8),
+                FilledButton.tonal(
+                  key: AppKeys.questionSearchIncludeExplanation,
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(48, 48),
+                  ),
+                  onPressed: _includeExplanation,
+                  child: Text(context.l10n.searchAlsoIncludeExplanation),
+                ),
+              ],
+            ],
+          ),
+        ),
       );
     }
 
     final terms = tokenizeSearchQuery(_query);
-    return ListView.builder(
+    return SliverPadding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
-      itemCount: _hits.length + 1,
-      itemBuilder: (context, index) {
-        if (index == 0) {
-          final countLabel = _hasMore
-              ? context.l10n.searchResultsTruncated(_hits.length)
-              : context.l10n.questionCount(_hits.length);
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Text(
-              countLabel,
-              style: theme.textTheme.labelLarge?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
+      sliver: SliverList.builder(
+        itemCount: _hits.length + 1,
+        itemBuilder: (context, index) {
+          if (index == 0) {
+            final countLabel = _hasMore
+                ? context.l10n.searchResultsTruncated(_hits.length)
+                : context.l10n.questionCount(_hits.length);
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(
+                countLabel,
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
               ),
-            ),
-          );
-        }
+            );
+          }
 
-        final hit = _hits[index - 1];
-        final question = hit.question;
-        final queueIndex = widget.queueIndexByQuestionId[question.id];
-        return QuestionSearchResultTile(
-          hit: hit,
-          terms: terms,
-          answer: _answerFor(question.id),
-          chapterTitle: _chapterTitles[question.nodeId],
-          queuePosition: queueIndex == null ? null : queueIndex + 1,
-          tileKey: AppKeys.practiceSearchResult(question.id),
-          onTap: () => _openPeek(question),
-        );
-      },
+          final hit = _hits[index - 1];
+          final question = hit.question;
+          final queueIndex = widget.queueIndexByQuestionId[question.id];
+          return QuestionSearchResultTile(
+            hit: hit,
+            terms: terms,
+            answer: _answerFor(question.id),
+            chapterTitle: _chapterTitles[question.nodeId],
+            queuePosition: queueIndex == null ? null : queueIndex + 1,
+            tileKey: AppKeys.practiceSearchResult(question.id),
+            onTap: () => _openPeek(question),
+          );
+        },
+      ),
     );
   }
 
@@ -499,10 +579,7 @@ class _PracticeSearchSheetState extends State<PracticeSearchSheet> {
                       style: FilledButton.styleFrom(
                         minimumSize: const Size(48, 48),
                       ),
-                      onPressed: () {
-                        Navigator.of(context).pop();
-                        widget.onJumpToQuestion(queueIndex);
-                      },
+                      onPressed: () => _jump(queueIndex),
                       icon: const Icon(
                         AppIcons.forward,
                         size: AppIconSize.inline,

@@ -651,18 +651,6 @@ abstract class AppLocalizations {
   /// **'Progress'**
   String get overviewProgress;
 
-  /// No description provided for @jumpToQuestion.
-  ///
-  /// In en, this message translates to:
-  /// **'Jump to question'**
-  String get jumpToQuestion;
-
-  /// No description provided for @jumpAction.
-  ///
-  /// In en, this message translates to:
-  /// **'Go'**
-  String get jumpAction;
-
   /// No description provided for @questionRange.
   ///
   /// In en, this message translates to:
@@ -1971,6 +1959,42 @@ abstract class AppLocalizations {
   /// **'How can I help with this question?'**
   String get aiTutorEmptyTitle;
 
+  /// No description provided for @aiActionEvidence.
+  ///
+  /// In en, this message translates to:
+  /// **'Find evidence'**
+  String get aiActionEvidence;
+
+  /// No description provided for @aiActionExplain.
+  ///
+  /// In en, this message translates to:
+  /// **'Explain it'**
+  String get aiActionExplain;
+
+  /// No description provided for @aiActionWhyAnswer.
+  ///
+  /// In en, this message translates to:
+  /// **'Why this answer?'**
+  String get aiActionWhyAnswer;
+
+  /// No description provided for @aiActionWrongOptions.
+  ///
+  /// In en, this message translates to:
+  /// **'Other options'**
+  String get aiActionWrongOptions;
+
+  /// No description provided for @aiActionSteps.
+  ///
+  /// In en, this message translates to:
+  /// **'Step by step'**
+  String get aiActionSteps;
+
+  /// No description provided for @aiActionConcept.
+  ///
+  /// In en, this message translates to:
+  /// **'Key concept'**
+  String get aiActionConcept;
+
   /// No description provided for @aiPromptExplain.
   ///
   /// In en, this message translates to:
@@ -2384,6 +2408,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The AI request failed. Check your connection and try again.'**
   String get aiRequestFailed;
+
+  /// No description provided for @practiceSearchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search or jump to #'**
+  String get practiceSearchHint;
 
   /// No description provided for @searchQuestionsHint.
   ///

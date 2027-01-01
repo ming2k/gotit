@@ -321,14 +321,6 @@ void main() {
         final top = tester.getBottomLeft(find.byType(Divider)).dy;
         final bottom = tester.getBottomLeft(find.byType(CustomScrollView)).dy;
         expect(tester.getCenter(current).dy, closeTo((top + bottom) / 2, 1));
-        await tester.tap(find.byKey(AppKeys.overviewJumpButton));
-        await tester.pumpAndSettle();
-        await tester.enterText(find.byKey(AppKeys.overviewJumpInput), '121');
-        await tester.tap(find.byKey(AppKeys.dialogConfirmButton));
-        await tester.pumpAndSettle();
-        expect(find.byKey(AppKeys.overviewJumpInput), findsOneWidget);
-        await tester.tap(find.byKey(AppKeys.dialogCancelButton));
-        await tester.pumpAndSettle();
         final first = find.byKey(AppKeys.overviewItem(0));
         await tester.scrollUntilVisible(
           first,
@@ -342,16 +334,9 @@ void main() {
         final cell = tester.getSize(first);
         expect(cell.shortestSide, greaterThanOrEqualTo(48));
         expect(selected, isNull);
-        await tester.tap(find.byKey(AppKeys.overviewJumpButton));
+        await tester.tap(first);
         await tester.pumpAndSettle();
-        await tester.enterText(find.byKey(AppKeys.overviewJumpInput), '120');
-        if (scale == 1) {
-          await tester.tap(find.byKey(AppKeys.dialogConfirmButton));
-        } else {
-          await tester.testTextInput.receiveAction(TextInputAction.go);
-        }
-        await tester.pumpAndSettle();
-        expect(selected, 119);
+        expect(selected, 0);
         expect(find.byType(OverviewSheet), findsNothing);
       });
 

@@ -18,7 +18,6 @@ abstract final class AppKeys {
   static ValueKey<String> roundPreview(int id) => ValueKey('round_preview_$id');
   static ValueKey<String> roundActions(int id) => ValueKey('round_actions_$id');
 
-  static const practiceRoundLabel = Key('current_round_label');
   static const practiceComparison = Key('practice_comparison');
   static const practiceHistory = Key('practice_history');
   static ValueKey<String> practiceAttempt(String id) =>
@@ -203,13 +202,12 @@ abstract final class AppKeys {
   static ValueKey<String> nodePickerItem(String nodeId) =>
       ValueKey('node_picker_node_$nodeId');
 
-  static const overviewJumpButton = Key('overview_jump_button');
-  static const overviewJumpInput = Key('overview_jump_input');
   static const overviewCloseButton = Key('overview_close_button');
   static ValueKey<String> overviewItem(int index) =>
       ValueKey('overview_item_$index');
 
   static const practiceSearchSheet = Key('practice_search_sheet');
+  static const practiceSearchJumpButton = Key('practice_search_jump_button');
   static const practiceSearchField = Key('practice_search_field');
   static const practiceClearSearchButton = Key('practice_clear_search_button');
   static const practiceSearchCloseButton = Key('practice_search_close_button');
