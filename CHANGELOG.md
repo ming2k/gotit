@@ -6,6 +6,14 @@ semantic versioning.
 
 ## [Unreleased]
 
+## [1.4.2] - 2027-01-02
+
+### Changed
+
+- Use practice search to find text or jump to a question by number within the active queue.
+- Clear a Library search without closing the search field.
+- Show shorter AI tutor action labels in English and Chinese.
+
 ## [1.4.1] - 2027-01-01
 
 ### Changed
