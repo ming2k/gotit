@@ -2,10 +2,14 @@
 
 A cross-platform native Flutter application for structured learning, question bank management, and targeted practice.
 
+The first release is free to download and use, with no ads, in-app purchases
+or subscriptions. AI Tutor is optional. If you use your own API key, your
+chosen provider may charge you for requests.
+
 ## Key Features
 
-- **Local-First & Offline Capable**: SQLite persistence (WAL) with [versioned migrations](docs/explanation/database-design.md). Schema v4 removes obsolete schedules and archives submitted test papers so completed attempts survive book deletion.
-- **Complete Backup & Restore**: Export a `.gotitbackup` archive containing the library, progress, starred questions, AI history, and package images; restore validates integrity and swaps data atomically.
+- **Local storage** uses SQLite (WAL) with [versioned migrations](docs/explanation/database-design.md). Schema v5 preserves practice rounds and answer history. Archived tests remain readable after you delete their source question bank.
+- **Backup and restore** lets you move [one bank and its progress](docs/tutorials/getting-started.md#6-move-one-question-bank-to-another-device) or the entire library. Backups include rounds, drafts, stars, tests, AI history and images.
 - **Hardware-Backed Credentials**: AI API keys live only in Android KeyStore / iOS Keychain, never in preferences or backups.
 - **Rich Question Types**:
   - Single / Multiple choice questions with tactile cards and instant verification feedback.
@@ -16,10 +20,10 @@ A cross-platform native Flutter application for structured learning, question ba
 - **AI Tutor Companion**: 72% viewport companion drawer supporting modern OpenAI Responses API, Google Gemini, and OpenAI chat completions streaming protocols with question-aware context injection, explicit timeouts, and cancellation.
 - **Localized Interface**: English and Simplified Chinese through Flutter's `gen-l10n` pipeline, with English fallback.
 - **Study Modes**:
-  - **Practice Mode**: Flexible interactive learning with chapter practice, starring, and instant explanations. Each book and chapter keeps its own resume position. A round summary offers targeted retries. Flashcards count toward progress and stay out of graded accuracy.
-  - **Review**: Mistakes and starred questions gathered per book, each one tap away from practice.
-  - **Test Mode**: Simulated exams with a configurable question count, foreground timer and resumable papers per book or chapter.
-  - **Preview Mode**: Read-only browsing with answers and explanations revealed.
+  - **Practice** saves each round’s question order, answers, drafts and position. Resume a bank, chapter or selection independently. Flashcards count toward progress and stay out of graded accuracy.
+  - **Library** filters banks by **All**, **Mistakes** and **Starred**. Open a bank’s details to review earlier rounds, repeat the same questions and compare results.
+  - **Tests** let you choose a question count and resume a timed paper for a question bank or chapter. The timer pauses in the background.
+  - **Preview** shows solutions and answer history without changing practice progress.
 - **Package Management**: Import question banks from `.ezp` (Easy Quiz Package) files with image asset extraction.
 - **Environment Isolation**: Separate `dev` (`com.hihusky.gotit.dev`) and `prod` (`com.hihusky.gotit`) flavors. The `dev` flavor auto-seeds 7 demo question banks on first launch and includes QA seeding controls; `prod` builds exclude all demo assets and dev/QA tooling.
 
@@ -93,20 +97,15 @@ dart run ezp pack my-bank/ -o my-bank.ezp
 
 ### Release Builds
 
-Release signing is intentionally fail-closed. Create `android/key.properties` from
-`android/key.properties.example` (or run `tool/generate_keystore.sh` once) before
-building a production Android release:
+CI runs on pushes to `main` and pull requests. The manual Release workflow
+checks the source and compiles iOS without signing or publishing.
 
-```bash
-flutter build appbundle --release --flavor prod -t lib/main_prod.dart
-```
-
-CI runs analysis, tests (app and `ezp`), a coverage gate, generated-source checks,
-and debug builds. Tagged releases pass `tool/check_release_readiness.sh`, then
-build an obfuscated, signed AAB, upload debug symbols to Sentry, and run an
-unsigned iOS compile check. Publication waits for both builds and verifies the bundle checksum. See the
-[Build & Release Guide](docs/dev/guides/build-and-release.md) and
-`docs/dev/guides/manual-testing.md` for the release checklist.
+Maintainers run `tool/prepare_release.sh` on a clean commit to sign Android
+builds locally. Only the APK and its SHA-256 checksum go into the GitHub draft.
+Pushing the version tag triggers verification and publication. The signing key,
+Play bundle and debugging files stay off GitHub. Follow the
+[release guide](docs/dev/guides/build-and-release.md) and
+[device checklist](docs/dev/guides/manual-testing.md#6-release-sign-off-checklist).
 
 ### Documentation
 

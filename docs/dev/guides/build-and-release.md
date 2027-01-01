@@ -19,7 +19,7 @@ GotIt enforces strict separation between development and production at the nativ
 | **Demo Assets (`assets/demo_packages/`)** | Bundled & auto-seeded on fresh install | **Excluded** from bundle & code |
 | **Sample Data & QA UI** | Visible (Library empty state & Data Settings) | **Removed** |
 | **Startup Error Details** | Shown (`exposeErrorDetails = true`) | Hidden (`exposeErrorDetails = false`) |
-| **Sentry `environment`** | `development` (always) | `production` (release builds only) |
+| **Diagnostics** | Local by default. An explicit `SENTRY_DSN` enables Sentry for development. | Local logs only, even with a build-time `SENTRY_DSN`. |
 | **Android Release Signing** | Debug certificate (`debug`) | Private keystore via `android/key.properties` (fail-closed) |
 
 ---
@@ -44,8 +44,8 @@ In VS Code, select **GotIt Dev (Debug)**, **GotIt Dev (Offline AI Stream)**, **G
 
 ### Prerequisites
 
-- **Flutter SDK**: 3.50+ (project targets Gradle `9.5.0`, AGP `9.3.1`, Kotlin Gradle Plugin `2.4.20`).
-- **Java**: JDK 17+ for Gradle. Check the active Java installation with `flutter doctor -v`.
+- Match CI with Flutter 3.50.1 and install JDK 17 or later. Check the active Java installation with `flutter doctor -v`.
+- For local release verification, install Android SDK Platform 36, Build Tools 35 or later and the Android SDK Command-line Tools. The scripts use Bash, Python 3, `sha256sum`, `jarsigner` and `keytool`.
 
 ### Development APKs (`dev`)
 
@@ -65,45 +65,39 @@ Outputs:
 
 ### Production APK & App Bundle (`prod`)
 
-Production release packaging (`prodRelease`) is fail-closed: Gradle aborts if `android/key.properties` is missing.
+On the signing machine, configure the **existing** production keystore
+in `android/key.properties` using `android/key.properties.example` as the
+template. Keep both the key and its configuration out of version control.
+The certificate must match the fingerprint in `tool/android-release.sha256`
+so installed copies can receive updates.
 
-1. Generate a private release keystore once (git-ignored):
+Commit the candidate changes first. From a clean checkout at the intended
+`HEAD`, run the [local preparation script](../../../tool/prepare_release.sh).
 
-   ```bash
-   ./tool/generate_keystore.sh
-   ```
+```bash
+tool/prepare_release.sh
+```
 
-   Or copy `android/key.properties.example` to `android/key.properties` and populate `storePassword`, `keyPassword`, `keyAlias`, and `storeFile`.
+The script runs the [release gate](#release-gate), embeds the commit in
+the production manifest, then builds, signs and verifies an obfuscated APK
+and Android App Bundle (AAB). It rejects a dirty tree and checks again that
+the tree is clean and `HEAD` is unchanged after both builds. It publishes
+nothing. Use only the directory printed after a successful run.
 
-2. Build the signed production artifact (optionally injecting `SENTRY_DSN`):
+For candidate `1.4.0+14`, each run creates a fresh
+`build/releases/v1.4.0-<short-sha>.<random>/` directory.
 
-   ```bash
-   # Play Store App Bundle (recommended for distribution)
-   flutter build appbundle --release --flavor prod -t lib/main_prod.dart
+| Path in the candidate directory | Purpose |
+| :--- | :--- |
+| `commit.txt` | Full 40-character commit SHA for the release draft and tag. |
+| `github/gotit-v1.4.0.apk` | Signed APK for device checks and direct installation. |
+| `github/gotit-v1.4.0.apk.sha256` | Checksum of that exact APK. |
+| `private/gotit-v1.4.0.aab` | Signed Google Play bundle with debugging metadata. Its checksum and verification log also stay local. |
+| `private/apk-symbols/` and `private/appbundle-symbols/` | Per-build Dart symbols, obfuscation map and R8 mapping. |
 
-   # Signed Production APK (for direct device sideloading)
-   flutter build apk --release --flavor prod -t lib/main_prod.dart
-
-   # Store-equivalent build: obfuscated, symbols split out, crash reporting on
-   flutter build appbundle --release --flavor prod -t lib/main_prod.dart \
-     --obfuscate \
-     --split-debug-info=build/symbols/android \
-     --extra-gen-snapshot-options=--save-obfuscation-map=build/symbols/android/obfuscation.map.json \
-     --dart-define=SENTRY_DSN=https://...
-   ```
-
-3. When crash reporting is enabled, upload the debug symbols so Sentry can symbolicate obfuscated stack traces:
-
-   ```bash
-   SENTRY_AUTH_TOKEN=... SENTRY_ORG=... SENTRY_PROJECT=... \
-     tool/upload_symbols.sh build/symbols/android --required
-   ```
-
-   `tool/upload_symbols.sh` uploads the `*.symbols` files with `sentry-cli debug-files upload`, using `sentry-cli` from `PATH` or the pinned `@sentry/cli` npm package. Without credentials it skips with a warning; `--required` turns that into a failure (exit `78`).
-
-Outputs:
-- `build/app/outputs/bundle/prodRelease/app-prod-release.aab`
-- `build/app/outputs/flutter-apk/app-prod-release.apk`
+Move the candidate directory to secure storage on the signing machine
+before `flutter clean` removes `build/`. This repository is public. GitHub
+Actions needs no Android signing secrets and never uploads the debugging files.
 
 ---
 
@@ -144,52 +138,189 @@ The build system actively blocks flavor/entrypoint mix-ups and insecure release 
 
 ## 6. Continuous Integration & Tagged Releases
 
-- **CI Pipeline (`.github/workflows/ci.yml`)**: Runs on pushes to `main` and pull requests:
-  1. `flutter analyze --fatal-infos`
-  2. `packages/ezp`: `dart analyze --fatal-infos` and `dart test`
-  3. `ezp schema --check` and `tool/build_demo_packages.sh --check` (generated schema and demo archives are current)
-  4. `shellcheck tool/*.sh`
-  5. `flutter test --coverage` with a 50% line-coverage floor
-  6. Android debug APK builds for both `dev` and `prod`
-- **Release Pipeline (`.github/workflows/release.yml`)**: Triggered by tags matching `v*`:
-  1. Decodes `ANDROID_KEYSTORE_BASE64` and writes `android/key.properties` from GitHub Secrets
-  2. Runs the release gate, `tool/check_release_readiness.sh --tag "$GITHUB_REF_NAME"`
-  3. Builds an obfuscated `app-prod-release.aab` with `--split-debug-info` and `SENTRY_DSN`
-  4. Uploads debug symbols with `tool/upload_symbols.sh` (mandatory when `SENTRY_DSN` is set; needs `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT`)
-  5. Keeps symbols and the obfuscation map as a private 90-day workflow artifact (`android-symbols-<tag>`); they are never attached to the public release
-  6. Generates `app-prod-release.aab.sha256` and stores it with the Android bundle in the workflow artifact
-  7. Runs the unsigned `prod` iOS release compile on macOS in parallel with Android
-  8. Starts `publish` only after both jobs succeed. This job alone has write permission. It downloads the Android artifact, verifies the checksum and attaches the bundle and checksum to the GitHub release.
+### Verify the candidate without publishing
+
+Push the candidate commit to `main`. [CI](../../../.github/workflows/ci.yml)
+runs on every push to `main` and on pull requests. It checks the app and
+`ezp` package, generated schema and demo archives, shell scripts, a 50%
+line-coverage floor and both Android debug flavors.
+
+Use the GitHub CLI to start a separate [Release](../../../.github/workflows/release.yml)
+run for the same commit on `main`.
+
+```bash
+gh workflow run release.yml --ref main -R ming2k/gotit
+```
+
+Check that both runs used the intended SHA. The manual run checks the
+source and release tooling on Linux and compiles unsigned `prod` iOS on
+macOS. It skips publication. **Stop here for candidate verification.**
+The `1.4.0+14` candidate needs no draft or tag at this stage.
+
+### Publish an approved GitHub release
+
+Complete the [device sign-off](manual-testing.md#6-release-sign-off-checklist)
+on Android and iOS first. Use the [locally prepared APK](#production-apk--app-bundle-prod)
+for Android. Confirm that `origin` points to `ming2k/gotit` and that the
+commit in `commit.txt` matches the approved commit on GitHub.
+
+1. Create the draft **before pushing the tag**. Set `candidate` to the
+   directory you retained from `tool/prepare_release.sh`. Target the full SHA
+   and name both attachments explicitly.
+
+   ```bash
+   candidate='build/releases/v1.4.0-<short-sha>.<random>'
+   sha="$(cat "$candidate/commit.txt")" &&
+     (cd "$candidate/github" && sha256sum -c gotit-v1.4.0.apk.sha256) &&
+     gh release create v1.4.0 --draft --target "$sha" -R ming2k/gotit \
+       --title "GotIt 1.4.0" --generate-notes \
+       "$candidate/github/gotit-v1.4.0.apk" \
+       "$candidate/github/gotit-v1.4.0.apk.sha256"
+   ```
+
+2. Review the draft notes, target SHA and two uploaded files. Leave the
+   release in draft status with the prerelease option off. When ready to
+   publish, use the same shell to create an annotated tag at that commit
+   and push just the tag.
+
+   ```bash
+   git tag -a v1.4.0 "$sha" -m "GotIt 1.4.0" &&
+     git push origin refs/tags/v1.4.0
+   ```
+
+3. Watch the Release run for the new tag. Source checks and the unsigned
+   iOS compile must both pass before the only job with write access can
+   [verify and publish](../../../tool/publish_release.sh) the existing draft.
+   It checks the exact tag, commit, draft and attachment list, verifies the
+   downloads against GitHub's digests and compares the APK checksum. The
+   [APK verifier](../../../tool/verify_release_apk.sh) checks the signing
+   certificate, alignment, production package, version, source SHA and
+   contents. The job rechecks the tag and draft before making it public.
+
+If verification fails, keep the draft unpublished and inspect the failing
+check. A manual workflow run cannot publish a draft.
+
+### Store submissions
+
+Submit the private AAB to Google Play separately. For the App Store,
+prepare a [signed iOS archive](#4-ios-builds) on macOS. Publishing the
+GitHub release leaves both store submissions and their settings unchanged.
+
+### Store availability
+
+For the initial Google Play and App Store releases, select all countries and
+regions each store makes available for GotIt. The launch plan adds no regional
+exclusions. Check the selection in both store consoles before submission.
+
+### Target audience and age ratings
+
+GotIt is designed for adults and teenagers aged 13 and older preparing for
+exams or studying independently. This describes the intended audience.
+Complete the content rating questionnaires separately for each store.
+
+- **Google Play.** Select **13–15**, **16–17** and **18 and over** in
+  [Target audience and content](https://support.google.com/googleplay/android-developer/answer/9867159?hl=en).
+  Review the rules for younger users in each launch region, including how
+  the optional AI service handles their data.
+- **App Store.** Complete the
+  [age rating questionnaire](https://developer.apple.com/help/app-store-connect/manage-app-information/set-an-app-age-rating/)
+  using the features in the shipping build. Review the calculated global
+  and regional ratings before submission. Leave **Made for Kids** off.
+
+### First release pricing
+
+GotIt is free to download and use on both stores. The first release contains
+no ads, in-app purchases or subscriptions. Before submission, verify the free
+price in both consoles, check the ads declaration in Google Play and confirm
+that neither listing offers paid products.
+
+All practice and test features work without AI Tutor. If the store description
+mentions AI Tutor, explain that users supply their own API key and that their
+chosen provider may charge them for API usage.
+
+### Store licenses
+
+- **App Store.** The first release uses
+  [Apple’s standard end-user license agreement](https://developer.apple.com/help/app-store-connect/manage-app-information/provide-a-custom-license-agreement/).
+  In App Store Connect, open **App Information → License Agreement** and
+  verify that no country or region has a custom agreement.
+- **Google Play.** The first Android release relies on the license in
+  section 5.3 of the
+  [Google Play Developer Distribution Agreement](https://play.google/developer-distribution-agreement.html).
+  Ship the app without a separate end-user license agreement.
+
+Keep the [optional terms draft](../../legal/terms-of-service.md) out of both
+store submissions. It has no effective date.
+
+### Privacy policy
+
+The [bilingual privacy page](../../../site/privacy/index.html) remains a local
+draft. The developer plans to publish it under their own domain later.
+The exact URL and deployment date are still open. The policy takes effect
+on the first public release in either store.
+
+1. Update the [English](../../legal/privacy-policy.md) and
+   [Simplified Chinese](../../legal/privacy-policy.zh-CN.md) sources together.
+   Keep the numbered sections in the same order so shared links keep working.
+   After review against the production build, remove the draft notice from
+   both sources.
+2. Run `dart run tool/build_privacy_page.dart` from the project root. The
+   generator replaces the articles between the markers in the HTML file.
+   Run `flutter test test/unit/privacy_page_test.dart` to check the result.
+3. Open `site/privacy/index.html` in a browser. Chinese browser locales get
+   Simplified Chinese. Other locales get English. The language links use
+   `?lang=zh` and `?lang=en` and retain the current section. With scripting
+   disabled, the page shows both languages.
+4. When ready to deploy, confirm the domain and path, then publish the
+   approved HTML file there. Add the public URL without a language or
+   section suffix to both store listings and **Settings → Privacy & Data**.
+   Check the links while signed out.
 
 ### Release Gate
 
-Run the gate locally before tagging; CI runs the same script:
+Local preparation and the Release workflow both run the full gate. To
+check the source separately before tagging, run it from a clean checkout.
 
 ```bash
-tool/check_release_readiness.sh --tag v1.2.6          # full gate
+tool/check_release_readiness.sh --tag v1.4.0          # full gate
 tool/check_release_readiness.sh --metadata-only       # quick version/changelog check
 ```
 
 | Check | Failure means |
 | :--- | :--- |
-| Clean working tree | Uncommitted changes would not be part of the tagged build (`--allow-dirty` overrides) |
+| Clean working tree | Commit the candidate changes before preparing the build. |
 | `pubspec.yaml` is `MAJOR.MINOR.PATCH+BUILD` | The store version code cannot be derived |
-| Tag equals `vMAJOR.MINOR.PATCH` or `vMAJOR.MINOR.PATCH+BUILD` | The tag and the shipped version disagree |
+| Release workflow tag equals `vMAJOR.MINOR.PATCH` | The tag must match the version without its build suffix. |
 | `CHANGELOG.md` has `## [MAJOR.MINOR.PATCH] - YYYY-MM-DD` | The release is undocumented |
 | `BUILD` exceeds the previous tag's build | Google Play and App Store reject non-increasing version codes |
 | `packages/ezp` version is consistent | The CLI reports a different version than its package |
 | Generated localizations, schema, and demo archives are current | Generated sources were edited by hand or not regenerated |
 | Format, analyze, `ezp` tests, `flutter test` | Quality bar from ADR-0009 |
 
+Use `tool/build_demo_packages.sh` to refresh the demo banks. It pins the
+build to UTC because the ZIP encoder writes local time into the archive
+headers. The CI check compares the entire archive byte for byte.
+
+### Rolling out schema 5
+
+1. Keep a signed copy of the previous build and a verified pre-upgrade backup of a representative test library. Use the [upgrade and restore checks](manual-testing.md#5-backup-restore--upgrade-scenarios) on both mobile platforms. Record device, OS, build identifiers and results.
+2. Confirm the candidate can open a schema 4 library in place, restart, resume a round, load images and restore an older backup. Exercise a second launch after restoring a text-only bank. Include an interrupted upgrade and a low-storage retry on disposable test data.
+3. Roll out in stages. If users report lost records, missing assets or startup failures, pause distribution and preserve the affected app data. Ask for the build, free space, last action and redacted diagnostics. Do not ask learners to uninstall, clear storage or send private backups.
+4. For a library already upgraded to schema 5, ship a fix that can open schema 5 with the original application identifier, signing identity and a higher build number. The schema 4 app cannot read the new database or backups. Verify the fix against both pre-upgrade and upgraded libraries before resuming distribution.
+
 ### Reading Obfuscated Stack Traces
 
-Sentry symbolicates Dart frames with the uploaded `*.symbols` files. Class and method names in exception titles stay obfuscated; deobfuscate a pasted stack trace with the matching artifact:
+Match the distribution channel, build number and device architecture to
+the retained candidate. For a trace from the GitHub APK on Android arm64,
+set `candidate` to that build's directory and run locally.
 
 ```bash
-flutter symbolize -i stack_trace.txt -d build/symbols/android/app.android-arm64.symbols
+flutter symbolize -i stack_trace.txt \
+  -d "$candidate/private/apk-symbols/app.android-arm64.symbols"
 ```
 
-The obfuscation map (`obfuscation.map.json`) in the same artifact maps obfuscated identifiers back to source names.
+For a Google Play installation use `private/appbundle-symbols/`. Each
+directory holds its own `obfuscation.map.json` and `r8-mapping.txt`.
 
 ---
 

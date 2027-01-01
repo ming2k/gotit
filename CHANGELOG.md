@@ -6,6 +6,28 @@ semantic versioning.
 
 ## [Unreleased]
 
+## [1.4.0] - 2027-01-01
+
+### Added
+
+- Start, resume and compare practice rounds for a question bank, chapter, mistakes or starred questions. Each round preserves its question order, position, drafts and answers.
+- Export one question bank with its progress, tests, images and AI chats. Restore it without replacing other banks. Confirm before replacing an existing copy.
+- Review data use under **Settings → Privacy & Data**. Review the AI service address before sending a message and withdraw permission from the tutor.
+- Search the current practice round and jump directly to a matching question.
+
+### Changed
+
+- Find mistakes and starred questions in Library. Use a bank’s quick actions to choose practice or preview. Delete a question bank from its details menu after confirmation.
+- Existing practice bookmarks continue as round 1. The upgrade retains the answers the previous version still had.
+- Production builds keep diagnostic logs on the device. Share a log manually from **Settings → Data & Storage** when you need help.
+- GitHub releases distribute a signed Android APK and its checksum. The signing key, Google Play bundle and debugging files stay on the build machine.
+
+### Fixed
+
+- Protect upgraded libraries after interrupted writes, low storage and attempts to open a newer database.
+- Reject incomplete backup records and missing local images. Restoring a text-only question bank clears its old import marker so the next startup keeps its records.
+- Preserve the previous library and images when an interrupted restore leaves an empty or incomplete database. Startup asks for recovery if it cannot verify which files are safe to keep.
+
 ## [1.2.6] - 2026-12-31
 
 ### Added
