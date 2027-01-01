@@ -6,6 +6,14 @@ semantic versioning.
 
 ## [Unreleased]
 
+## [1.4.1] - 2027-01-01
+
+### Changed
+
+- Keep active Mistakes and Starred rounds in sync with new and resolved items while preserving already-answered questions, bookmarks and round recency.
+- Remove top-level Mistakes and Starred filter chips from Library and use a compact preview icon button on round tiles.
+- Streamline fill-in-the-blank inputs with inline submission for single-blank questions and shorten long trailing blank underscores in prompts.
+
 ## [1.4.0] - 2027-01-01
 
 ### Added
