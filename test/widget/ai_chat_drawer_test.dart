@@ -52,6 +52,13 @@ void main() {
     return repo;
   }
 
+  Future<void> allowSharing(WidgetTester tester) async {
+    await tester.pumpAndSettle();
+    expect(find.byKey(AppKeys.confirmationDialog), findsOneWidget);
+    await tester.tap(find.byKey(AppKeys.dialogConfirmButton));
+    await tester.pump();
+  }
+
   Future<void> pumpDrawer(
     WidgetTester tester, {
     required AiService service,
@@ -303,6 +310,7 @@ void main() {
     await pumpDrawer(tester, service: service, repo: repo);
 
     await tester.tap(find.byKey(AppKeys.aiChatSuggestion('explain')));
+    await allowSharing(tester);
     // The streaming indicator animates indefinitely, so pump in steps rather
     // than waiting for the tree to settle.
     for (var i = 0; i < 20 && repo.messages.length < 2; i++) {
@@ -330,6 +338,133 @@ void main() {
 
   String sse(String text) =>
       'data: ${jsonEncode({'type': 'response.output_text.delta', 'delta': text})}\n\n';
+
+  testWidgets('consent precedes history and network and can be withdrawn', (
+    tester,
+  ) async {
+    final config = await settings(apiKey: 'stored-key');
+    await config.setAiBaseUrl('https://gateway.example.test:8443/private/path');
+    final requests = <http.Request>[];
+    final service = AiService(
+      config,
+      client: MockClient((request) async {
+        requests.add(request);
+        return http.Response('${sse('OK')}data: [DONE]\n\n', 200);
+      }),
+    );
+    addTearDown(service.dispose);
+    final repo = MemoryChatRepository();
+    await pumpDrawer(tester, service: service, repo: repo);
+    final input = find.byKey(AppKeys.aiChatInputField);
+    final send = find.byKey(AppKeys.aiChatSendButton);
+    const draft = '  My unsent question  ';
+    await tester.enterText(input, draft);
+    await tester.pump();
+    await tester.tap(send);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Custom Gateway'), findsOneWidget);
+    expect(
+      find.textContaining('https://gateway.example.test:8443'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('private/path'), findsNothing);
+    expect(find.textContaining('stored-key'), findsNothing);
+    expect(find.textContaining('chat’s history'), findsOneWidget);
+    expect(requests, isEmpty);
+    expect(repo.messages, isEmpty);
+    await tester.tap(find.byKey(AppKeys.dialogCancelButton));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(input).controller!.text, draft);
+    expect(repo.messages, isEmpty);
+    expect(requests, isEmpty);
+
+    await tester.tap(send);
+    await allowSharing(tester);
+    await pumpUntil(tester, () => repo.messages.length == 2);
+    await tester.pumpAndSettle();
+    expect(requests.single.url.origin, 'https://gateway.example.test:8443');
+    expect(requests.single.followRedirects, isFalse);
+    expect(repo.messages.first.text, draft.trim());
+    await tester.tap(find.byKey(AppKeys.aiConsentRevoke));
+    await tester.pumpAndSettle();
+    expect(service.canSendToTutor, isFalse);
+    expect(find.byKey(AppKeys.aiConsentRevoke), findsNothing);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    await tester.enterText(input, 'Still private');
+    await tester.testTextInput.receiveAction(TextInputAction.send);
+    await tester.pumpAndSettle();
+    expect(find.byKey(AppKeys.confirmationDialog), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(input).controller!.text, 'Still private');
+    expect(requests, hasLength(1));
+    expect(repo.messages, hasLength(2));
+  });
+
+  testWidgets('a retry cannot send history to a new or changed recipient', (
+    tester,
+  ) async {
+    final config = await settings(apiKey: 'stored-key');
+    var requests = 0;
+    final service = AiService(
+      config,
+      client: MockClient((_) async {
+        requests++;
+        return http.Response('unavailable', 503);
+      }),
+    );
+    addTearDown(service.dispose);
+    final repo = MemoryChatRepository();
+    await pumpDrawer(tester, service: service, repo: repo);
+    await tester.tap(find.byKey(AppKeys.aiChatSuggestion('explain')));
+    await allowSharing(tester);
+    await pumpUntil(tester, () => repo.messages.length == 2);
+    await tester.pumpAndSettle();
+    await config.setAiBaseUrl('https://second.example.test');
+    await tester.pumpAndSettle();
+    expect(find.byKey(AppKeys.aiConsentRevoke), findsNothing);
+    await tester.tap(find.byKey(AppKeys.aiChatRetryButton));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('https://second.example.test'), findsOneWidget);
+    await config.setAiBaseUrl('https://third.example.test');
+    await tester.tap(find.byKey(AppKeys.dialogConfirmButton));
+    await tester.pumpAndSettle();
+    expect(requests, 1);
+    expect(repo.messages, hasLength(2));
+    expect(repo.messages.last.isInterrupted, isTrue);
+    expect(service.canSendToTutor, isFalse);
+  });
+
+  testWidgets('a change during a local write cannot redirect a pending turn', (
+    tester,
+  ) async {
+    final config = await settings(apiKey: 'stored-key');
+    var requests = 0;
+    final service = AiService(
+      config,
+      client: MockClient((_) async {
+        requests++;
+        return http.Response('unexpected', 400);
+      }),
+    );
+    addTearDown(service.dispose);
+    final chat = AiChatController(_question, MemoryChatRepository(), service);
+    addTearDown(chat.dispose);
+    await pumpDrawer(tester, service: service, controller: chat);
+    final l10n = tester.element(find.byKey(AppKeys.aiChatDrawer)).l10n;
+    expect(await chat.send(l10n, text: 'Not approved'), isFalse);
+    expect(chat.messages, isEmpty);
+    expect(service.allowSharing(service.recipient!), isTrue);
+    final write = chat.send(l10n, text: 'Approved');
+    final update = config.setAiBaseUrl('https://changed.example.test');
+    await update;
+    await write;
+    await tester.pumpAndSettle();
+    expect(requests, 0);
+    expect(chat.messages.last.isInterrupted, isTrue);
+    expect(chat.messages.last.text, l10n.aiConsentChanged);
+  });
 
   testWidgets('adding a key returns to this question without sending', (
     tester,
@@ -532,6 +667,7 @@ void main() {
     await pumpDrawer(tester, service: service, repo: repo);
 
     await tester.tap(find.byKey(AppKeys.aiChatSuggestion('explain')));
+    await allowSharing(tester);
     await pumpUntil(tester, () => repo.messages.length == 2);
     await tester.pumpAndSettle();
 
@@ -572,6 +708,7 @@ void main() {
     await pumpDrawer(tester, service: service, repo: repo);
 
     await tester.tap(find.byKey(AppKeys.aiChatSuggestion('explain')));
+    await allowSharing(tester);
     await pumpUntil(tester, () => repo.messages.length == 2);
     await tester.pumpAndSettle();
 
@@ -599,6 +736,7 @@ void main() {
     );
 
     await tester.tap(find.byKey(AppKeys.aiChatSuggestion('explain')));
+    await allowSharing(tester);
     await pumpUntil(tester, () => status('Reasoning…').evaluate().isNotEmpty);
     expect(status('Reasoning…'), findsOneWidget);
     // Session controls are locked while a turn runs.
@@ -649,6 +787,7 @@ void main() {
     addTearDown(chat.dispose);
     await pumpDrawer(tester, service: service, controller: chat);
     final l10n = tester.element(find.byKey(AppKeys.aiChatDrawer)).l10n;
+    expect(service.allowSharing(service.recipient!), isTrue);
     final sending = chat.send(l10n, text: 'Hello');
     await chat.stop();
     await sending;
@@ -681,6 +820,7 @@ void main() {
       addTearDown(b.dispose);
       await pumpDrawer(tester, service: service, controller: a);
       await tester.tap(find.byKey(AppKeys.aiChatSuggestion('explain')));
+      await allowSharing(tester);
       await tester.pumpWidget(const SizedBox.shrink());
       first.add(utf8.encode(sse('第一')));
       await pumpUntil(tester, () => a.delta == '第一');
@@ -729,6 +869,7 @@ void main() {
     final chat = AiChatController(_question, repo, service);
     await pumpDrawer(tester, service: service, controller: chat);
     await tester.tap(find.byKey(AppKeys.aiChatSuggestion('explain')));
+    await allowSharing(tester);
     body.add(utf8.encode(sse('Partial')));
     await pumpUntil(tester, () => chat.delta == 'Partial');
     await tester.pumpWidget(const SizedBox.shrink());
@@ -778,6 +919,46 @@ void main() {
   group('large text on a compact phone (ADR-0010)', () {
     for (final locale in const [Locale('en'), Locale('zh')]) {
       final variant = '${locale.languageCode} @ ${maxSupportedTextScale}x';
+
+      testWidgets('sharing disclosure and withdrawal fit ($variant)', (
+        tester,
+      ) async {
+        final service = AiService(
+          await settings(apiKey: 'test'),
+          client: MockClient(
+            (_) async => http.Response('${sse('OK')}data: [DONE]\n\n', 200),
+          ),
+        );
+        addTearDown(service.dispose);
+        final repo = MemoryChatRepository();
+        await pumpDrawer(
+          tester,
+          service: service,
+          repo: repo,
+          locale: locale,
+          textScale: maxSupportedTextScale,
+          surface: compactPhoneSize,
+        );
+        final input = find.byKey(AppKeys.aiChatInputField);
+        tester.view.viewInsets = const FakeViewPadding(bottom: 260);
+        await tester.enterText(input, 'Hi');
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(AppKeys.aiChatSendButton));
+        await tester.pumpAndSettle();
+        for (final key in [
+          AppKeys.dialogCancelButton,
+          AppKeys.dialogConfirmButton,
+        ]) {
+          final button = find.byKey(key).hitTestable();
+          expect(tester.getSize(button).shortestSide, greaterThanOrEqualTo(48));
+        }
+        tester.view.viewInsets = const FakeViewPadding();
+        await allowSharing(tester);
+        await pumpUntil(tester, () => repo.messages.length == 2);
+        await tester.pumpAndSettle();
+        final lock = find.byKey(AppKeys.aiConsentRevoke).hitTestable();
+        expect(tester.getSize(lock).shortestSide, greaterThanOrEqualTo(48));
+      });
 
       testWidgets('empty session lays out ($variant)', (tester) async {
         final service = AiService(await settings(apiKey: 'sk-test'));

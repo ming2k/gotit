@@ -15,6 +15,7 @@ class OverviewSheet extends StatefulWidget {
   final int currentIndex;
   final ValueChanged<int> onSelectQuestion;
   final PracticeProgress? completedRound;
+  final ({int corrected, int regressed, int? before})? changes;
 
   const OverviewSheet({
     super.key,
@@ -22,6 +23,7 @@ class OverviewSheet extends StatefulWidget {
     required this.currentIndex,
     required this.onSelectQuestion,
     this.completedRound,
+    this.changes,
   });
 
   @override
@@ -34,6 +36,15 @@ class OverviewSheet extends StatefulWidget {
       ..add(IntProperty('totalQuestions', items.length))
       ..add(IntProperty('currentIndex', currentIndex))
       ..add(IntProperty('roundCount', completedRound?.studiedCount))
+      ..add(IntProperty('correctedCount', changes?.corrected))
+      ..add(IntProperty('regressionCount', changes?.regressed))
+      ..add(
+        FlagProperty(
+          'hasParentScore',
+          value: changes?.before != null,
+          ifTrue: 'compared',
+        ),
+      )
       ..add(
         ObjectFlagProperty<ValueChanged<int>>.has(
           'onSelectQuestion',
@@ -324,6 +335,13 @@ class _OverviewSheetState extends State<OverviewSheet> {
           ),
           const SizedBox(height: 6),
           Text(stats.join(' · '), style: theme.textTheme.bodyMedium),
+          if ((widget.changes?.before, round.accuracy) case (
+            final before?,
+            final after?,
+          ))
+            Text(strings.practiceScoreChange(before, after)),
+          if (widget.changes case final changes?)
+            Text(strings.practiceChanges(changes.corrected, changes.regressed)),
           const SizedBox(height: 12),
           if (round.wrongCount > 0)
             FilledButton.icon(

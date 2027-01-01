@@ -8,6 +8,7 @@ import '../../../core/theme/app_icons.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../data/database/app_database.dart';
+import '../../../data/models/practice_round.dart';
 import '../../../data/models/practice_scope.dart';
 import '../../../data/models/question.dart';
 import '../../../data/models/test_snapshot.dart';
@@ -672,6 +673,7 @@ class _TestResultScreenState extends State<TestResultScreen> {
                         context,
                         bookId: bookId,
                         scope: QuestionIdsScope(wrongIds),
+                        selectedOrigin: SelectedOrigin.testMistakes,
                       );
                     },
               onDone: () => Navigator.of(context).pop(),

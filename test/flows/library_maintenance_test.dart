@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gotit/core/constants/app_keys.dart';
 import 'package:gotit/core/state/library_state.dart';
 import 'package:gotit/data/database/app_database.dart';
+import 'package:gotit/data/models/book.dart';
 import 'package:gotit/data/security/secret_store.dart';
 import 'package:gotit/domain/services/package_service.dart';
 import 'package:gotit/l10n/l10n.dart';
@@ -65,8 +66,14 @@ void main() {
     await db.insert('books', {
       'contentHash': 'book1',
       'sourceName': 'book.ezp',
+      'totalQuestions': 1,
       'createdAt': 1,
       'updatedAt': 1,
+    });
+    await db.insert('questions', {
+      'bookId': 1,
+      'content': 'Q',
+      'questionType': 'fill_blank',
     });
     shareStatus = ShareResultStatus.success;
     services = AppServices(
@@ -85,7 +92,11 @@ void main() {
     );
   });
 
-  Future<BuildContext> pump(WidgetTester tester, Locale locale) async {
+  Future<BuildContext> pump(
+    WidgetTester tester,
+    Locale locale, {
+    bool dark = false,
+  }) async {
     await pumpLocalized(
       tester,
       MultiProvider(
@@ -96,6 +107,7 @@ void main() {
         child: const Scaffold(body: SizedBox.shrink()),
       ),
       locale: locale,
+      dark: dark,
       surface: compactPhoneSize,
       textScale: maxSupportedTextScale,
     );
@@ -148,7 +160,11 @@ void main() {
 
   for (final status in ShareResultStatus.values) {
     testWidgets('share sheet outcome $status', (tester) async {
-      final context = await pump(tester, const Locale('en'));
+      final context = await pump(
+        tester,
+        const Locale('en'),
+        dark: status == ShareResultStatus.dismissed,
+      );
       shareStatus = status;
       await tester.runAsync(() => exportLibrary(context));
       await tester.pumpAndSettle();
@@ -165,8 +181,73 @@ void main() {
         find.text(strings.retry),
         status == ShareResultStatus.success ? findsNothing : findsOneWidget,
       );
+      if (status != ShareResultStatus.success) {
+        expect(find.byKey(AppKeys.backupRetry), findsOneWidget);
+        await expectLater(tester, meetsGuideline(textContrastGuideline));
+      }
       expect(file.existsSync(), isTrue);
       expect(library.revision, 0);
+    });
+  }
+
+  // The archive is validated before deciding which confirmation is safe.
+  Future<void> beginRestore(WidgetTester tester, BuildContext context) async {
+    await tester.runAsync(() async {
+      unawaited(restoreLibrary(context));
+      final timer = Stopwatch()..start();
+      while (find.byKey(AppKeys.confirmationDialog).evaluate().isEmpty) {
+        if (timer.elapsed.inSeconds > 5) fail('Backup was not validated');
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+        await tester.pump();
+      }
+    });
+    await tester.pumpAndSettle();
+  }
+
+  for (final locale in AppLocalizations.supportedLocales) {
+    testWidgets('Bank export and scoped confirmation at 2x ($locale)', (
+      tester,
+    ) async {
+      final context = await pump(tester, locale);
+      final strings = context.l10n;
+      const bank = Book(
+        id: 1,
+        contentHash: 'book1',
+        sourceName: 'book.ezp',
+        createdAt: 1,
+        updatedAt: 1,
+      );
+      await tester.runAsync(() async {
+        unawaited(exportQuestionBank(context, bank));
+        await Future<void>.delayed(Duration.zero);
+      });
+      await tester.pumpAndSettle();
+      expect(find.text(strings.exportBankMessage('book.ezp')), findsOneWidget);
+      final confirm = find.byKey(AppKeys.dialogConfirmButton);
+      expect(confirm.hitTestable(), findsOneWidget);
+      await tester.runAsync(() async {
+        await tester.tap(confirm);
+        final timer = Stopwatch()..start();
+        while (!file.existsSync() ||
+            find.byKey(AppKeys.libraryProgress).evaluate().isNotEmpty) {
+          if (timer.elapsed.inSeconds > 5) fail('Bank export did not complete');
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+          await tester.pump();
+        }
+      });
+      await tester.pumpAndSettle();
+      expect(find.text(strings.backupShared), findsOneWidget);
+      await beginRestore(tester, context);
+      expect(find.text(strings.replaceBankMessage('book.ezp')), findsOneWidget);
+      expect(find.text(strings.restoreMessage), findsNothing);
+      expect(confirm.hitTestable(), findsOneWidget);
+      await tester.runAsync(() async {
+        await tester.tap(find.byKey(AppKeys.dialogCancelButton));
+        await Future<void>.delayed(const Duration(milliseconds: 150));
+      });
+      await tester.pumpAndSettle();
+      expect(library.revision, 0);
+      expect(find.byKey(AppKeys.libraryProgress), findsNothing);
     });
   }
 
@@ -179,11 +260,8 @@ void main() {
       await services.database.clearAll();
     });
     await tester.pumpAndSettle();
-    await tester.runAsync(() async {
-      unawaited(restoreLibrary(context));
-      await Future<void>.delayed(Duration.zero);
-    });
-    await tester.pumpAndSettle();
+    await beginRestore(tester, context);
+    expect(find.text(context.l10n.restoreMessage), findsOneWidget);
     expect(library.revision, 0);
     await tester.runAsync(() async {
       await tester.tap(find.byKey(AppKeys.dialogConfirmButton));

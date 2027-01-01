@@ -62,6 +62,7 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
   ChatSession? _currentSession;
   bool _isDetachedFromBottom = false;
   bool _historyReady = false;
+  bool _confirmingShare = false;
   late bool _configured;
   AiChatController get _chat => widget.controller;
   List<ChatMessage> get _messages => _chat.messages;
@@ -110,7 +111,11 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
 
   void _onConfigurationChanged() {
     final configured = _chat.service.isConfigured;
-    if (_configured == configured) return;
+    if (_configured == configured) {
+      // The recipient can change even while both services have a key.
+      setState(() {});
+      return;
+    }
     setState(() {
       _configured = configured;
       _historyReady = false;
@@ -246,28 +251,54 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
     }
   }
 
-  Future<void> _sendMessage([String? textToSend]) async {
-    final text = textToSend ?? _textController.text.trim();
-    if (text.isEmpty ||
+  Future<void> _sendMessage({String? suggestion, bool retry = false}) async {
+    final text = retry ? null : suggestion ?? _textController.text.trim();
+    final service = _chat.service;
+    if (text == '' ||
+        _confirmingShare ||
         !_historyReady ||
         _isLoading ||
-        !_chat.service.isConfigured) {
+        !service.isConfigured) {
       return;
     }
-    if (textToSend == null) {
+    final l10n = context.l10n;
+    if (!service.canSendToTutor) {
+      final recipient = service.recipient;
+      if (recipient == null) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(l10n.aiConsentInvalidTarget)));
+        return;
+      }
+      final session = _currentSession?.id;
+      _confirmingShare = true;
+      try {
+        final accepted = await ConfirmationDialog.show(
+          context: context,
+          title: l10n.aiConsentTitle,
+          message: l10n.aiConsentMessage(recipient.provider, recipient.origin),
+          confirmText: l10n.aiConsentSend,
+        );
+        if (!mounted || !accepted || _currentSession?.id != session) return;
+        if (!service.allowSharing(recipient)) {
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(l10n.aiConsentChanged)));
+          return;
+        }
+      } finally {
+        _confirmingShare = false;
+      }
+    }
+    final fromComposer = !retry && suggestion == null;
+    if (fromComposer) {
       _textController.clear();
       _saveDraft();
       _inputFocus.unfocus();
     }
     _isDetachedFromBottom = false;
-    final sent = await _chat.send(
-      context.l10n,
-      text: text,
-      answer: widget.answer,
-    );
+    final sent = await _chat.send(l10n, text: text, answer: widget.answer);
     if (mounted && !sent) {
-      if (textToSend == null && _textController.text.isEmpty) {
-        _textController.text = text;
+      if (fromComposer && _textController.text.isEmpty) {
+        _textController.text = text!;
       }
       ScaffoldMessenger.of(
         context,
@@ -275,9 +306,10 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
     }
   }
 
-  void _retry() {
-    _isDetachedFromBottom = false;
-    _chat.send(context.l10n, answer: widget.answer);
+  void _revokeSharing() {
+    setState(_chat.service.revokeSharing);
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(context.l10n.aiConsentRevoked)));
   }
 
   Future<void> _openSettings() async {
@@ -553,6 +585,13 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
                     ),
                   ),
                 ),
+              if (_configured && _chat.service.consent != null)
+                _HeaderAction(
+                  key: AppKeys.aiConsentRevoke,
+                  icon: AppIcons.locked,
+                  tooltip: l10n.aiConsentRevoke,
+                  onPressed: _revokeSharing,
+                ),
               if (_configured)
                 _HeaderAction(
                   key: AppKeys.aiChatNewSessionButton,
@@ -707,7 +746,7 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
                     const Divider(indent: 48),
                   InkWell(
                     key: AppKeys.aiChatSuggestion(suggestion.id),
-                    onTap: () => _sendMessage(suggestion.prompt),
+                    onTap: () => _sendMessage(suggestion: suggestion.prompt),
                     child: Container(
                       constraints: const BoxConstraints(minHeight: 48),
                       padding: const EdgeInsets.symmetric(
@@ -806,7 +845,7 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
                               ? _RetryButton(
                                   key: AppKeys.aiChatRetryButton,
                                   label: l10n.aiRetry,
-                                  onPressed: _retry,
+                                  onPressed: () => _sendMessage(retry: true),
                                 )
                               : null,
                         ),

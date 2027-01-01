@@ -11,9 +11,10 @@ import 'package:gotit/data/database/app_database.dart';
 import 'package:gotit/data/models/book.dart';
 import 'package:gotit/data/models/node.dart';
 import 'package:gotit/data/models/question.dart';
-import 'package:gotit/data/models/study_session.dart';
+import 'package:gotit/data/models/practice_scope.dart';
 import 'package:gotit/data/models/user_answer.dart';
 import 'package:gotit/data/repositories/book_repository.dart';
+import 'package:gotit/data/repositories/practice_round_repository.dart';
 import 'package:gotit/data/repositories/review_repository.dart';
 import 'package:gotit/data/repositories/node_repository.dart';
 import 'package:gotit/data/repositories/question_repository.dart';
@@ -195,7 +196,7 @@ void main() {
         glyph(AppKeys.navLibrary, AppIcons.librarySelected),
         findsOneWidget,
       );
-      expect(glyph(AppKeys.navReview, AppIcons.review), findsOneWidget);
+      expect(find.byType(NavigationDestination), findsNWidgets(3));
       expect(glyph(AppKeys.navTest, AppIcons.test), findsOneWidget);
       expect(glyph(AppKeys.navSettings, AppIcons.settings), findsOneWidget);
       expect(
@@ -234,7 +235,6 @@ void main() {
         tester,
         HomeScreen(
           bookRepository: bookRepo,
-          sessionRepository: sessionRepo,
           packageService: packageService,
           userAnswerRepository: userAnswerRepo,
         ),
@@ -244,6 +244,9 @@ void main() {
         AppKeys.homeSearchButton: AppIcons.search,
         AppKeys.homeImportButton: AppIcons.importFile,
       });
+      expect(find.byKey(AppKeys.homeFilterAll), findsOneWidget);
+      expect(find.byKey(AppKeys.reviewSegmentMistakes), findsOneWidget);
+      expect(find.byKey(AppKeys.reviewSegmentStarred), findsOneWidget);
       expect(find.byKey(AppKeys.bookCard(1)), findsOneWidget);
       expect(find.byKey(AppKeys.bookQuickActions(1)), findsOneWidget);
 
@@ -267,8 +270,14 @@ void main() {
 
       expect(find.byKey(AppKeys.sheetStartPractice), findsOneWidget);
       expect(find.byKey(AppKeys.sheetPreviewFlashcards), findsOneWidget);
+      expect(find.byKey(AppKeys.sheetStartMistakes), findsOneWidget);
+      expect(find.byKey(AppKeys.sheetStartStarred), findsOneWidget);
+      expect(find.byKey(AppKeys.sheetPreviewMistakes), findsOneWidget);
+      expect(find.byKey(AppKeys.sheetPreviewStarred), findsOneWidget);
       expect(find.byKey(AppKeys.sheetViewDetails), findsOneWidget);
-      expect(find.byKey(AppKeys.sheetDeleteBook), findsOneWidget);
+      await tester.tap(find.byKey(AppKeys.sheetClose));
+      await tester.pumpAndSettle();
+      expect(find.byKey(AppKeys.sheetStartPractice), findsNothing);
     });
   });
 
@@ -314,6 +323,10 @@ void main() {
       expect(find.byKey(AppKeys.bookDetailMoreMenu), findsOneWidget);
       expect(find.byKey(AppKeys.bookDetailPracticeButton), findsOneWidget);
       expect(find.byKey(AppKeys.bookDetailPreviewButton), findsOneWidget);
+      expect(find.byKey(AppKeys.bookDetailActiveTab), findsOneWidget);
+      expect(find.byKey(AppKeys.bookDetailHistoryTab), findsOneWidget);
+      await tester.tap(find.byKey(AppKeys.bookDetailChaptersTab));
+      await tester.pumpAndSettle();
       expect(find.byKey(AppKeys.bookDetailChaptersTree), findsOneWidget);
       expect(
         find.byKey(AppKeys.bookDetailNodeTile('node_ch1')),
@@ -353,6 +366,7 @@ void main() {
     testWidgets('shows nested chapter title in continue practice card', (
       tester,
     ) async {
+      late int roundId;
       final now = DateTime.now().millisecondsSinceEpoch;
       await tester.runAsync(() async {
         await bookRepo.insertBook(
@@ -386,22 +400,25 @@ void main() {
             depth: 1,
           ),
         ]);
-        await sessionRepo.saveSession(
-          StudySession(
-            bookId: 1,
-            mode: StudySessionRepository.modePractice,
-            startTime: now,
-            lastActiveTime: now,
-            currentIndex: 1,
-            totalQuestions: 4,
-            nodeId: 'node_sec1',
-          ),
-        );
+        await questionRepo.insertQuestions([
+          for (var id = 1; id <= 4; id++)
+            Question(
+              id: id,
+              bookId: 1,
+              nodeId: 'node_sec1',
+              content: 'Question $id',
+              answer: const ['A'],
+            ),
+        ]);
+        final rounds = PracticeRoundRepository(appDb);
+        final paper = await rounds.open(1, const ChapterScope('node_sec1'));
+        roundId = paper!.round.id;
+        await rounds.savePosition(roundId, 1);
       });
 
       await pumpScreen(tester, const BookDetailScreen(bookId: 1));
 
-      expect(find.byKey(AppKeys.bookDetailResumeButton), findsOneWidget);
+      expect(find.byKey(AppKeys.roundTile(roundId)), findsOneWidget);
       expect(find.textContaining('Nested Subchapter'), findsOneWidget);
     });
   });
@@ -416,7 +433,7 @@ void main() {
             contentHash: 'quiz_1',
             sourceName: 'quiz_1',
             name: 'Algorithms',
-            totalQuestions: 1,
+            totalQuestions: 2,
             totalNodes: 1,
             createdAt: now,
             updatedAt: now,
@@ -438,10 +455,18 @@ void main() {
               QuestionChoice(key: 'C', content: 'O(n^2)'),
             ],
           ),
+          const Question(
+            id: 102,
+            bookId: 1,
+            nodeId: 'n1',
+            content: 'Second question',
+            answer: ['B'],
+          ),
         ]);
-        await userAnswerRepo.saveUserAnswer(
-          1,
-          101,
+        final rounds = PracticeRoundRepository(appDb);
+        final paper = await rounds.open(1, const BookScope());
+        await rounds.submit(
+          paper!.round.id,
           UserAnswer(
             bookId: 1,
             questionId: 101,
@@ -458,11 +483,17 @@ void main() {
       );
 
       expectToolbar(tester, {
+        AppKeys.practiceSearchButton: AppIcons.search,
         AppKeys.practiceStarButton: AppIcons.star,
-        AppKeys.practiceChaptersButton: AppIcons.chapters,
         AppKeys.practiceOverviewButton: AppIcons.overview,
-        AppKeys.practiceResetButton: AppIcons.reset,
+        AppKeys.practiceMoreMenu: AppIcons.more,
       });
+      await tester.tap(find.byKey(AppKeys.practiceMoreMenu));
+      await tester.pumpAndSettle();
+      expect(find.byKey(AppKeys.practiceChaptersButton), findsOneWidget);
+      expect(find.byKey(AppKeys.practiceResetButton), findsOneWidget);
+      await tester.tapAt(Offset.zero);
+      await tester.pumpAndSettle();
       expect(find.byKey(AppKeys.practicePrevButton), findsOneWidget);
       expect(find.byKey(AppKeys.practiceNextButton), findsOneWidget);
       expect(find.byKey(AppKeys.practiceAskAiButton), findsOneWidget);
@@ -520,11 +551,15 @@ void main() {
         tester,
         const PracticeScreen(bookId: 1, mode: 'Practice'),
       );
-      for (final key in keys) {
-        await tester.tap(find.byKey(AppKeys.quizChoiceCard(key)));
+      await tester.runAsync(() async {
+        for (final key in keys) {
+          await tester.tap(find.byKey(AppKeys.quizChoiceCard(key)));
+          await tester.pump();
+        }
+        await tester.tap(find.byKey(AppKeys.choiceSubmitButton));
         await tester.pump();
-      }
-      await tester.tap(find.byKey(AppKeys.choiceSubmitButton));
+        await Future<void>.delayed(Duration.zero);
+      });
       await tester.pumpAndSettle();
     }
 

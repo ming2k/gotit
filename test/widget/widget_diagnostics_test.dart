@@ -5,7 +5,12 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gotit/data/models/node.dart';
 import 'package:gotit/data/models/practice_scope.dart';
+import 'package:gotit/data/models/practice_progress.dart';
+import 'package:gotit/ui/common/round_tile.dart';
 import 'package:gotit/data/models/question.dart';
+import 'package:gotit/data/models/question_search.dart';
+import 'package:gotit/data/models/user_answer.dart';
+import 'package:gotit/ui/screens/practice/components/answer_history.dart';
 import 'package:gotit/ui/common/confirmation_dialog.dart';
 import 'package:gotit/ui/common/dopamine_progress_bar.dart';
 import 'package:gotit/ui/common/empty_state.dart';
@@ -14,11 +19,13 @@ import 'package:gotit/ui/common/image_lightbox.dart';
 import 'package:gotit/ui/common/markdown_view.dart';
 import 'package:gotit/ui/common/metric_card.dart';
 import 'package:gotit/ui/common/app_card.dart';
+import 'package:gotit/ui/common/question_search_widgets.dart';
 import 'package:gotit/ui/screens/practice/components/choice_question_view.dart';
 import 'package:gotit/ui/screens/practice/components/cloze_input_view.dart';
 import 'package:gotit/ui/screens/practice/components/flashcard_view.dart';
 import 'package:gotit/ui/screens/practice/components/node_picker_sheet.dart';
 import 'package:gotit/ui/screens/practice/components/overview_sheet.dart';
+import 'package:gotit/ui/screens/practice/components/practice_search_sheet.dart';
 import 'package:gotit/ui/screens/practice/components/quiz_choice_card.dart';
 import 'package:gotit/ui/screens/practice/practice_screen.dart';
 import 'package:gotit/ui/screens/settings/components/provider_logo.dart';
@@ -145,6 +152,26 @@ void main() {
           containsPair('currentIndex', '3'),
         ),
       );
+      expect(
+        _describe(
+          PracticeSearchSheet(
+            bookId: 5,
+            nodes: const [Node(id: 'n1', bookId: 5, title: 'Secret chapter')],
+            queueIndexByQuestionId: const {1: 0, 2: 1},
+            currentIndex: 1,
+            isPreview: true,
+            onJumpToQuestion: (_) {},
+          ),
+        ),
+        allOf(
+          containsPair('bookId', '5'),
+          containsPair('nodeCount', '1'),
+          containsPair('queueSize', '2'),
+          containsPair('currentIndex', '1'),
+          containsPair('isPreview', 'preview'),
+          containsPair('onJumpToQuestion', 'has onJumpToQuestion'),
+        ),
+      );
     });
 
     test('screens report their routing arguments', () {
@@ -210,6 +237,46 @@ void main() {
       );
     });
 
+    test('attempt widgets never report submitted or expected answers', () {
+      final comparison = _describe(
+        const AnswerComparison(
+          answer: UserAnswer(
+            questionId: 7,
+            answeredAt: 10,
+            responses: ['private response'],
+          ),
+          expected: 'private solution',
+        ),
+      );
+      expect(comparison, containsPair('questionId', '7'));
+      expect(comparison.values.join(' '), isNot(contains('private')));
+      final history = _describe(
+        AnswerHistory(questionId: 7, load: () async => const []),
+      );
+      expect(history, containsPair('questionId', '7'));
+      expect(history, containsPair('load', 'has load'));
+    });
+
+    test('round tiles describe progress without chapter names', () {
+      final tile = _describe(
+        RoundTile(
+          label: 'Private chapter',
+          progress: const PracticeProgress(
+            studiedCount: 2,
+            gradedCount: 1,
+            correctCount: 1,
+          ),
+          total: 8,
+          icon: Icons.star,
+          color: Colors.blue,
+          onTap: () {},
+        ),
+      );
+      expect(tile['total'], '8');
+      expect(tile['studied'], '2');
+      expect(tile['onTap'], 'has onTap');
+      expect(tile.values.join(' '), isNot(contains('Private chapter')));
+    });
     test('common widgets report their configuration', () {
       expect(
         _describe(const DopamineProgressBar(progress: 0.25)),
@@ -262,6 +329,39 @@ void main() {
         _describe(const SettingsTile(title: 'Version', enabled: false)),
         containsPair('enabled', 'disabled'),
       );
+      expect(
+        _describe(
+          QuestionSearchScopeBar(
+            selectedFields: QuestionSearchField.defaults,
+            onToggle: (_) {},
+          ),
+        ),
+        allOf(
+          containsPair('selectedFields', 'stem, choices'),
+          containsPair('onToggle', 'has onToggle'),
+        ),
+      );
+      expect(
+        _describe(
+          QuestionSearchResultTile(
+            hit: const QuestionSearchHit(
+              question: longChoiceQuestion,
+              matchedFields: {QuestionSearchField.choices},
+            ),
+            terms: const ['chloroplast'],
+            chapterTitle: 'Photosynthesis secret chapter',
+            queuePosition: 4,
+            onTap: () {},
+          ),
+        ),
+        allOf(
+          containsPair('questionId', '${longChoiceQuestion.id}'),
+          containsPair('matchedFields', 'choices'),
+          containsPair('queuePosition', '4'),
+          containsPair('hasChapterTitle', 'has chapter'),
+          containsPair('onTap', 'has onTap'),
+        ),
+      );
     });
   });
 
@@ -313,6 +413,29 @@ void main() {
             isSelected: false,
             showAnswer: false,
             isCorrectChoice: true,
+          ),
+        ),
+        _describe(
+          QuestionSearchResultTile(
+            hit: const QuestionSearchHit(
+              question: longChoiceQuestion,
+              matchedFields: {
+                QuestionSearchField.stem,
+                QuestionSearchField.choices,
+              },
+            ),
+            terms: const ['photosynthesis'],
+            chapterTitle: 'Choice body chapter',
+            onTap: () {},
+          ),
+        ),
+        _describe(
+          PracticeSearchSheet(
+            bookId: 1,
+            nodes: const [Node(id: 'n1', bookId: 1, title: 'Choice body')],
+            queueIndexByQuestionId: const {1: 0},
+            currentIndex: 0,
+            onJumpToQuestion: (_) {},
           ),
         ),
       ].expand((props) => props.values).join(' ');

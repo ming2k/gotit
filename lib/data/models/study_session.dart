@@ -1,10 +1,10 @@
 import 'practice_scope.dart';
 
-/// A resumable practice position or a simulated test attempt.
+/// A simulated test attempt or a legacy practice bookmark.
 ///
-/// Practice sessions exist only for resumable scopes (whole book or one
-/// chapter, see [PracticeScope]); at most one is active per book, mode, and
-/// [nodeId]. Test sessions carry ordered responses in [answersJson].
+/// Schema v5 retains whole-bank and chapter bookmarks for compatibility.
+/// Active practice now resumes from practice_rounds. Test sessions still
+/// carry ordered responses in [answersJson].
 class StudySession {
   final int id;
 

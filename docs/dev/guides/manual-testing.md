@@ -15,7 +15,7 @@ Manual verification complements automated testing (`flutter test`, `flutter anal
 2. **`[INV-DB-01]` Relational Database Integrity**:
    The local SQLite database (`quiz.db`) enforces strict foreign keys (`PRAGMA foreign_keys = ON;`). Deleting a book must remove its nodes, live questions, practice records, stars and unfinished tests. Submitted tests retain their archived papers and associated assets.
 3. **`[INV-REVIEW-01]` Review Membership**
-   Review shows questions with an incorrect latest practice answer and questions the learner starred. Test submissions leave both sets unchanged.
+   Library filters use the latest graded practice attempt for mistakes and explicit stars for favorites. Test submissions leave both sets unchanged.
 4. **`[INV-SEC-01]` Hardware Keystore Protection**:
    Sensitive credentials (AI API keys) must be sealed using platform-native hardware keystores (Android KeyStore AES-GCM / iOS Keychain) via `SecretStore`. Keys must never be stored in plaintext preferences, backups, logs, or crash reports.
 5. **`[INV-UI-01]` Tactile Physics & Feedback**:
@@ -71,7 +71,7 @@ flutter run --flavor dev -t lib/main_dev.dart
 - **Action**: Launch the `prod` build from a clean installation (`flutter run --flavor prod -t lib/main_prod.dart`), and also verify the `dev` build (`flutter run --flavor dev -t lib/main_dev.dart`).
 - **Expected Outcome**:
   - Both apps install under separate application IDs (`com.hihusky.gotit` labeled **GotIt** vs `com.hihusky.gotit.dev` labeled **GotIt Dev**) and coexist on the device with isolated data.
-  - The bottom navigation bar renders four primary destinations including **Library**, **Review**, **Test**, and **Settings** in a compact 50 dp bar with no indicator pill — the selected destination is conveyed solely by its icon and label color.
+  - The bottom navigation bar renders three primary destinations **Library**, **Test**, and **Settings** in a compact 50 dp bar with no indicator pill — the selected destination is conveyed solely by its icon and label color.
   - In **`prod`**, the empty Library offers **Import from File (.ezp)**, **Restore from Backup** and **Where do I get a question bank?** Check that help scrolls at 2× text scale. No demo banks or QA controls appear.
   - In **`dev`**, a clean installation automatically seeds the 7 demo question banks on startup and exposes the QA seeding controls in **Settings → Data & Storage**.
   - System status bar and navigation bar adapt transparently in edge-to-edge mode.
@@ -110,7 +110,7 @@ flutter run --flavor dev -t lib/main_dev.dart
     - *示例：闪卡* (Flashcards)
     - *示例：阅读理解* (Passage Comprehension)
     - *示例：综合练习* (Comprehensive Test Suite)
-  - Each card shows a typographic title, question count, chapter count, and progress indicators.
+  - Fresh banks show a title, chapter count and question count. A progress bar appears after the first saved answer.
 
 #### Scenario 2.2: Duplicate Import Protection
 - **Action**:
@@ -194,7 +194,7 @@ flutter run --flavor dev -t lib/main_dev.dart
   7. In **Simulated Test**, select **A**, navigate away and back, deselect it, then choose **C** and **A** and submit the test.
 - **Expected Outcome**:
   - In practice, page between short questions with two, four and five choices. The prompt starts 20 dp below the progress bar. The choice section follows within 24–72 dp. Spare space stays below the content. Check that selecting answers and revealing an explanation preserve the positions of the options. Long prompts and choices scroll together above the fixed action bar. The whole row responds to taps, with a checkmark and updated selection count.
-  - **Check** stays disabled until a choice is selected. Leaving the question preserves the draft within this practice route without grading it.
+  - **Check** stays disabled until a choice is selected. Leaving the question preserves the ungraded draft across round resumes.
   - Step 4 locks the choices. **A** shows a green check and **C** shows an amber missed state. The summary identifies **C** as missed. TalkBack or VoiceOver announces the selection and result of each choice.
   - Step 5 grades **A** and **C** as correct. The page waits for **Next** even with **Auto Advance** enabled. On the last question the primary button opens **Summary** for a completed round or **Overview** if questions remain.
   - In a simulated test each toggle updates the response without revealing the result. Clearing every choice restores the unanswered state. There is no per-question **Check**. The submitted review shows `A, C`.
@@ -255,8 +255,8 @@ Use physical Android and iOS phones with system haptics enabled. Record the devi
 
 1. On a fresh mixed bank, answer one choice correctly and reveal one card. Verify two studied items and 100% graded accuracy in Library and Book Detail. Check that the overview marks the card viewed. A card-only bank should omit accuracy.
 2. Type a fill-in response, change questions, then return. Verify that the text survives and no result appears until explicit submission. Check with the keyboard visible at 2× text scale in both languages.
-3. Complete the scope with at least one wrong answer. Read the last explanation before opening **Summary**. Verify the summary counts only submissions since opening the scope.
-4. With two mistakes, choose **Retry mistakes from this round** from the last question. Check that the first question matches its number. Correct it and leave the second unanswered. Only the second mistake should remain in Review for this pair.
+3. Complete the scope with at least one wrong answer. Read the last explanation before opening **Summary**. Verify the summary covers every saved result in this round, including work from before a restart.
+4. With two mistakes, choose **Retry mistakes from this round** from the last question. Check that the first question matches its number. Correct it and leave the second unanswered. Only the second mistake should remain under **Library → Mistakes** for this pair.
 
 ### Suite 5: Practice and Test Isolation
 
@@ -349,51 +349,39 @@ Use physical Android and iOS phones with system haptics enabled. Record the devi
 
 ---
 
-### Suite 8: Review Sets & Starring
+### Suite 8: Library filters and round history
 
-#### Scenario 8.1: Star Toggle Survives Resets
-- **Action**:
-  1. In Practice mode, tap the **Star** button in the top bar on Question 3.
-  2. Tap the **Overview** icon to open the Question Grid.
-  3. Tap **Reset this question** (`AppIcons.reset`) in the practice top bar, then return to **Book Detail**, open the **⋮** menu, and choose **Reset all questions**.
-  4. Open the **Review** tab.
-- **Expected Outcome**:
-  - The star fills solid amber. In the grid, Question 3 shows its star alongside its answer status. Verify that the screen reader announces both and that starring a wrong answer leaves the wrong count unchanged.
-  - Both resets clear answers but keep the star.
-  - Select **Starred** on **Review**. The book shows one question. Tap the book to open practice on Question 3 only.
-  - The Library card's answered count does not include the starred question.
+#### Scenario 8.1: Starred round survives membership changes
 
-#### Scenario 8.2: Mistakes Loop
-- **Action**:
-  1. In Practice mode, answer Question 2 incorrectly and go back to the Library.
-  2. Open the **Review** tab and select **Mistakes**, then tap the book.
-  3. Reset the question, answer correctly, then go back.
-- **Expected Outcome**:
-  - **Mistakes** shows `1`, and practice opens at `1 / 1` on Question 2 with no **Chapters** button.
-  - After the correct answer, the book leaves **Mistakes**. With no remaining mistakes, the filter shows zero and the list displays **No mistakes**. The **Starred** filter stays available.
-  - No new resume position is created; the Library card still continues the earlier practice position.
+1. Star three questions in practice. Open **Library → Starred** and tap the bank. Check the round contains three questions and starts with zero studied.
+2. Answer one question and navigate to the second. Return to the bank's quick actions, preview **Starred** and remove all three stars. Check that the selection count drops to zero.
+3. Terminate the app and relaunch. Verify the same starred round opens at the second of three questions with one answer recorded. Return to Library and confirm **Starred** can still resume it.
+4. Complete the round. Verify its history still contains all three questions. New starred practice should require adding a star again.
 
-#### Scenario 8.3: Independent Review Sets
+#### Scenario 8.2: Correcting mistakes and previewing history
 
-1. Star a question in **Mistakes**.
-2. Reset it, answer correctly and return to **Review**.
-3. Verify the question remains in **Starred** and leaves **Mistakes**.
+1. Answer a question incorrectly in whole-bank practice and star it. In **Library → Mistakes**, open the bank. Check that the earlier choice and solution stay hidden until submission.
+2. Answer correctly and verify the current response, solution and prior response. Return to Library. The question leaves pending mistakes and stays starred. Check the original round still shows the wrong response.
+3. Preview **Mistakes** in quick actions. Verify the corrected question appears with both responses and their source rounds. Browsing changes neither progress nor the active practice position.
+4. Repeat with a test submission. Check that the grade affects only the test paper.
+
+#### Scenario 8.3: Repeat, compare and archive
+
+1. Complete a round with two wrong answers. From **History**, repeat the same questions. Correct one mistake and change a formerly correct answer to a wrong one. Verify the comparison shows one correction and one new mistake.
+2. Change the starred selection between two starred rounds. Use a different selection of the same size. Verify the history omits the percentage comparison unless an earlier round contains exactly the same questions.
+3. Start a round and answer one question. In **In progress**, choose **End round** and cancel. Verify that continuation still works. Confirm ending, then review the archived partial round in **History**. Check that earlier answers and stars remain available.
+4. Check every action in English and Chinese at 2× text scale on a compact phone. With TalkBack or VoiceOver, listen for the scope, progress, preview and continuation actions.
 
 ---
 
 ### Suite 9: Session Resumption & Test History
 
 #### Scenario 9.1: Scoped Resume Positions
-- **Action**:
-  1. Tap a book card in the Library, answer questions 1 through 5 of 20, and go back.
-  2. Open the book's details, tap a chapter, choose **Practice All Chapter Questions**, answer the first chapter question, and go back.
-  3. Tap **Practice** in Book Detail.
-  4. Inside practice, open **Chapters** and pick the same chapter again.
-- **Expected Outcome**:
-  - After step 1 the Library card shows `5/20 answered · N% correct` and **Just now**. Tapping it again opens Question 6.
-  - After step 2 the **Continue Practice** card in Book Detail names the chapter and its question position.
-  - Step 3 opens the whole-book position (Question 6), not the chapter's.
-  - Step 4 switches to the chapter's own position. Neither scope overwrites the other.
+
+1. In whole-bank practice, answer questions 1 through 5 of 20, navigate to question 6 and go back.
+2. Open question bank details, choose **Chapters**, start a chapter round, answer its first question and go back.
+3. Open **In progress**. Check that the two rounds have their own question counts and positions. Resume the entire bank and verify it opens at question 6 with five studied.
+4. In practice, open **Chapters** and select the same chapter. Verify the chapter's position and saved answer. Start a new whole-bank round after confirmation and check that the chapter remains active.
 
 #### Scenario 9.2: Deferred Grading and Test History
 - **Action**:
@@ -434,11 +422,17 @@ Use physical Android and iOS phones with system haptics enabled. Record the devi
   - The API Key remains masked with bullet characters when visibility is toggled off.
   - On restart, the key is securely decrypted from the platform keystore without data loss.
 
-#### Scenario 10.2: Reset All Data & Cold Cleanup
+#### Scenario 10.2: Individual bank deletion
+
+1. On a disposable bank, try swiping its Library card and open its quick actions. Check that neither offers deletion.
+2. Open the bank's details menu and choose **Delete Question Bank**. Verify the dialog names the bank. Cancel and check that every round remains accessible.
+3. Repeat and confirm. Verify the bank disappears from all filters and submitted test papers remain readable.
+
+#### Scenario 10.3: Reset All Data & Cold Cleanup
 - **Action**:
   1. In **Settings** → **Data & Storage**, tap **Reset All Data**.
   2. Confirm in the destructive dialog.
-  3. Return to **Library** and **Review**.
+  3. Return to **Library** and check all three filters.
 - **Expected Outcome**:
   - All books, sessions, answers, test history, and stars are purged cleanly.
   - All tabs display their respective empty states without crashes or residual artifacts.
@@ -465,9 +459,9 @@ Use physical Android and iOS phones with system haptics enabled. Record the devi
 1. Import at least two `.ezp` packages with images.
 2. Answer several questions in Practice and complete a Test.
 3. Save an unfinished test. Export a backup from **Settings → Data & Storage → Export Library Backup**. Dismiss the share sheet and check that the app reports cancellation or an unconfirmed handoff. Retry, save and verify the actual file in the destination.
-4. Delete one book and reset another book's progress.
+4. Delete one bank and clear the study records of another.
 5. Choose **Restore from Backup**, then cancel during validation. Verify that the current library remains unchanged. Repeat and allow installation. During installation verify that Back, tab switching and reset cannot interrupt the operation.
-6. Verify the library, progress, review sets, unfinished and submitted papers, AI history and package images match the pre-delete state. Check every previously opened tab for stale records.
+6. Verify the library, rounds, drafts, answer timelines, stars, unfinished and submitted papers, AI history and package images match the pre-delete state. Check every previously opened tab for stale records.
 7. On a clean installation repeat the restore from the empty Library. Check the same replacement warning and results.
 
 ### Scenario 5.2: Rejected Restore
@@ -475,20 +469,22 @@ Use physical Android and iOS phones with system haptics enabled. Record the devi
 1. Attempt to restore a truncated or renamed non-ZIP file with the `.gotitbackup` extension.
 2. Verify a clear error appears and the existing library remains unchanged.
 
-### Scenario 5.3: Schema Upgrade Preservation (v1 → v4)
+### Scenario 5.3: Schema Upgrade Preservation (v1–v4 → v5)
 
 1. Install a 1.0.x build (schema v1). Answer several questions, bookmark one question, add a different question to a collection, practice part of a collection, and submit a simulated test.
 2. Install the new build without uninstalling.
 3. Verify the app opens normally and every answer, submitted test, and AI chat is still present.
-4. Verify both the bookmarked and the collected question appear under **Review → Starred**, and the Library card's answered count matches the questions actually answered.
+4. Verify both the bookmarked and the collected question appear under **Library → Starred**, and the Library card's answered count matches the questions actually answered.
 5. Verify the whole-book practice position resumes where it was; the collection's practice position is no longer offered.
 6. Delete the source book and verify the submitted test remains readable in **Test History** with its archived questions intact.
+7. Repeat the upgrade with a v4 library containing active whole-bank and chapter positions. Check that the existing scopes show round 1 and retain their positions. The next round should be numbered 2 and start at zero progress. A bookmark with no saved answers should show a compact card without a progress bar.
+8. Reopen the upgraded library twice. Check each original response appears only once in preview and no extra round appears.
 
 ### Scenario 5.4: Restore an Older Backup
 
 1. With a 1.0.x build (schema v1), export a backup that includes a bookmarked question.
 2. On the new build, restore it from **Settings → Data & Storage → Restore from Backup**.
-3. Verify the restore succeeds, and the bookmarked question appears under **Review → Starred**.
+3. Verify the restore succeeds, and the bookmarked question appears under **Library → Starred**.
 4. Verify a backup produced by a newer build is rejected with a message asking to update the app, and the library is unchanged.
 
 ### Scenario 5.5: Interrupted Import Reconciliation
@@ -499,6 +495,31 @@ Use physical Android and iOS phones with system haptics enabled. Record the devi
 
 ---
 
+### Scenario 5.6: Move one bank with progress
+
+1. In a disposable library, start rounds in two banks. Leave a multi-select draft, star a question, save a test and open a tutor conversation in the first bank.
+2. In Library, open that bank’s quick actions. Choose **Export bank and progress**, check the privacy notice, and cancel. Repeat and save to Files. Verify the same action in the details menu.
+3. On another device with an unrelated bank, choose **Settings → Data & Storage → Restore from Backup**. Select the file. The confirmation should name only the incoming bank.
+4. Confirm. Check the original bank on the destination still has its assets and progress. Verify the imported bank’s draft, bookmark, stars, test, images and conversation.
+5. Change an answer on the destination, restore the same file and cancel the replacement. Check the new answer remains. Repeat and explicitly confirm replacement. Verify only the selected bank reverts.
+6. Repeat the confirmation checks in English and Chinese at 2× text size on a compact screen. Check the complete library backup still asks to replace the whole library.
+7. Repeat with a text-only bank. Close the app completely after recovery, open it twice and verify the bank, answers and bookmark each time.
+
+### Scenario 5.7: Upgrade an existing production installation
+
+1. Install the previous signed release on a dedicated test device. Import the comprehensive package from Files. Answer the first question incorrectly, star the first two questions and leave the second open. Return to Library and record the displayed counts.
+2. Save a library backup outside the app and verify the destination. Install the candidate over the previous version with the same signing identity. Keep all app data.
+3. Resume from Library if necessary. Confirm question 2, the diagram, both stars, one answer and one pending mistake. Preview the first question and verify its previous answer. Restart and check those values again.
+4. On another disposable device, repeat with low free space. If the upgrade cannot finish, verify the app offers a retry. Free space outside the app, retry and compare the same records. Repeat with process termination during an upgrade of a large library.
+5. If an issue appears after migration, test a repair build that supports the upgraded schema. Keep the original installation intact. Follow the [rollout guide](build-and-release.md#rolling-out-schema-5).
+
+### Scenario 5.8: Privacy and AI sharing
+
+1. In **Settings → Privacy & Data**, check the diagnostic behavior matches the installed build. Verify the controls in English and Chinese at 2× text size.
+2. Configure a test provider using a test account and nonpersonal content. Open a question, enter a message and cancel at the sharing prompt. Verify the draft remains and the provider received no message.
+3. Confirm the displayed destination. Send a test message. Use the lock control to withdraw permission. Confirm a new send needs permission again. Repeat after changing endpoints and reopening practice.
+4. Repeat from a test result. Confirm the recipient before sending and check that the question details match the selected context.
+
 ## 6. Release Sign-Off Checklist
 
 Before certifying a release candidate for production deployment, verify all gates:
@@ -508,13 +529,13 @@ Before certifying a release candidate for production deployment, verify all gate
 - [ ] **Cold Start**: Clean app launch succeeds without unhandled exceptions or render overflow bars.
 - [ ] **All 6 Question Types (7 Demo Packages)**: Verified interactive answering on all 7 built-in demo packages covering multiple choice (single and multi-select), true/false, fill-in-the-blank, cloze, flashcards, and passages.
 - [ ] **Audio & Haptics**: Check ascending streak sounds (1–6), the short error tone and the optional button celebration.
-- [ ] **AI Tutor Integration**: Verified streaming generation, stopping, and ADR-0008 follow-or-pin scrolling.
+- [ ] **AI Tutor Integration**: Verified sharing and withdrawal in scenario 5.8, streaming, stopping and ADR-0008 follow-or-pin scrolling.
 - [ ] **Dark & Light Mode**: Verified visual contrast and typography across both modes.
 - [ ] **Hardware Security**: Verified an API key persists through app restart, is absent from every SharedPreferences value, and survives provider switching without a plaintext copy.
 - [ ] **Package Import**: Verified `.ezp` question banks import cleanly with image assets, duplicate imports are idempotent, and a corrupt archive leaves no book row.
-- [ ] **Review Loop**: Scenarios 8.1–8.3 and 9.1–9.2 pass: stars survive resets, mistakes leave the set when answered correctly, scoped resume positions stay independent, and tests grade only on submit.
+- [ ] **Review Loop**: Scenarios 8.1–8.3 and 9.1–9.2 pass: rounds survive restarts and membership changes, mistakes leave the set when answered correctly, scoped resume positions stay independent, and tests grade only on submit.
 - [ ] **Backup Round-Trip**: Export a `.gotitbackup`, mutate the library, restore the backup, and verify banks, answers, starred questions, test history, AI history, and package images are exactly restored.
-- [ ] **Upgrade Preservation**: Scenarios 5.3 and 5.4 pass: a v1 database and a v1 backup both upgrade to v4 with bookmarks and collected questions starred and submitted test papers archived.
+- [ ] **Upgrade Preservation**: Scenarios 5.3, 5.4 and 5.7 pass. A v1 database and backup upgrade to v5 with bookmarks, stars and submitted test papers preserved. The previous signed release upgrades in place.
 - [ ] **Localization**: Switch between System, English, and 中文; verify navigation, settings, practice, review, test, and dialogs update immediately.
 - [ ] **Crash Recovery**: Force a startup secure-store/database failure and verify the retry screen appears without a white screen; verify a recorded diagnostic exists in the app support directory.
 - [ ] **Flavor Purity & Coexistence**: Confirm `dev` (`com.hihusky.gotit.dev`) and `prod` (`com.hihusky.gotit`) coexist with isolated data; confirm `prod` contains no demo banks, no QA seeding UI, and hides internal startup error details.

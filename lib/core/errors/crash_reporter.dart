@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -163,19 +162,11 @@ class LocalCrashReporter implements CrashReporter {
   }
 }
 
-/// Optional Sentry sink, enabled only when a DSN is injected at build time.
+/// Optional sink for development builds configured by main_dev.dart.
 class SentryCrashReporter implements CrashReporter {
   final String dsn;
   final CrashContext context;
-  final String environment;
-  final String flavor;
-
-  SentryCrashReporter({
-    required this.dsn,
-    required this.context,
-    this.environment = kReleaseMode ? 'production' : 'development',
-    this.flavor = 'prod',
-  });
+  SentryCrashReporter({required this.dsn, required this.context});
 
   @override
   Future<void> initialize() async {
@@ -183,7 +174,7 @@ class SentryCrashReporter implements CrashReporter {
       options
         ..dsn = dsn
         ..release = '${context.appVersion}+${context.buildNumber}'
-        ..environment = environment
+        ..environment = 'development'
         ..tracesSampleRate = 0
         ..attachScreenshot = false
         ..sendDefaultPii = false
@@ -208,7 +199,7 @@ class SentryCrashReporter implements CrashReporter {
       withScope: (scope) {
         scope.setTag('schema_version', '${context.schemaVersion}');
         scope.setTag('platform', context.platform);
-        scope.setTag('flavor', flavor);
+        scope.setTag('flavor', 'dev');
         if (operation != null) scope.setTag('operation', operation);
         scope.level = fatal ? SentryLevel.fatal : SentryLevel.error;
       },
@@ -286,23 +277,16 @@ class CompositeCrashReporter implements CrashReporter {
 Future<CrashReporter> createCrashReporter(
   CrashContext context, {
   AppPaths? paths,
-  String? environment,
-  String flavor = 'prod',
+  String developmentDsn = '',
 }) async {
   final local = LocalCrashReporter(context, paths: paths);
-  const dsn = String.fromEnvironment('SENTRY_DSN');
-  if (dsn.isEmpty) {
+  if (developmentDsn.isEmpty) {
     await local.initialize();
     return local;
   }
   final reporter = CompositeCrashReporter([
     local,
-    SentryCrashReporter(
-      dsn: dsn,
-      context: context,
-      environment: environment ?? (kReleaseMode ? 'production' : 'development'),
-      flavor: flavor,
-    ),
+    SentryCrashReporter(dsn: developmentDsn, context: context),
   ]);
   await reporter.initialize();
   return reporter;

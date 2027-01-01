@@ -111,7 +111,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get navSettings => 'Settings';
 
   @override
-  String get searchBooksHint => 'Search books...';
+  String get searchQuestionBanksHint => 'Search question banks…';
 
   @override
   String get searchTooltip => 'Search';
@@ -148,16 +148,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get deleteQuestionBank => 'Delete Question Bank';
-
-  @override
-  String deleteBookAllProgress(String name) {
-    return 'Delete “$name”, its practice data and unfinished tests? Submitted tests and their resources will be kept.';
-  }
-
-  @override
-  String deleteBookSimple(String name) {
-    return 'Delete “$name”, its practice data and unfinished tests? Submitted tests and their resources will be kept.';
-  }
 
   @override
   String get loadDemoBanks => 'Load 7 Built-in Demo Banks';
@@ -220,19 +210,31 @@ class AppLocalizationsEn extends AppLocalizations {
   String get startPractice => 'Start Practice';
 
   @override
-  String get previewFlashcards => 'Preview Flashcards';
+  String get previewQuestions => 'Preview Questions';
 
   @override
-  String get previewFlashcardsSubtitle =>
-      'Browse questions, formulations, and answers freely';
+  String get previewQuestionsSubtitle =>
+      'View answers without changing your progress';
 
   @override
   String questionsChaptersInline(int questions, int chapters) {
-    return 'Total $questions Questions • $chapters Chapters';
+    String _temp0 = intl.Intl.pluralLogic(
+      questions,
+      locale: localeName,
+      other: '$questions questions',
+      one: '1 question',
+    );
+    String _temp1 = intl.Intl.pluralLogic(
+      chapters,
+      locale: localeName,
+      other: '$chapters chapters',
+      one: '1 chapter',
+    );
+    return '$_temp0 · $_temp1';
   }
 
   @override
-  String get learningOverview => 'Learning Overview';
+  String get learningOverview => 'Bank and chapter progress';
 
   @override
   String get answered => 'Answered';
@@ -248,7 +250,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String questionCount(int count) {
-    return '$count questions';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count questions',
+      one: '1 question',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -259,17 +267,17 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get clearRecordsMessage =>
-      'Clear all answers, practice positions, test history and AI chats for this book? Starred questions are kept. This cannot be undone.';
+      'Clear all practice rounds, answers, drafts, test history and AI chats for this question bank? Starred questions are kept. This cannot be undone.';
 
   @override
   String get clearRecords => 'Clear Records';
 
   @override
-  String get deleteBook => 'Delete Book';
+  String get confirmDeletion => 'Confirm Deletion';
 
   @override
-  String deleteBookAllData(String name) {
-    return 'Delete “$name”, its practice data and unfinished tests? Submitted tests and their resources will be kept.';
+  String deleteQuestionBankMessage(String name) {
+    return 'Deleting “$name” removes its practice records, starred questions, AI chats and unfinished tests. Submitted tests and their resources are kept. This cannot be undone.';
   }
 
   @override
@@ -296,21 +304,36 @@ class AppLocalizationsEn extends AppLocalizations {
   String get resetThisQuestion => 'Reset this question';
 
   @override
-  String get resetAllQuestions => 'Reset all practice answers';
-
-  @override
-  String get resetAllQuestionsTitle => 'Reset all practice answers?';
-
-  @override
-  String resetAllQuestionsMessage(String name) {
-    return 'Clear every practice answer in “$name”? Practice positions, stars, tests and AI chats will be kept. This cannot be undone.';
-  }
-
-  @override
   String get showExplanationAnalysis => 'Show Explanation & Analysis';
 
   @override
   String get aiTutor => 'AI Tutor';
+
+  @override
+  String get aiConsentTitle => 'Share with a third-party AI?';
+
+  @override
+  String aiConsentMessage(String provider, String origin) {
+    return '$provider\n$origin\n\nTo answer you, this service receives your message, this chat’s history, tutor instructions, the question details enabled in Settings, and your answer and result when available. Your API key authenticates each request. The provider’s privacy policy applies.\n\nPermission lasts until you leave practice or test review. Tap the lock to withdraw it sooner.';
+  }
+
+  @override
+  String get aiConsentSend => 'Allow and send';
+
+  @override
+  String get aiConsentRevoke => 'Withdraw AI sharing permission';
+
+  @override
+  String get aiConsentRevoked =>
+      'Permission withdrawn. You’ll be asked again before sending.';
+
+  @override
+  String get aiConsentInvalidTarget =>
+      'Check the AI service address in Settings before sending.';
+
+  @override
+  String get aiConsentChanged =>
+      'Sharing settings changed. Nothing was sent. Retry to review the recipient.';
 
   @override
   String get overviewProgress => 'Progress';
@@ -535,6 +558,68 @@ class AppLocalizationsEn extends AppLocalizations {
   String get dataStorage => 'Data & Storage';
 
   @override
+  String get privacyTitle => 'Privacy & Data';
+
+  @override
+  String get privacyDeviceTitle => 'On this device';
+
+  @override
+  String get privacyDeviceBody =>
+      'GotIt stores question banks, practice rounds, drafts, answers, stars, tests and AI chats on this device. Displaying an online image in a question or chat can contact the image host.';
+
+  @override
+  String get privacyBackupTitle => 'Backup files';
+
+  @override
+  String get privacyBackupBody =>
+      'Backups of one bank or the full library include study records, local images and AI chats. GotIt does not encrypt these files. Keep them private. App settings and saved API keys are excluded.';
+
+  @override
+  String get privacyAiTitle => 'Sharing with AI Tutor';
+
+  @override
+  String privacyAiProvider(String provider) {
+    return 'Your current provider is $provider. Before your first message in practice or test review, check the service address and confirm sharing. Permission expires when you leave. Tap the lock to withdraw it sooner.';
+  }
+
+  @override
+  String get privacyAiBody =>
+      'The service receives your message, chat history, tutor instructions, the question details enabled in AI Tutor settings and, when available, your answer and result. The provider’s privacy policy applies.';
+
+  @override
+  String get privacyKeysTitle => 'API keys';
+
+  @override
+  String get privacyKeysBody =>
+      'GotIt keeps each provider’s key in secure device storage. Chats and connection tests use the key to authenticate with the configured service. To remove a key, select the provider in Settings → AI Tutor and clear the API Key field.';
+
+  @override
+  String get privacyDiagnosticsTitle => 'Diagnostics';
+
+  @override
+  String get privacyDiagnosticsBody =>
+      'GotIt saves error details, stack traces, app version and platform in local logs. You can export a log from Settings → Data & Storage.';
+
+  @override
+  String get privacyDiagnosticsLocal =>
+      'GotIt saves logs on this device and never uploads crash reports automatically. You choose whether to share a log.';
+
+  @override
+  String get privacyDiagnosticsRemote =>
+      'This version can also send crash reports to Sentry automatically to help diagnose errors. Screenshots are disabled.';
+
+  @override
+  String get privacyDeletionTitle => 'Deleting records';
+
+  @override
+  String get privacyDeletionBody =>
+      'Deleting a bank keeps submitted tests. Delete them separately in Test History. To remove all banks, study records and chats, go to Settings → Data & Storage → Reset All Data.';
+
+  @override
+  String get privacyDeletionLimits =>
+      'This reset leaves preferences, API keys, diagnostic logs, exported files and copies held by AI providers in place.';
+
+  @override
   String get data => 'Data';
 
   @override
@@ -553,7 +638,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String bankCount(int count) {
-    return '$count Banks';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count question banks',
+      one: '1 question bank',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -728,7 +819,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get backupDescription =>
-      'Exports a complete .gotitbackup archive containing your library, progress, starred questions, AI history, and package images. The app never uploads this archive; it is handed to your share sheet.';
+      'Export all banks here, or choose Export bank and progress from a bank’s quick actions. Restore either type of .gotitbackup file here. Backups include personal answers and AI chats.';
 
   @override
   String get exportBackup => 'Export Library Backup';
@@ -825,7 +916,19 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get startupMessage =>
-      'Your local library was not modified. This usually means the platform secure store or database is temporarily unavailable.';
+      'GotIt couldn’t open the library or secure storage. Keep the app and its data on this device and try again later.';
+
+  @override
+  String get startupStorageFull =>
+      'There isn’t enough space on this device. Free up space elsewhere and try again. Keep GotIt installed and its data intact.';
+
+  @override
+  String get startupUpdateRequired =>
+      'A newer version of GotIt saved this library. Update GotIt in place without uninstalling it or clearing app data.';
+
+  @override
+  String get startupRecoveryRequired =>
+      'GotIt paused startup because it couldn’t verify your library. Keep the app installed and preserve its data and your backups. Email me@hihusky.com for help. Do not send backups or API keys.';
 
   @override
   String get creatingSnapshot => 'Creating database snapshot...';
@@ -903,9 +1006,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Secure storage is unavailable. Your API key was not saved.';
 
   @override
-  String get navReview => 'Review';
-
-  @override
   String get navTest => 'Test';
 
   @override
@@ -948,7 +1048,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get testScope => 'Scope';
 
   @override
-  String get wholeBook => 'Whole Book';
+  String get wholeBook => 'Entire Question Bank';
 
   @override
   String get startTest => 'Start Test';
@@ -1239,6 +1339,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get backupInvalid => 'Select a complete, undamaged .gotitbackup file.';
 
   @override
+  String get exportMissingAssets =>
+      'A question bank or saved test has missing or damaged images. Keep your local data and recover the images from a complete backup before trying again.';
+
+  @override
+  String get restoreMissingAssets =>
+      'This backup has missing or damaged images. Choose a complete backup. Your local library is unchanged.';
+
+  @override
+  String get backupInconsistentLibrary =>
+      'A question bank or learning record is incomplete. Keep your data and earlier backups and contact support for help.';
+
+  @override
   String get backupUnsupported =>
       'This backup version is unsupported. Update GotIt or choose another backup.';
 
@@ -1287,10 +1399,268 @@ class AppLocalizationsEn extends AppLocalizations {
   String get searchQuestionsEmpty => 'Search stems, choices, or explanations.';
 
   @override
+  String get searchScopeStem => 'Stem';
+
+  @override
+  String get searchScopeChoices => 'Choices';
+
+  @override
+  String get searchScopeExplanation => 'Explanation';
+
+  @override
+  String searchMatchedIn(String fields) {
+    return 'Matched in $fields';
+  }
+
+  @override
+  String get searchAlsoIncludeExplanation => 'Also search explanations';
+
+  @override
+  String searchResultsTruncated(int count) {
+    return '$count+ questions';
+  }
+
+  @override
+  String get searchQuestionPreview => 'Question preview';
+
+  @override
+  String get searchBackToResults => 'Back to results';
+
+  @override
+  String get searchShowAnswer => 'Show answer';
+
+  @override
+  String get searchHideAnswer => 'Hide answer';
+
+  @override
+  String searchJumpToQuestionNumber(int number) {
+    return 'Jump to #$number';
+  }
+
+  @override
+  String get searchCurrentQuestion => 'Current question';
+
+  @override
+  String get searchOutsideCurrentSet => 'Outside current practice set';
+
+  @override
+  String get moreOptionsTooltip => 'More options';
+
+  @override
   String practiceMatchingQuestions(int count) {
     return 'Practice matching ($count)';
   }
 
   @override
   String get viewFullImage => 'View full image';
+
+  @override
+  String roundNumber(int number) {
+    return 'Round $number';
+  }
+
+  @override
+  String get savedAnswer => 'Saved answer';
+
+  @override
+  String startRoundNumber(int number) {
+    return 'Start round $number';
+  }
+
+  @override
+  String get exportBank => 'Export bank and progress';
+
+  @override
+  String get exportBankAction => 'Export';
+
+  @override
+  String exportBankMessage(String name) {
+    return 'Save “$name” as a .gotitbackup file with its images, practice rounds, drafts, stars, tests and AI chats. Keep the file private. On another device, open Settings → Data & Storage → Restore from Backup.';
+  }
+
+  @override
+  String get bankBackupShare => 'GotIt question bank and progress';
+
+  @override
+  String get bankBackupCreated => 'Saved the question bank and its progress.';
+
+  @override
+  String get restoreBankTitle => 'Restore question bank';
+
+  @override
+  String restoreBankMessage(String name) {
+    return 'Add “$name” and its progress to your library? Your existing question banks will stay unchanged.';
+  }
+
+  @override
+  String get replaceBankTitle => 'Replace this question bank?';
+
+  @override
+  String replaceBankMessage(String name) {
+    return 'This replaces “$name” and its local progress, drafts, stars, tests and AI chats with the backup. Other question banks stay unchanged. This cannot be undone.';
+  }
+
+  @override
+  String get replaceBankConfirm => 'Replace this bank';
+
+  @override
+  String get bankRestored =>
+      'Restored the question bank and its progress. Other question banks are unchanged.';
+
+  @override
+  String get roundSelected => 'Selected questions';
+
+  @override
+  String get roundRetry => 'Retry mistakes';
+
+  @override
+  String get roundHistory => 'History';
+
+  @override
+  String get roundActive => 'In progress';
+
+  @override
+  String get roundNew => 'Start new round';
+
+  @override
+  String get roundContinue => 'Continue';
+
+  @override
+  String get roundEnded => 'Ended';
+
+  @override
+  String get roundCompleted => 'Completed';
+
+  @override
+  String get roundEnd => 'End round';
+
+  @override
+  String get roundRepeat => 'Repeat same questions';
+
+  @override
+  String get roundLatest => 'Most recent';
+
+  @override
+  String get roundOthers => 'Other rounds';
+
+  @override
+  String get roundAllMistakes => 'All past mistakes';
+
+  @override
+  String get roundNoHistory => 'Completed and ended rounds will appear here.';
+
+  @override
+  String get roundEndMessage =>
+      'This round will move to History. You can still review your answers and score. You won’t be able to continue this round.';
+
+  @override
+  String roundReplaceMessage(String name) {
+    return '“$name” will move to History. You’ll keep all submitted answers and scores. The new round starts at zero.';
+  }
+
+  @override
+  String get roundNewAll => 'New round for entire bank';
+
+  @override
+  String roundCompare(String name) {
+    return 'Compare with $name';
+  }
+
+  @override
+  String get roundBothCorrect => 'Correct both times';
+
+  @override
+  String get roundRecovered => 'Corrected';
+
+  @override
+  String get roundRegressed => 'New mistakes';
+
+  @override
+  String get roundBothWrong => 'Wrong both times';
+
+  @override
+  String get roundPrevious => 'Cumulative practice';
+
+  @override
+  String get roundFailed => 'Could not update the round. Please try again.';
+
+  @override
+  String get roundReview => 'Review answers';
+
+  @override
+  String get roundOptions => 'Round options';
+
+  @override
+  String get roundPreview => 'Preview this round';
+
+  @override
+  String roundNewMessage(String name) {
+    return 'Start a new round for “$name”? Earlier answers, scores and stars will be kept.';
+  }
+
+  @override
+  String get homeFilterAll => 'All';
+
+  @override
+  String get homeRoundStart => 'Start';
+
+  @override
+  String homePending(int count) {
+    return '$count to correct';
+  }
+
+  @override
+  String homeStarred(int count) {
+    return '$count starred';
+  }
+
+  @override
+  String roundCompletedCount(int count, int total) {
+    return '$count / $total completed';
+  }
+
+  @override
+  String roundAccuracy(int accuracy) {
+    return '$accuracy% correct';
+  }
+
+  @override
+  String roundPreviewScope(String scope) {
+    return 'Preview $scope';
+  }
+
+  @override
+  String get practicePreviewNote => 'Preview · Does not affect progress';
+
+  @override
+  String get practiceThisAnswer => 'This time';
+
+  @override
+  String get practiceLastAnswer => 'Previous answer';
+
+  @override
+  String get practiceNoAttempts => 'No previous answers';
+
+  @override
+  String get practiceAnswers => 'Answer history';
+
+  @override
+  String get practiceDraftFailed =>
+      'Couldn’t save this draft. Check it before leaving.';
+
+  @override
+  String practiceChanges(int corrected, int regressed) {
+    return '$corrected corrected · $regressed newly wrong';
+  }
+
+  @override
+  String practiceScoreChange(int before, int after) {
+    return 'Same questions · $before% → $after%';
+  }
+
+  @override
+  String get roundSearchSource => 'Search results';
+
+  @override
+  String get roundTestSource => 'Test mistakes';
 }

@@ -5,52 +5,57 @@ import '../../../data/database/app_database.dart';
 import '../../../data/models/book.dart';
 import '../../../data/models/node.dart';
 import '../../../data/models/practice_progress.dart';
+import '../../../data/models/practice_round.dart';
 import '../../../data/models/practice_scope.dart';
 import '../../../data/models/question.dart';
-import '../../../data/models/study_session.dart';
+import '../../../data/models/round_comparison.dart';
 import '../../../data/models/user_answer.dart';
 import '../../../data/repositories/book_repository.dart';
 import '../../../data/repositories/node_repository.dart';
+import '../../../data/repositories/practice_round_repository.dart';
 import '../../../data/repositories/question_repository.dart';
 import '../../../data/repositories/review_repository.dart';
 import '../../../data/repositories/study_session_repository.dart';
 import '../../../data/repositories/user_answer_repository.dart';
 import '../../../domain/services/package_service.dart';
 
-/// One open practice route. Drafts survive page eviction and chapter changes
-/// but never enter answer history, review membership or accuracy statistics.
+/// The open paper owns its answers, position and drafts. Previous attempts are
+/// kept separately and can be shown only after the learner submits.
 class PracticeSessionController extends ChangeNotifier {
   PracticeSessionController({
     required this.bookId,
     required this.mode,
     required AppDatabase database,
     required this._packages,
+    this.onDraftFailure,
   }) : _books = BookRepository(database),
        _nodes = NodeRepository(database),
        _questions = QuestionRepository(database),
        _review = ReviewRepository(database),
-       _sessions = StudySessionRepository(database),
+       _rounds = PracticeRoundRepository(database),
        _answers = UserAnswerRepository(database);
 
   final int bookId;
   final String mode;
+  final VoidCallback? onDraftFailure;
   final BookRepository _books;
   final NodeRepository _nodes;
   final QuestionRepository _questions;
   final ReviewRepository _review;
-  final StudySessionRepository _sessions;
+  final PracticeRoundRepository _rounds;
   final UserAnswerRepository _answers;
   final PackageService _packages;
+
   final _drafts = <int, List<String>>{};
-  final _retries = <int>{};
   final _resets = <int, int>{};
   final _writing = <int>{};
   final _starring = <int>{};
-  final _submitted = <int>{};
-  Map<int, UserAnswer> _saved = {};
+  final _saved = <int, UserAnswer>{};
+  final _previous = <int, UserAnswer>{};
   Set<int> _stars = {};
-  int? _sessionId;
+  Future<void>? _draftWrites;
   bool _disposed = false;
+  bool _readOnly = false;
 
   Book? _book;
   Book? get book => _book;
@@ -63,18 +68,71 @@ class PracticeSessionController extends ChangeNotifier {
   int _index = 0;
   int get index => _index;
   Question get current => _paper[_index];
-  bool get isPreview => mode == StudySessionRepository.modePreview;
+
+  /// Metadata as loaded. Mutable progress and position come from this controller.
+  PracticeRound? _round;
+  PracticeRound? get round => _round;
+
+  // Opening a round commits its paper before the question bodies are decoded.
+  // A retry after a read error must finish loading that same paper.
+  int? _pendingRoundId;
+  int? get pendingRoundId => _pendingRoundId;
+
+  bool get isPreview => mode == StudySessionRepository.modePreview || _readOnly;
   bool get isSaving => _writing.isNotEmpty || _starring.isNotEmpty;
   bool get roundComplete =>
-      _submitted.isNotEmpty && _saved.length == _paper.length;
+      !isPreview && _paper.isNotEmpty && _saved.length == _paper.length;
+  int get studiedCount => _saved.length;
   PracticeProgress get roundProgress =>
-      PracticeProgress.fromStatuses(_submitted.map(_statusOf));
+      PracticeProgress.fromStatuses(_saved.keys.map(_statusOf));
   bool busy(Question q) => _writing.contains(q.id);
   bool starred(Question q) => _stars.contains(q.id);
   int resetCount(Question q) => _resets[q.id] ?? 0;
   UserAnswer? answer(Question q) => _saved[q.id];
+  UserAnswer? previous(Question q) =>
+      answer(q) == null ? null : _previous[q.id];
   List<String> responses(Question q) =>
       answer(q)?.responses ?? _drafts[q.id] ?? const [];
+
+  /// Search peeks use the same visibility rules as the active paper, including
+  /// unanswered questions with older grades and historical previews.
+  Map<int, UserAnswer> get visibleAnswers => Map.unmodifiable(_saved);
+
+  Future<List<AnswerAttempt>> history(Question q) => isPreview && _round == null
+      ? _rounds.history(q.id)
+      : Future.value(const []);
+
+  /// A percent comparison needs the same completed, graded questions. When
+  /// the papers differ, only compare each answer to its own previous result.
+  Future<({int corrected, int regressed, int? before})?> changes() async {
+    if (!roundComplete) return null;
+    final later = await _rounds.read(_round!.id);
+    final earlier = await _rounds.comparisonBase(later.round);
+    if (earlier != null) {
+      final result = RoundComparison.between(earlier, later);
+      if (result != null) {
+        return (
+          corrected: result.corrected.length,
+          regressed: result.regressed.length,
+          before: earlier.round.progress.accuracy,
+        );
+      }
+    }
+    var corrected = 0;
+    var regressed = 0;
+    var compared = false;
+    for (final entry in _saved.entries) {
+      final before = _previous[entry.key]?.isCorrect;
+      final after = entry.value.isCorrect;
+      if (before == null || after == null) continue;
+      compared = true;
+      if (after && !before) corrected++;
+      if (!after && before) regressed++;
+    }
+    return compared
+        ? (corrected: corrected, regressed: regressed, before: null)
+        : null;
+  }
 
   Future<List<Question>> _ordered(List<int> ids) async {
     if (ids.isEmpty) return const [];
@@ -84,62 +142,89 @@ class PracticeSessionController extends ChangeNotifier {
     return [for (final id in ids.toSet()) ?byId[id]];
   }
 
-  Future<void> load(PracticeScope scope) async {
+  Future<List<Question>> _liveQuestions(PracticeScope scope) => switch (scope) {
+    BookScope() => _questions.getQuestions(bookId),
+    ChapterScope(:final nodeId) => _questions.getQuestionsByNode(nodeId),
+    ReviewScope(set: ReviewSet.mistakes) => _review.getEverWrongQuestions(
+      bookId,
+    ),
+    ReviewScope(:final set) => _review.getQuestions(bookId, set),
+    QuestionIdsScope(:final questionIds) => _ordered(questionIds),
+  };
+
+  Future<void> load(
+    PracticeScope scope, {
+    int? roundId,
+    bool fresh = false,
+    int? parentRoundId,
+    SelectedOrigin? selectedOrigin,
+    List<int>? questionIds,
+  }) async {
+    await _draftWrites;
     _book = await _books.getBookById(bookId);
     if (_book == null || _disposed) return;
-    final resumable = !isPreview && scope.isResumable;
-    final (path, chapters, items, saved, stars, session) = await (
+    final preview = mode == StudySessionRepository.modePreview;
+    final live = preview && roundId == null;
+    final (path, chapters, stars) = await (
       _packages.getPackageImagePath(_book!.contentHash),
       _nodes.getNodes(bookId),
-      switch (scope) {
-        BookScope() => _questions.getQuestions(bookId),
-        ChapterScope(:final nodeId) => _questions.getQuestionsByNode(nodeId),
-        ReviewScope(:final set) => _review.getQuestions(bookId, set),
-        QuestionIdsScope(:final questionIds) => _ordered(questionIds),
-      },
-      _answers.getUserAnswers(bookId),
       _review.getStarredIds(bookId),
-      resumable
-          ? _sessions.findActive(bookId, mode, nodeId: scope.nodeId)
-          : Future<StudySession?>.value(),
     ).wait;
+    if (_disposed) return;
+    final RoundPaper? paper = preview
+        ? roundId == null
+              ? null
+              : await _rounds.read(roundId)
+        : await _rounds.open(
+            bookId,
+            scope,
+            roundId: roundId,
+            fresh: fresh,
+            parentRoundId: parentRoundId,
+            selectedOrigin: selectedOrigin,
+            questionIds: questionIds,
+          );
+    if (paper != null && paper.round.bookId != bookId) {
+      throw StateError('Round belongs to another question bank');
+    }
+    _pendingRoundId = paper?.round.id;
+    final items = live
+        ? await _liveQuestions(scope)
+        : await _ordered(paper?.questionIds ?? const []);
+    final questions = [
+      for (final q in items)
+        if (q.bookId == bookId && q.isAnswerable) q,
+    ];
+    if (paper != null && questions.length != paper.round.totalQuestions) {
+      throw StateError('A saved round has an incomplete paper');
+    }
+    final saved = live
+        ? await _answers.getLatestAnswers(bookId)
+        : paper?.answers ?? const <int, UserAnswer>{};
     if (_disposed) return;
     _imageBasePath = path;
     _chapters = chapters;
-    _paper = items.where((q) => q.bookId == bookId && q.isAnswerable).toList();
-    // Only the questions in this scope participate in completion.
-    _saved = {for (final q in _paper) q.id: ?saved[q.id]};
+    _paper = questions;
+    _round = paper?.round;
+    _readOnly = paper != null && !paper.round.isActive;
+    _index = isPreview ? 0 : _round?.currentIndex ?? 0;
     _stars = stars;
-    _index = 0;
-    _sessionId = null;
-    _submitted.clear();
-    if (!resumable || _paper.isEmpty) return;
-    if (session != null && session.totalQuestions == _paper.length) {
-      _sessionId = session.id;
-      _index = session.currentIndex.clamp(0, _paper.length - 1);
-      await savePosition();
-    } else {
-      final now = DateTime.now().millisecondsSinceEpoch;
-      _sessionId = await _sessions.saveSession(
-        StudySession(
-          bookId: bookId,
-          mode: mode,
-          totalQuestions: _paper.length,
-          currentIndex: 0,
-          startTime: now,
-          lastActiveTime: now,
-          nodeId: scope.nodeId,
-          isActive: true,
-        ),
-      );
-    }
+    _saved
+      ..clear()
+      ..addAll({for (final q in _paper) q.id: ?saved[q.id]});
+    _previous
+      ..clear()
+      ..addAll(paper?.previous ?? const {});
+    _drafts.clear();
+    if (!isPreview && paper != null) _drafts.addAll(paper.drafts);
+    _resets.clear();
+    _pendingRoundId = null;
   }
 
   Future<void> savePosition() async {
-    final id = _sessionId;
-    if (id != null) {
-      await _sessions.updatePracticePosition(id, _index, _paper.length);
-    }
+    final round = _round;
+    if (round == null || isPreview || roundComplete) return;
+    await _rounds.savePosition(round.id, _index);
   }
 
   Future<void> changePage(int index) {
@@ -159,11 +244,33 @@ class PracticeSessionController extends ChangeNotifier {
         q.questionType != QuestionType.cloze) {
       return;
     }
+    final roundId = _round!.id;
+    final draft = List<String>.unmodifiable(keys);
     if (keys.isEmpty) {
       _drafts.remove(q.id);
     } else {
-      _drafts[q.id] = List.unmodifiable(keys);
+      _drafts[q.id] = draft;
     }
+    // Keep typing synchronous. Coalesce superseded keystrokes and serialize
+    // remaining saves so a slow draft cannot undo a later submit or reset.
+    late final Future<void> pending;
+    pending = (_draftWrites ?? Future<void>.value())
+        .then((_) async {
+          if (draft.isEmpty
+              ? _drafts.containsKey(q.id)
+              : !identical(draft, _drafts[q.id])) {
+            return;
+          }
+          try {
+            await _rounds.saveDraft(roundId, q.id, draft);
+          } catch (_) {
+            if (!_disposed) onDraftFailure?.call();
+          }
+        })
+        .whenComplete(() {
+          if (identical(_draftWrites, pending)) _draftWrites = null;
+        });
+    _draftWrites = pending;
     notifyListeners();
   }
 
@@ -187,12 +294,12 @@ class PracticeSessionController extends ChangeNotifier {
     _writing.add(q.id);
     notifyListeners();
     try {
-      await _answers.saveUserAnswer(bookId, q.id, value);
+      await _draftWrites;
+      await _rounds.submit(_round!.id, value);
       _saved[q.id] = value;
-      _submitted.add(q.id);
       _drafts.remove(q.id);
-      final retry = _retries.remove(q.id);
-      return (correct: correct, recovered: retry && correct == true);
+      final recovered = _previous[q.id]?.isCorrect == false && correct == true;
+      return (correct: correct, recovered: recovered);
     } finally {
       _writing.remove(q.id);
       if (!_disposed) notifyListeners();
@@ -202,16 +309,18 @@ class PracticeSessionController extends ChangeNotifier {
   Future<void> reset() async {
     final q = current;
     if (isPreview || busy(q)) return;
+    final reopening = roundComplete;
     _writing.add(q.id);
     notifyListeners();
     try {
-      if (answer(q) != null) {
-        await _answers.clearAnswer(q.id);
-        if (_saved.remove(q.id)?.isCorrect == false) _retries.add(q.id);
-        _submitted.remove(q.id);
-      }
+      await _draftWrites;
+      await _rounds.reset(_round!.id, q.id);
+      if (_saved.remove(q.id) case final value?) _previous[q.id] = value;
       _drafts.remove(q.id);
       _resets[q.id] = resetCount(q) + 1;
+      // Navigation through a completed paper leaves its bookmark untouched.
+      // Once reset reopens it, resume at the question the learner was editing.
+      if (reopening) await savePosition();
     } finally {
       _writing.remove(q.id);
       if (!_disposed) notifyListeners();
@@ -251,27 +360,22 @@ class PracticeSessionController extends ChangeNotifier {
     };
   }
 
-  /// Narrow the current paper in its original order. Hiding the old grade
-  /// here keeps the persisted mistake until a replacement answer succeeds.
-  /// The new round must never move the source book or chapter's bookmark.
-  QuestionIdsScope? retryMistakes() {
+  /// Retry the misses from this exact round, preserving paper order and the
+  /// original grades. The child round can be resumed independently.
+  Future<QuestionIdsScope?> retryMistakes() async {
     if (!roundComplete || isSaving) return null;
     final mistakes = [
       for (final q in _paper)
-        if (_submitted.contains(q.id) && answer(q)?.isCorrect == false) q,
+        if (answer(q)?.isCorrect == false) q.id,
     ];
     if (mistakes.isEmpty) return null;
-    _paper = mistakes;
-    _index = 0;
-    _sessionId = null;
-    _submitted.clear();
-    _saved.clear();
-    for (final q in mistakes) {
-      _retries.add(q.id);
-      _resets[q.id] = resetCount(q) + 1;
-    }
-    notifyListeners();
-    return QuestionIdsScope([for (final q in mistakes) q.id]);
+    final scope = QuestionIdsScope(mistakes);
+    await load(
+      scope,
+      parentRoundId: _round!.id,
+      selectedOrigin: SelectedOrigin.retry,
+    );
+    return scope;
   }
 
   @override

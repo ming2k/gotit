@@ -10,8 +10,9 @@ import 'question_repository.dart';
 class ReviewCounts {
   final int mistakes;
   final int starred;
+  final int everWrong;
 
-  const ReviewCounts({this.mistakes = 0, this.starred = 0});
+  const ReviewCounts({this.mistakes = 0, this.starred = 0, this.everWrong = 0});
 
   static const ReviewCounts empty = ReviewCounts();
 
@@ -25,7 +26,7 @@ class ReviewCounts {
 
 /// The single owner of review-set membership (ADR-0018).
 ///
-/// - `mistakes`: the latest graded answer is wrong (`user_answers.isCorrect = 0`)
+/// - `mistakes`: the latest graded answer is wrong across all practice rounds
 /// - `starred`: a row in `starred_questions`
 class ReviewRepository {
   final AppDatabase _db;
@@ -33,6 +34,21 @@ class ReviewRepository {
 
   ReviewRepository(this._db, [QuestionRepository? questionRepository])
     : _questionRepository = questionRepository ?? QuestionRepository(_db);
+
+  // Row ids reflect commit order even if the device clock moves backwards.
+  static const _wrong = '''
+    a.isCorrect = 0 AND a.id = (
+      SELECT MAX(l.id) FROM answer_attempts l
+      WHERE l.questionId = a.questionId AND l.isCorrect IS NOT NULL
+    )
+  ''';
+
+  static String questionIdsSql(ReviewSet set) => switch (set) {
+    ReviewSet.mistakes =>
+      'SELECT a.questionId FROM answer_attempts a WHERE a.bookId = ? AND $_wrong',
+    ReviewSet.starred =>
+      'SELECT questionId FROM starred_questions WHERE bookId = ?',
+  };
 
   /// Counts for [bookIds], or for every book when [bookIds] is `null`.
   /// Books with no review items are included with zero counts.
@@ -47,8 +63,10 @@ class ReviewRepository {
       final filter = bookIds == null ? '' : 'WHERE b.id IN ($placeholders)';
       final rows = await db.rawQuery('''
       SELECT b.id AS bookId,
-        (SELECT COUNT(*) FROM user_answers a
-          WHERE a.bookId = b.id AND a.isCorrect = 0) AS mistakes,
+        (SELECT COUNT(*) FROM answer_attempts a
+          WHERE a.bookId = b.id AND $_wrong) AS mistakes,
+        (SELECT COUNT(DISTINCT a.questionId) FROM answer_attempts a
+          WHERE a.bookId = b.id AND a.isCorrect = 0) AS everWrong,
         (SELECT COUNT(*) FROM starred_questions q
           WHERE q.bookId = b.id) AS starred
       FROM books b
@@ -58,6 +76,7 @@ class ReviewRepository {
         result[row['bookId'] as int] = ReviewCounts(
           mistakes: (row['mistakes'] as num?)?.toInt() ?? 0,
           starred: (row['starred'] as num?)?.toInt() ?? 0,
+          everWrong: row['everWrong'] as int,
         );
       }
     }
@@ -65,18 +84,14 @@ class ReviewRepository {
   }
 
   /// The questions currently in [set] for [bookId], in book order.
-  Future<List<Question>> getQuestions(int bookId, ReviewSet set) async {
-    return switch (set) {
-      ReviewSet.mistakes => _questionRepository.getQuestionsSelectedBy(
-        'SELECT questionId FROM user_answers WHERE bookId = ? AND isCorrect = 0',
+  Future<List<Question>> getQuestions(int bookId, ReviewSet set) =>
+      _questionRepository.getQuestionsSelectedBy(questionIdsSql(set), [bookId]);
+
+  Future<List<Question>> getEverWrongQuestions(int bookId) =>
+      _questionRepository.getQuestionsSelectedBy(
+        'SELECT DISTINCT questionId FROM answer_attempts WHERE bookId = ? AND isCorrect = 0',
         [bookId],
-      ),
-      ReviewSet.starred => _questionRepository.getQuestionsSelectedBy(
-        'SELECT questionId FROM starred_questions WHERE bookId = ?',
-        [bookId],
-      ),
-    };
-  }
+      );
 
   Future<Set<int>> getStarredIds(int bookId) async {
     final db = await _db.database;

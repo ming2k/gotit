@@ -1,8 +1,12 @@
 /// Manifest embedded at the root of every `.gotitbackup` archive.
 class BackupManifest {
   static const String formatName = 'gotit-backup';
+  // Older clients must reject a single-bank archive. Treating it as a full
+  // restore would replace every unrelated question bank.
+  static const String bankFormatName = 'gotit-bank';
   static const int formatVersion = 1;
 
+  final bool isSingleBank;
   final int schemaVersion;
   final String appVersion;
   final int createdAt;
@@ -11,6 +15,7 @@ class BackupManifest {
   final int questionCount;
 
   const BackupManifest({
+    this.isSingleBank = false,
     required this.schemaVersion,
     required this.appVersion,
     required this.createdAt,
@@ -20,7 +25,7 @@ class BackupManifest {
   });
 
   Map<String, dynamic> toJson() => {
-    'format': formatName,
+    'format': isSingleBank ? bankFormatName : formatName,
     'version': formatVersion,
     'schemaVersion': schemaVersion,
     'appVersion': appVersion,
@@ -35,8 +40,12 @@ class BackupManifest {
       throw const FormatException('Backup manifest must be a JSON object.');
     }
     final map = Map<String, dynamic>.from(value);
-    if (map['format'] != formatName) {
+    final singleBank = map['format'] == bankFormatName;
+    if (!singleBank && map['format'] != formatName) {
       throw const FormatException('Not a GotIt backup archive.');
+    }
+    if (singleBank && (map['bookCount'] != 1 || map['questionCount'] is! int)) {
+      throw const FormatException('Invalid question bank backup counts.');
     }
     if (map['version'] != formatVersion) {
       throw FormatException(
@@ -59,6 +68,7 @@ class BackupManifest {
       throw const FormatException('Backup manifest is missing appVersion.');
     }
     return BackupManifest(
+      isSingleBank: singleBank,
       schemaVersion: schemaVersion,
       appVersion: appVersion,
       createdAt: map['createdAt'] is int ? map['createdAt'] as int : 0,

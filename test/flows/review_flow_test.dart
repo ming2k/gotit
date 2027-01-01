@@ -17,13 +17,15 @@ import 'package:gotit/data/repositories/settings_repository.dart';
 import 'package:gotit/data/repositories/study_session_repository.dart';
 import 'package:gotit/data/repositories/user_answer_repository.dart';
 import 'package:gotit/data/security/secret_store.dart';
+import 'package:gotit/domain/services/package_service.dart';
 import 'package:gotit/l10n/l10n.dart';
 import 'package:gotit/platform/app_capabilities.dart';
 import 'package:gotit/platform/app_paths.dart';
 import 'package:gotit/platform/file_dialog.dart';
 import 'package:gotit/ui/screens/book_detail/book_detail_screen.dart';
+import 'package:gotit/ui/screens/home/home_screen.dart';
 import 'package:gotit/ui/screens/practice/practice_screen.dart';
-import 'package:gotit/ui/screens/review/review_screen.dart';
+import 'package:gotit/data/repositories/practice_round_repository.dart';
 import 'package:gotit/ui/screens/test/test_hub_screen.dart';
 import 'package:gotit/ui/screens/test/test_result_view.dart';
 import 'package:gotit/ui/screens/test/test_screen.dart';
@@ -36,7 +38,7 @@ import '../support/sqlite.dart';
 import '../support/test_app.dart';
 
 void main() {
-  setUpAll(useFfiSqlite);
+  setUpAll(useWidgetSqlite);
 
   late Database db;
   late AppDatabase appDb;
@@ -210,8 +212,13 @@ void main() {
       (await db.rawQuery('SELECT COUNT(*) AS n FROM $table')).single['n']!
           as int;
 
-  Widget reviewScreen() =>
-      ReviewScreen(bookRepository: bookRepo, reviewRepository: reviewRepo);
+  Widget library() => HomeScreen(
+    bookRepository: bookRepo,
+    packageService: PackageService(
+      paths: DirectoryAppPaths(tmp),
+      database: appDb,
+    ),
+  );
 
   Widget testHubScreen() =>
       TestHubScreen(bookRepository: bookRepo, sessionRepository: sessionRepo);
@@ -220,12 +227,13 @@ void main() {
     tester,
   ) async {
     await tester.runAsync(seedBook);
-    await pump(tester, reviewScreen());
+    await pump(tester, library());
 
     expect(find.text('Mistakes (0)'), findsOneWidget);
     expect(find.text('Starred (0)'), findsOneWidget);
+    await tapAndWait(tester, find.byKey(AppKeys.reviewSegmentMistakes));
     expect(find.text('No mistakes'), findsOneWidget);
-    expect(find.byKey(AppKeys.reviewBookTile(1)), findsNothing);
+    expect(find.byKey(AppKeys.bookCard(1)), findsNothing);
 
     await tapAndWait(tester, find.byKey(AppKeys.reviewSegmentStarred));
     expect(find.text('No starred questions'), findsOneWidget);
@@ -243,18 +251,20 @@ void main() {
         );
         await reviewRepo.setStarred(1, 1, true);
       });
-      await pump(tester, reviewScreen());
+      await pump(tester, library());
 
       expect(find.text('Mistakes (1)'), findsOneWidget);
       expect(find.text('Starred (1)'), findsOneWidget);
-      expect(find.byKey(AppKeys.reviewBookTile(1)), findsOneWidget);
+      await tapAndWait(tester, find.byKey(AppKeys.reviewSegmentMistakes));
+      expect(find.byKey(AppKeys.bookCard(1)), findsOneWidget);
 
-      await tapAndWait(tester, find.byKey(AppKeys.reviewBookTile(1)));
+      await tapAndWait(tester, find.byKey(AppKeys.bookCard(1)));
 
       expect(find.byType(PracticeScreen), findsOneWidget);
       expect(find.text('1 / 1'), findsOneWidget);
       expect(find.textContaining('Chem Q2'), findsOneWidget);
-      // A review run is a snapshot: no chapter switching, no resumable session.
+      // A resumable round freezes the review set without moving book positions.
+      expect(await tester.runAsync(() => count('practice_rounds')), 1);
       expect(find.byKey(AppKeys.practiceChaptersButton), findsNothing);
       expect(await tester.runAsync(() => count('study_sessions')), 0);
     },
@@ -267,13 +277,12 @@ void main() {
       await seedBook();
       await reviewRepo.setStarred(1, 1, true);
     });
-    await pump(tester, reviewScreen());
+    await pump(tester, library());
 
-    expect(find.text('No mistakes'), findsOneWidget);
     await tapAndWait(tester, find.byKey(AppKeys.reviewSegmentStarred));
-    expect(find.byKey(AppKeys.reviewBookTile(1)), findsOneWidget);
+    expect(find.byKey(AppKeys.bookCard(1)), findsOneWidget);
 
-    await tapAndWait(tester, find.byKey(AppKeys.reviewBookTile(1)));
+    await tapAndWait(tester, find.byKey(AppKeys.bookCard(1)));
     expect(find.byType(PracticeScreen), findsOneWidget);
     expect(find.text('1 / 1'), findsOneWidget);
     expect(find.textContaining('Chem Q1'), findsOneWidget);
@@ -299,15 +308,16 @@ void main() {
     await tapAndWait(tester, find.byKey(AppKeys.practiceNextButton));
     expect(find.text('2 / 2'), findsOneWidget);
 
+    await tapAndWait(tester, find.byKey(AppKeys.practiceMoreMenu));
     await tapAndWait(tester, find.byKey(AppKeys.practiceChaptersButton));
     await tapAndWait(tester, find.byKey(AppKeys.nodePickerItem('n1')));
     expect(find.text('1 / 2'), findsOneWidget);
 
     final rows = await tester.runAsync(
-      () => db.query('study_sessions', where: 'isActive = 1', orderBy: 'id'),
+      () => PracticeRoundRepository(appDb).list(bookId: 1, active: true),
     );
-    expect(rows!.map((r) => r['nodeId']), [null, 'n1']);
-    expect(rows.first['currentIndex'], 1);
+    expect(rows!.map((r) => r.scope.nodeId), unorderedEquals([null, 'n1']));
+    expect(rows.singleWhere((r) => r.scope is BookScope).currentIndex, 1);
   });
 
   Future<void> seedAnsweredBook() async {
@@ -325,22 +335,36 @@ void main() {
   testWidgets(
     'Reset stays on the current question and preserves its neighbours',
     (tester) async {
-      await tester.runAsync(seedAnsweredBook);
+      final rounds = PracticeRoundRepository(appDb);
+      await tester.runAsync(() async {
+        await seedAnsweredBook();
+        final paper = await rounds.open(1, const ChapterScope('n1'));
+        await rounds.submit(
+          paper!.round.id,
+          (await answerRepo.getUserAnswer(2))!,
+        );
+        await rounds.savePosition(paper.round.id, 1);
+      });
       await pump(
         tester,
         const PracticeScreen(bookId: 1, scope: ChapterScope('n1')),
       );
-      await tapAndWait(tester, find.byKey(AppKeys.practiceNextButton));
-      expect(find.byType(PopupMenuButton<String>), findsNothing);
+      await tapAndWait(tester, find.byKey(AppKeys.practiceMoreMenu));
       await tapAndWait(tester, find.byKey(AppKeys.practiceResetButton));
       expect(find.text('2 / 2'), findsOneWidget);
       expect(find.byKey(AppKeys.confirmationDialog), findsNothing);
       final left = await tester.runAsync(() => answerRepo.getUserAnswers(1));
-      expect(left!.keys, [1]);
+      expect(left!.keys, unorderedEquals([1, 2]));
+      final old = await tester.runAsync(() => rounds.history(2));
+      expect(old, hasLength(2));
+      final round = await tester.runAsync(rounds.mostRecentActive);
+      expect(round!.progress.studiedCount, 0);
       expect(await tester.runAsync(() => reviewRepo.getStarredIds(1)), {2});
       await tapAndWait(tester, find.byKey(AppKeys.quizChoiceCard('B')));
       final updated = await tester.runAsync(() => answerRepo.getUserAnswer(2));
       expect(updated!.responses, ['B']);
+      final history = await tester.runAsync(() => rounds.history(2));
+      expect(history!.map((a) => a.answer.responses.single), ['B', 'A', 'A']);
     },
   );
 
@@ -354,6 +378,8 @@ void main() {
     await tester.tap(find.byKey(AppKeys.quizChoiceCard('A')));
     await tester.pump();
     expect(tester.widget<FilledButton>(submit).onPressed, isNotNull);
+    await tester.tap(find.byKey(AppKeys.practiceMoreMenu));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(AppKeys.practiceResetButton));
     await tester.pumpAndSettle();
     expect(tester.widget<FilledButton>(submit).onPressed, isNull);
@@ -370,7 +396,7 @@ void main() {
   });
 
   testWidgets(
-    'Book reset requires confirmation and preserves stars and other banks',
+    'Starting a new round requires confirmation and keeps old answers and stars',
     (tester) async {
       await tester.runAsync(() async {
         await seedAnsweredBook();
@@ -398,7 +424,7 @@ void main() {
       await pump(tester, const BookDetailScreen(bookId: 1));
       for (final confirm in [false, true]) {
         await tapAndWait(tester, find.byKey(AppKeys.bookDetailMoreMenu));
-        await tapAndWait(tester, find.byKey(AppKeys.bookDetailResetAnswers));
+        await tapAndWait(tester, find.byKey(AppKeys.bookDetailNewRound));
         expect(find.byKey(AppKeys.confirmationDialog), findsOneWidget);
         expect(await tester.runAsync(() => count('user_answers')), 3);
         await tapAndWait(
@@ -410,8 +436,9 @@ void main() {
       }
       expect(
         await tester.runAsync(() => answerRepo.getUserAnswers(1)),
-        isEmpty,
+        hasLength(2),
       );
+      expect(await tester.runAsync(() => count('practice_rounds')), 1);
       expect(
         await tester.runAsync(() => answerRepo.getUserAnswer(3)),
         isNotNull,
@@ -454,7 +481,7 @@ void main() {
       () => tester.tap(find.byKey(AppKeys.testBookOption(2))),
     );
     expect(find.text('Biology'), findsOneWidget);
-    expect(find.text('Whole Book'), findsOneWidget);
+    expect(find.text('Entire Question Bank'), findsOneWidget);
     await tapAndWait(tester, find.byKey(AppKeys.testHubScopePicker));
     expect(find.byKey(AppKeys.testScopeOption('n1')), findsNothing);
     await tapAndWait(tester, find.byKey(AppKeys.testScopeOption('n2')));
@@ -643,7 +670,83 @@ void main() {
         expect(settings.testQuestionCount, 100);
         expect(tester.getSize(count).width, greaterThanOrEqualTo(48));
       });
-      testWidgets('Book reset dialog ($variant)', (tester) async {
+      testWidgets(
+        'Only confirmed deletion in bank details removes data ($variant)',
+        (tester) async {
+          await tester.runAsync(seedAnsweredBook);
+          await pump(
+            tester,
+            HomeScreen(
+              bookRepository: bookRepo,
+              packageService: PackageService(
+                paths: DirectoryAppPaths(tmp),
+                database: appDb,
+              ),
+            ),
+            textScale: maxSupportedTextScale,
+            locale: locale,
+            surface: compactPhoneSize,
+          );
+          final card = find.byKey(AppKeys.bookCard(1));
+          await tester.ensureVisible(card);
+          await tester.pumpAndSettle();
+          final strings = tester.element(card).l10n;
+          await tester.drag(card, const Offset(-300, 0));
+          await tester.pumpAndSettle();
+          expect(find.byKey(AppKeys.confirmationDialog), findsNothing);
+          await tester.longPress(card);
+          await tester.pumpAndSettle();
+          expect(find.text(strings.deleteQuestionBank), findsNothing);
+          final details = find.byKey(AppKeys.sheetViewDetails);
+          await tester.ensureVisible(details);
+          await tester.pumpAndSettle();
+          await settleIo(tester, () => tester.tap(details));
+
+          Future<void> requestDeletion() async {
+            await tester.tap(find.byKey(AppKeys.bookDetailMoreMenu));
+            await tester.pumpAndSettle();
+            final delete = find.byKey(AppKeys.bookDetailDeleteBook);
+            await tester.ensureVisible(delete);
+            await tester.pumpAndSettle();
+            await tester.tap(delete);
+            await tester.pumpAndSettle();
+            expect(
+              find.text(strings.deleteQuestionBankMessage('Chemistry')),
+              findsOneWidget,
+            );
+            expect(find.text(strings.confirmDeletion), findsOneWidget);
+            for (final key in [
+              AppKeys.dialogCancelButton,
+              AppKeys.dialogConfirmButton,
+            ]) {
+              expect(find.byKey(key).hitTestable(), findsOneWidget);
+              expect(
+                tester.getSize(find.byKey(key)).height,
+                greaterThanOrEqualTo(48),
+              );
+            }
+          }
+
+          await requestDeletion();
+          await tester.tap(find.byKey(AppKeys.dialogCancelButton));
+          await tester.pumpAndSettle();
+          expect(await tester.runAsync(() => count('books')), 1);
+          expect(await tester.runAsync(() => count('user_answers')), 2);
+          expect(await tester.runAsync(() => count('starred_questions')), 1);
+
+          await requestDeletion();
+          await settleIo(
+            tester,
+            () => tester.tap(find.byKey(AppKeys.dialogConfirmButton)),
+          );
+          expect(card, findsNothing);
+          expect(await tester.runAsync(() => count('books')), 0);
+          expect(await tester.runAsync(() => count('user_answers')), 0);
+          expect(await tester.runAsync(() => count('starred_questions')), 0);
+        },
+      );
+
+      testWidgets('New round dialog ($variant)', (tester) async {
         await tester.runAsync(seedAnsweredBook);
         await pump(
           tester,
@@ -654,12 +757,12 @@ void main() {
         );
         await tester.tap(find.byKey(AppKeys.bookDetailMoreMenu));
         await tester.pumpAndSettle();
-        await tester.tap(find.byKey(AppKeys.bookDetailResetAnswers));
+        await tester.tap(find.byKey(AppKeys.bookDetailNewRound));
         await tester.pumpAndSettle();
         expect(find.byKey(AppKeys.dialogCancelButton), findsOneWidget);
       });
       final screens = <String, Widget Function()>{
-        'Review': reviewScreen,
+        'Library': library,
         'Test hub': testHubScreen,
         'Practice': () => const PracticeScreen(bookId: 1),
         'Book detail': () => const BookDetailScreen(bookId: 1),

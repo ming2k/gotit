@@ -1,5 +1,3 @@
-import 'package:flutter/foundation.dart';
-
 import '../../data/repositories/chat_repository.dart';
 import '../../data/repositories/settings_repository.dart';
 import '../../domain/services/ai_service.dart';
@@ -53,6 +51,8 @@ class AppEnvironment {
   final bool exposeErrorDetails;
   final DemoSeederFactory? demoSeederFactory;
   final PracticeTutorFactory? practiceTutorFactory;
+  // Only the development entrypoint can opt into remote diagnostics.
+  final String developmentDsn;
 
   const AppEnvironment._({
     required this.flavor,
@@ -60,6 +60,7 @@ class AppEnvironment {
     required this.exposeErrorDetails,
     this.demoSeederFactory,
     this.practiceTutorFactory,
+    this.developmentDsn = '',
   });
 
   /// Pure production configuration without demo data or debug error leaks.
@@ -75,19 +76,17 @@ class AppEnvironment {
   const AppEnvironment.dev({
     required DemoSeederFactory demoSeederFactory,
     PracticeTutorFactory? practiceTutorFactory,
+    String developmentDsn = '',
   }) : this._(
          flavor: AppFlavor.dev,
          appTitle: 'GotIt Dev',
          exposeErrorDetails: true,
          demoSeederFactory: demoSeederFactory,
          practiceTutorFactory: practiceTutorFactory,
+         developmentDsn: developmentDsn,
        );
 
   bool get isDev => flavor.isDev;
   bool get isProd => flavor.isProd;
   bool get supportsDemoData => demoSeederFactory != null;
-
-  /// Only release builds of the production flavor report as `production`.
-  String get sentryEnvironment =>
-      isProd && kReleaseMode ? 'production' : 'development';
 }

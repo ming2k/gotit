@@ -1,21 +1,20 @@
-import 'package:ezp/ezp.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/constants/app_keys.dart';
-import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_icons.dart';
 import '../../../data/database/app_database.dart';
 import '../../../data/models/book.dart';
 import '../../../data/models/node.dart';
 import '../../../data/models/practice_progress.dart';
 import '../../../data/models/practice_scope.dart';
-import '../../../data/models/question.dart';
-import '../../../data/models/study_session.dart';
+import '../../../data/models/question_search.dart';
+import '../../../data/models/practice_round.dart';
 import '../../../data/models/user_answer.dart';
 import '../../../data/repositories/book_repository.dart';
-import '../../../data/repositories/chat_repository.dart';
+import '../../../data/repositories/practice_round_repository.dart';
+import '../../../data/repositories/review_repository.dart';
 import '../../../data/repositories/node_repository.dart';
 import '../../../data/repositories/question_repository.dart';
 import '../../../data/repositories/study_session_repository.dart';
@@ -25,17 +24,31 @@ import '../../../l10n/l10n.dart';
 import '../../../platform/app_paths.dart';
 import '../../../platform/file_dialog.dart';
 import '../../common/confirmation_dialog.dart';
+import '../../common/backup_actions.dart';
 import '../../common/empty_state.dart';
 import '../../common/error_state.dart';
 import '../../common/metric_card.dart';
 import '../../common/app_card.dart';
+import '../../common/question_search_widgets.dart';
+import '../../common/round_tile.dart';
+import '../../common/round_labels.dart';
+import '../../common/study_controls.dart';
 import '../practice/practice_screen.dart';
+import 'round_history.dart';
+
+enum _DetailTab { active, chapters, history }
 
 class BookDetailScreen extends StatefulWidget {
   final int bookId;
   final VoidCallback? onUpdated;
+  final Listenable? refreshSignal;
 
-  const BookDetailScreen({super.key, required this.bookId, this.onUpdated});
+  const BookDetailScreen({
+    super.key,
+    required this.bookId,
+    this.onUpdated,
+    this.refreshSignal,
+  });
 
   @override
   State<BookDetailScreen> createState() => _BookDetailScreenState();
@@ -45,6 +58,13 @@ class BookDetailScreen extends StatefulWidget {
     super.debugFillProperties(properties);
     properties
       ..add(IntProperty('bookId', bookId))
+      ..add(
+        FlagProperty(
+          'hasRefreshSignal',
+          value: refreshSignal != null,
+          ifTrue: 'refreshable',
+        ),
+      )
       ..add(ObjectFlagProperty<VoidCallback>.has('onUpdated', onUpdated));
   }
 }
@@ -53,24 +73,32 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
   late final BookRepository _bookRepo;
   late final NodeRepository _nodeRepo;
   late final QuestionRepository _questionRepo;
-  late final StudySessionRepository _sessionRepo;
+  late final PracticeRoundRepository _roundRepo;
   late final UserAnswerRepository _answerRepo;
-  late final ChatRepository _chatRepo;
+  late final ReviewRepository _reviewRepo;
   late final PackageService _packageService;
 
   Book? _book;
   List<Node> _nodes = [];
-  StudySession? _activePractice;
+  List<PracticeRound> _rounds = const [];
+  _DetailTab _tab = _DetailTab.active;
+  bool _openingHistory = false;
+  ReviewCounts _reviewCounts = ReviewCounts.empty;
+  Map<String, PracticeRound> _chapters = const {};
   PracticeProgress _progress = PracticeProgress.empty;
   Map<String, PracticeProgress> _nodeProgress = const {};
   Map<int, UserAnswer> _answersByQuestion = const {};
   bool _isLoading = true;
+  int _loadGeneration = 0;
   String? _loadError;
 
   bool _isSearchActive = false;
   bool _isSearching = false;
   String _searchQuery = '';
-  List<Question> _searchResults = const [];
+  Set<QuestionSearchField> _searchFields = QuestionSearchField.defaults;
+  List<QuestionSearchHit> _searchHits = const [];
+  bool _searchHasMore = false;
+  int _searchGeneration = 0;
   final TextEditingController _searchController = TextEditingController();
 
   @override
@@ -81,55 +109,82 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
     _bookRepo = BookRepository(database);
     _nodeRepo = NodeRepository(database);
     _questionRepo = QuestionRepository(database);
-    _sessionRepo = StudySessionRepository(database);
+    _roundRepo = PracticeRoundRepository(database);
     _answerRepo = UserAnswerRepository(database);
-    _chatRepo = ChatRepository(database);
+    _reviewRepo = ReviewRepository(database);
     _packageService = PackageService(
       paths: paths,
       database: database,
       fileDialog: context.read<FileDialogPort>(),
     );
+    widget.refreshSignal?.addListener(_loadData);
     _loadData();
   }
 
   @override
+  void didUpdateWidget(BookDetailScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.refreshSignal != widget.refreshSignal) {
+      oldWidget.refreshSignal?.removeListener(_loadData);
+      widget.refreshSignal?.addListener(_loadData);
+    }
+    if (oldWidget.bookId != widget.bookId) _loadData();
+  }
+
+  @override
   void dispose() {
+    widget.refreshSignal?.removeListener(_loadData);
     _searchController.dispose();
     super.dispose();
   }
 
   Future<void> _loadData() async {
+    final generation = ++_loadGeneration;
     setState(() {
       _isLoading = true;
       _loadError = null;
     });
     try {
       final book = await _bookRepo.getBookById(widget.bookId);
+      if (!mounted || generation != _loadGeneration) return;
       if (book == null) {
-        if (mounted) Navigator.of(context).pop();
+        Navigator.of(context).pop();
         return;
       }
 
-      final (nodes, active, progress, directNodeProgress, answers) = await (
+      final (
+        nodes,
+        rounds,
+        counts,
+        directNodeProgress,
+        answers,
+        progress,
+      ) = await (
         _nodeRepo.getNodes(widget.bookId),
-        _sessionRepo.getLatestActivePractice([widget.bookId]),
-        _answerRepo.getProgressSummaries([widget.bookId]),
+        _roundRepo.list(bookId: widget.bookId),
+        _reviewRepo.getCounts(bookIds: [widget.bookId]),
         _answerRepo.getNodeProgressSummaries(widget.bookId),
-        _answerRepo.getUserAnswers(widget.bookId),
+        _answerRepo.getLatestAnswers(widget.bookId),
+        _answerRepo.getProgressSummaries([widget.bookId]),
       ).wait;
 
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration) return;
       setState(() {
         _book = book;
         _nodes = nodes;
-        _activePractice = active[widget.bookId];
+        _rounds = rounds;
+        _chapters = {
+          for (final r in rounds.reversed)
+            if (r.scope.nodeId != null) r.scope.nodeId!: r,
+        };
+        _reviewCounts = counts[widget.bookId] ?? ReviewCounts.empty;
         _progress = progress[widget.bookId] ?? PracticeProgress.empty;
         _nodeProgress = _aggregateNodeProgress(nodes, directNodeProgress);
         _answersByQuestion = answers;
         _isLoading = false;
       });
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration) return;
       setState(() {
         _isLoading = false;
         _loadError = '$error';
@@ -157,28 +212,56 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
     return aggregated;
   }
 
-  Future<void> _updateSearch(String query) async {
+  Future<void> _updateSearch(String query) => _runSearch(query, _searchFields);
+
+  void _toggleSearchField(QuestionSearchField field) {
+    final next = toggleQuestionSearchField(_searchFields, field);
+    if (next.length == _searchFields.length &&
+        next.containsAll(_searchFields)) {
+      return;
+    }
+    _runSearch(_searchQuery, next);
+  }
+
+  void _includeExplanationInSearch() {
+    if (_searchFields.contains(QuestionSearchField.explanation)) return;
+    _runSearch(_searchQuery, {
+      ..._searchFields,
+      QuestionSearchField.explanation,
+    });
+  }
+
+  Future<void> _runSearch(String query, Set<QuestionSearchField> fields) async {
+    final generation = ++_searchGeneration;
     setState(() {
       _searchQuery = query;
+      _searchFields = fields;
       if (query.trim().isEmpty) {
         _isSearching = false;
-        _searchResults = const [];
+        _searchHits = const [];
+        _searchHasMore = false;
       } else {
         _isSearching = true;
       }
     });
     if (query.trim().isEmpty) return;
     try {
-      final results = await _questionRepo.searchInBook(widget.bookId, query);
-      if (!mounted || query != _searchQuery) return;
+      final result = await _questionRepo.searchInBook(
+        widget.bookId,
+        query,
+        fields: fields,
+      );
+      if (!mounted || generation != _searchGeneration) return;
       setState(() {
-        _searchResults = results;
+        _searchHits = result.hits;
+        _searchHasMore = result.hasMore;
         _isSearching = false;
       });
     } catch (_) {
-      if (!mounted || query != _searchQuery) return;
+      if (!mounted || generation != _searchGeneration) return;
       setState(() {
-        _searchResults = const [];
+        _searchHits = const [];
+        _searchHasMore = false;
         _isSearching = false;
       });
     }
@@ -186,25 +269,40 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
 
   void _closeSearch() {
     _searchController.clear();
+    _searchGeneration++;
     setState(() {
       _isSearchActive = false;
       _isSearching = false;
       _searchQuery = '';
-      _searchResults = const [];
+      _searchFields = QuestionSearchField.defaults;
+      _searchHits = const [];
+      _searchHasMore = false;
     });
   }
 
   Future<void> _practice({
     PracticeScope scope = const BookScope(),
     String mode = StudySessionRepository.modePractice,
+    int? roundId,
+    bool fresh = false,
+    int? parentRoundId,
+    List<int>? questionIds,
+    SelectedOrigin? selectedOrigin,
   }) async {
     await PracticeScreen.open(
       context,
       bookId: widget.bookId,
       scope: scope,
       mode: mode,
+      roundId: roundId,
+      fresh: fresh,
+      parentRoundId: parentRoundId,
+      questionIds: questionIds,
+      selectedOrigin: selectedOrigin,
     );
-    if (mounted) _loadData();
+    if (!mounted) return;
+    await _loadData();
+    if (mounted) widget.onUpdated?.call();
   }
 
   Node? _findNode(List<Node> nodes, String nodeId) {
@@ -216,29 +314,105 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
     return null;
   }
 
-  String _scopeLabel(PracticeScope scope) => switch (scope) {
-    ChapterScope(:final nodeId) =>
-      _findNode(_nodes, nodeId)?.displayTitle ?? context.l10n.allQuestions,
-    _ => context.l10n.allQuestions,
-  };
+  String _label(PracticeRound round) =>
+      roundLabel(context, round, chapter: round.chapterTitle);
 
-  Future<void> _resetAnswers() async {
+  Future<void> _startNew(
+    PracticeScope scope, {
+    RoundPaper? repeat,
+    bool ask = true,
+  }) async {
+    final active = scope is QuestionIdsScope
+        ? null
+        : _rounds.where((r) => r.isActive && r.scope == scope).firstOrNull;
+    final l10n = context.l10n;
+    if (ask || active != null) {
+      final confirmed = await ConfirmationDialog.show(
+        context: context,
+        title: repeat == null ? l10n.roundNew : l10n.roundRepeat,
+        message: active == null
+            ? l10n.roundNewMessage(_book!.displayName)
+            : l10n.roundReplaceMessage(_label(active)),
+        confirmText: l10n.homeRoundStart,
+      );
+      if (!confirmed || !mounted) return;
+    }
+    await _practice(
+      scope: scope,
+      fresh: true,
+      parentRoundId: repeat?.round.id,
+      questionIds: repeat?.questionIds,
+    );
+  }
+
+  Future<void> _manageRound(PracticeRound round, RoundAction action) async {
+    if (action == RoundAction.start) {
+      await _startNew(round.scope);
+      return;
+    }
     final confirmed = await ConfirmationDialog.show(
       context: context,
-      title: context.l10n.resetAllQuestionsTitle,
-      message: context.l10n.resetAllQuestionsMessage(_book!.displayName),
-      confirmText: context.l10n.reset,
-      isDestructive: true,
+      title: context.l10n.roundEnd,
+      message: '${_label(round)}\n${context.l10n.roundEndMessage}',
+      confirmText: context.l10n.roundEnd,
     );
     if (!confirmed || !mounted) return;
-    await _answerRepo.clearBookProgress(widget.bookId);
+    try {
+      await _roundRepo.end(round.id);
+      if (mounted) await _loadData();
+      if (mounted) widget.onUpdated?.call();
+    } catch (_) {
+      _reportFailure();
+    }
+  }
+
+  void _reportFailure() {
     if (!mounted) return;
-    setState(() {
-      _progress = PracticeProgress.empty;
-      _nodeProgress = const {};
-      _answersByQuestion = const {};
-    });
-    widget.onUpdated?.call();
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(context.l10n.roundFailed)));
+  }
+
+  Future<void> _history(PracticeRound round) async {
+    if (_openingHistory) return;
+    _openingHistory = true;
+    try {
+      final paper = await _roundRepo.read(round.id);
+      final comparison = await previousComparison(_roundRepo, paper);
+      if (!mounted) return;
+      final action = await showRoundHistory(
+        context,
+        title: _label(round),
+        paper: paper,
+        comparison: comparison,
+      );
+      if (!mounted) return;
+      switch (action) {
+        case RoundAction.review:
+          await _practice(
+            scope: round.scope,
+            roundId: round.id,
+            mode: StudySessionRepository.modePreview,
+          );
+        case RoundAction.repeat:
+          await _startNew(round.scope, repeat: paper, ask: false);
+        case RoundAction.retry:
+          final ids = [
+            for (final id in paper.questionIds)
+              if (paper.answers[id]?.isCorrect == false) id,
+          ];
+          await _practice(
+            scope: QuestionIdsScope(ids),
+            selectedOrigin: SelectedOrigin.retry,
+            parentRoundId: round.id,
+          );
+        default:
+          break;
+      }
+    } catch (_) {
+      _reportFailure();
+    } finally {
+      _openingHistory = false;
+    }
   }
 
   Future<void> _clearRecords() async {
@@ -249,32 +423,31 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
       confirmText: context.l10n.clear,
       isDestructive: true,
     );
-
-    if (confirmed) {
-      await _answerRepo.clearBookProgress(widget.bookId);
-      await _sessionRepo.clearBookSessions(widget.bookId);
-      await _chatRepo.clearBookChats(widget.bookId);
-      _loadData();
-      widget.onUpdated?.call();
+    if (!confirmed || !mounted) return;
+    try {
+      await _roundRepo.clearBookRecords(widget.bookId);
+      if (mounted) await _loadData();
+      if (mounted) widget.onUpdated?.call();
+    } catch (_) {
+      _reportFailure();
     }
   }
 
-  Future<void> _deleteBook() async {
+  Future<void> _deleteBook(Book book) async {
     final confirmed = await ConfirmationDialog.show(
       context: context,
       title: context.l10n.deleteQuestionBank,
-      message: context.l10n.deleteBookAllData(_book?.displayName ?? ''),
-      confirmText: context.l10n.delete,
+      message: context.l10n.deleteQuestionBankMessage(book.displayName),
+      confirmText: context.l10n.confirmDeletion,
       isDestructive: true,
     );
 
-    if (confirmed) {
-      final contentHash = _book?.contentHash ?? '';
-      await _bookRepo.deleteBook(widget.bookId);
-      await _packageService.deletePackage(contentHash);
-      widget.onUpdated?.call();
-      if (mounted) Navigator.of(context).pop();
-    }
+    if (!confirmed || !mounted) return;
+    await _bookRepo.deleteBook(book.id);
+    await _packageService.deletePackage(book.contentHash);
+    if (!mounted) return;
+    widget.onUpdated?.call();
+    Navigator.of(context).pop();
   }
 
   @override
@@ -293,7 +466,6 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
     }
 
     final book = _book!;
-    final totalQuestions = book.totalQuestions;
 
     return Scaffold(
       appBar: AppBar(
@@ -341,16 +513,21 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
               key: AppKeys.bookDetailMoreMenu,
               icon: const Icon(AppIcons.more),
               onSelected: (val) {
-                if (val == 'reset') _resetAnswers();
+                if (val == 'new') _startNew(const BookScope());
+                if (val == 'export') exportQuestionBank(context, book);
                 if (val == 'clear') _clearRecords();
-                if (val == 'delete') _deleteBook();
+                if (val == 'delete') _deleteBook(book);
               },
               itemBuilder: (ctx) => [
                 PopupMenuItem(
-                  key: AppKeys.bookDetailResetAnswers,
-                  value: 'reset',
-                  enabled: _progress.studiedCount > 0,
-                  child: Text(context.l10n.resetAllQuestions),
+                  key: AppKeys.bookDetailNewRound,
+                  value: 'new',
+                  child: Text(context.l10n.roundNewAll),
+                ),
+                PopupMenuItem(
+                  key: AppKeys.bookDetailExportBank,
+                  value: 'export',
+                  child: Text(context.l10n.exportBank),
                 ),
                 const PopupMenuDivider(),
                 PopupMenuItem(
@@ -362,7 +539,7 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                   key: AppKeys.bookDetailDeleteBook,
                   value: 'delete',
                   child: Text(
-                    context.l10n.deleteBook,
+                    context.l10n.deleteQuestionBank,
                     style: TextStyle(color: theme.colorScheme.error),
                   ),
                 ),
@@ -371,145 +548,213 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
           ],
         ],
       ),
-      body: _isSearchActive
-          ? _buildSearchBody(theme)
-          : ListView(
-              padding: const EdgeInsets.only(top: 8, bottom: 40),
-              children: [
-                // Header
-                AppCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        book.displayName,
-                        style: theme.textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      if (book.description != null &&
-                          book.description!.isNotEmpty) ...[
-                        const SizedBox(height: 6),
-                        Text(
-                          book.description!,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                      const SizedBox(height: 10),
-                      Text(
-                        context.l10n.questionsChaptersInline(
-                          totalQuestions,
-                          book.totalNodes,
-                        ),
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+      body: _isSearchActive ? _buildSearchBody(theme) : _buildDetails(book),
+    );
+  }
 
-                // Primary Actions
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 8,
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        flex: 2,
-                        child: FilledButton.icon(
-                          key: AppKeys.bookDetailPracticeButton,
-                          style: FilledButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                          onPressed: () => _practice(),
-                          icon: const Icon(AppIcons.start),
-                          label: Text(context.l10n.practice),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          key: AppKeys.bookDetailPreviewButton,
-                          style: OutlinedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                          onPressed: () => _practice(
-                            mode: StudySessionRepository.modePreview,
-                          ),
-                          icon: const Icon(
-                            AppIcons.preview,
-                            size: AppIconSize.inline,
-                          ),
-                          label: Text(context.l10n.preview),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-
-                // Most recent practice position, in its own scope
-                if (_activePractice case final active?)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 4,
-                    ),
-                    child: Card(
-                      color: theme.colorScheme.primaryContainer.withValues(
-                        alpha: 0.5,
-                      ),
-                      child: ListTile(
-                        leading: const Icon(AppIcons.history),
-                        title: Text(context.l10n.continuePractice),
-                        subtitle: Text(
-                          '${_scopeLabel(active.scope)}\n'
-                          '${context.l10n.questionOf(active.currentIndex + 1, active.totalQuestions)}',
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        trailing: FilledButton.tonal(
-                          key: AppKeys.bookDetailResumeButton,
-                          onPressed: () => _practice(scope: active.scope),
-                          child: Text(context.l10n.resume),
-                        ),
-                      ),
-                    ),
-                  ),
-
-                // Learning Stats Section
-                _SectionHeader(title: context.l10n.learningOverview),
-                _buildProgress(totalQuestions),
-
-                // Chapter / Node Tree Section
-                _SectionHeader(title: context.l10n.chaptersSections),
-                if (_nodes.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 8,
-                    ),
-                    child: Text(
-                      context.l10n.noChapters,
-                      style: TextStyle(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  )
-                else
-                  _buildNodeTree(_nodes),
-              ],
+  Widget _buildDetails(Book book) {
+    final l10n = context.l10n;
+    final active = _rounds.where((r) => r.isActive).toList();
+    final history = _rounds.where((r) => !r.isActive).toList();
+    final sections = <Widget>[
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        child: StudyChoices<_DetailTab>(
+          selected: _tab,
+          options: [
+            StudyOption(
+              key: AppKeys.bookDetailActiveTab,
+              value: _DetailTab.active,
+              label: l10n.roundActive,
             ),
+            StudyOption(
+              key: AppKeys.bookDetailChaptersTab,
+              value: _DetailTab.chapters,
+              label: l10n.chapters,
+            ),
+            StudyOption(
+              key: AppKeys.bookDetailHistoryTab,
+              value: _DetailTab.history,
+              label: l10n.roundHistory,
+            ),
+          ],
+          onChanged: (value) => setState(() => _tab = value),
+        ),
+      ),
+      if (_tab == _DetailTab.active) ...[
+        if (active.isNotEmpty) ...[
+          _SectionHeader(title: l10n.roundLatest),
+          _activeCard(active.first),
+          if (active.length > 1) _SectionHeader(title: l10n.roundOthers),
+          for (final round in active.skip(1)) _activeCard(round),
+        ],
+        if (!active.any((r) => r.scope is BookScope))
+          AppCard(
+            child: RoundTile(
+              key: AppKeys.bookDetailPracticeButton,
+              label: l10n.wholeBook,
+              icon: AppIcons.overview,
+              color: Theme.of(context).colorScheme.primary,
+              progress: PracticeProgress.empty,
+              showProgress: false,
+              total: book.totalQuestions,
+              actionLabel: history.any((r) => r.scope is BookScope)
+                  ? l10n.roundNew
+                  : l10n.startPractice,
+              onTap: () => _practice(),
+              previewKey: AppKeys.bookDetailPreviewButton,
+              onPreview: () =>
+                  _practice(mode: StudySessionRepository.modePreview),
+            ),
+          ),
+        _SectionHeader(title: l10n.learningOverview),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+          child: Text(
+            [
+              l10n.questionsChaptersInline(
+                book.totalQuestions,
+                book.totalNodes,
+              ),
+              if (book.description?.trim().isNotEmpty ?? false)
+                book.description!,
+            ].join('\n'),
+            style: Theme.of(context).textTheme.bodyMedium,
+          ),
+        ),
+        _buildProgress(book.totalQuestions),
+      ],
+      if (_tab == _DetailTab.chapters) ...[
+        if (_nodes.isEmpty)
+          Padding(
+            padding: const EdgeInsets.all(20),
+            child: Text(l10n.noChapters),
+          )
+        else
+          _buildNodeTree(_nodes),
+      ],
+      if (_tab == _DetailTab.history) ...[
+        if (_reviewCounts.everWrong > 0)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: OutlinedButton.icon(
+              key: AppKeys.roundAllMistakes,
+              style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
+              icon: const Icon(AppIcons.reviewMistakes),
+              label: Text(l10n.roundAllMistakes),
+              onPressed: () => _practice(
+                scope: const ReviewScope(ReviewSet.mistakes),
+                mode: StudySessionRepository.modePreview,
+              ),
+            ),
+          ),
+        if (history.isEmpty)
+          Padding(
+            padding: const EdgeInsets.all(20),
+            child: Text(l10n.roundNoHistory),
+          ),
+      ],
+    ];
+    // Build history rows on demand even after years of practice.
+    return ListView.builder(
+      key: PageStorageKey(_tab),
+      padding: const EdgeInsets.only(top: 4, bottom: 40),
+      itemCount:
+          sections.length + (_tab == _DetailTab.history ? history.length : 0),
+      itemBuilder: (context, i) => i < sections.length
+          ? sections[i]
+          : _historyCard(history[i - sections.length]),
+    );
+  }
+
+  Widget _activeCard(PracticeRound round) {
+    final l10n = context.l10n;
+    // Live membership may reach zero while this frozen paper is active.
+    final canStartNew = switch (round.scope) {
+      QuestionIdsScope() => false,
+      ReviewScope(:final set) => _reviewCounts.of(set) > 0,
+      _ => true,
+    };
+    return AppCard(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+      child: Column(
+        children: [
+          RoundTile(
+            key: AppKeys.roundTile(round.id),
+            label: _label(round),
+            total: round.totalQuestions,
+            progress: round.progress,
+            icon: roundIcon(round.scope),
+            color: roundColor(context, round.scope),
+            onTap: () => _practice(scope: round.scope, roundId: round.id),
+            previewKey: AppKeys.roundPreview(round.id),
+            onPreview: () => _practice(
+              scope: round.scope,
+              roundId: round.id,
+              mode: StudySessionRepository.modePreview,
+            ),
+          ),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  context.relativeTime(round.lastActiveAt),
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
+              PopupMenuButton<RoundAction>(
+                key: AppKeys.roundActions(round.id),
+                tooltip: l10n.roundOptions,
+                icon: const Icon(AppIcons.more),
+                onSelected: (action) => _manageRound(round, action),
+                itemBuilder: (_) => [
+                  if (canStartNew)
+                    PopupMenuItem(
+                      key: AppKeys.roundNew,
+                      value: RoundAction.start,
+                      child: Text(l10n.roundNew),
+                    ),
+                  PopupMenuItem(
+                    key: AppKeys.roundEnd,
+                    value: RoundAction.end,
+                    child: Text(l10n.roundEnd),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _historyCard(PracticeRound round) {
+    final l10n = context.l10n;
+    final date = DateTime.fromMillisecondsSinceEpoch(
+      round.endedAt ?? round.lastActiveAt,
+    );
+    final progress = round.progress;
+    return AppCard(
+      padding: EdgeInsets.zero,
+      child: ListTile(
+        key: AppKeys.roundTile(round.id),
+        title: Text(_label(round)),
+        subtitle: Text(
+          [
+            '${MaterialLocalizations.of(context).formatShortDate(date)} · ${round.isCompleted ? l10n.roundCompleted : l10n.roundEnded}',
+            [
+              l10n.roundCompletedCount(
+                progress.studiedCount,
+                round.totalQuestions,
+              ),
+              if (progress.accuracy case final score?)
+                l10n.roundAccuracy(score),
+            ].join(' · '),
+          ].join('\n'),
+        ),
+        trailing: const Icon(AppIcons.next),
+        onTap: () => _history(round),
+      ),
     );
   }
 
@@ -562,6 +807,19 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
   }
 
   Widget _buildSearchBody(ThemeData theme) {
+    return Column(
+      children: [
+        QuestionSearchScopeBar(
+          selectedFields: _searchFields,
+          onToggle: _toggleSearchField,
+        ),
+        const Divider(height: 1),
+        Expanded(child: _buildSearchResults(theme)),
+      ],
+    );
+  }
+
+  Widget _buildSearchResults(ThemeData theme) {
     final trimmed = _searchQuery.trim();
     if (trimmed.isEmpty) {
       return EmptyState(
@@ -570,22 +828,33 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
         message: context.l10n.searchQuestionsEmpty,
       );
     }
-    if (_isSearching && _searchResults.isEmpty) {
+    if (_isSearching && _searchHits.isEmpty) {
       return const Center(child: CircularProgressIndicator());
     }
-    if (_searchResults.isEmpty) {
+    if (_searchHits.isEmpty) {
       return EmptyState(
         icon: AppIcons.noResults,
         title: context.l10n.noResults(_searchQuery),
         message: context.l10n.tryDifferentSearch,
+        action: !_searchFields.contains(QuestionSearchField.explanation)
+            ? FilledButton.tonal(
+                key: AppKeys.questionSearchIncludeExplanation,
+                onPressed: _includeExplanationInSearch,
+                child: Text(context.l10n.searchAlsoIncludeExplanation),
+              )
+            : null,
       );
     }
 
+    final terms = tokenizeSearchQuery(_searchQuery);
     return ListView.builder(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-      itemCount: _searchResults.length + 1,
+      itemCount: _searchHits.length + 1,
       itemBuilder: (context, index) {
         if (index == 0) {
+          final countLabel = _searchHasMore
+              ? context.l10n.searchResultsTruncated(_searchHits.length)
+              : context.l10n.questionCount(_searchHits.length);
           return Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: Wrap(
@@ -595,26 +864,27 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
               runSpacing: 8,
               children: [
                 Text(
-                  context.l10n.questionCount(_searchResults.length),
+                  countLabel,
                   style: theme.textTheme.labelLarge?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
                 ),
-                if (_searchResults.length > 1)
+                if (_searchHits.length > 1)
                   FilledButton.tonalIcon(
                     key: AppKeys.bookDetailPracticeSearchResults,
                     style: FilledButton.styleFrom(
                       minimumSize: const Size(48, 48),
                     ),
                     onPressed: () => _practice(
+                      selectedOrigin: SelectedOrigin.search,
                       scope: QuestionIdsScope([
-                        for (final q in _searchResults) q.id,
+                        for (final hit in _searchHits) hit.question.id,
                       ]),
                     ),
                     icon: const Icon(AppIcons.start, size: AppIconSize.inline),
                     label: Text(
                       context.l10n.practiceMatchingQuestions(
-                        _searchResults.length,
+                        _searchHits.length,
                       ),
                     ),
                   ),
@@ -623,51 +893,18 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
           );
         }
 
-        final question = _searchResults[index - 1];
-        final answer = _answersByQuestion[question.id];
+        final hit = _searchHits[index - 1];
+        final question = hit.question;
         final chapterTitle = _findNode(_nodes, question.nodeId)?.displayTitle;
-        final previewText = question.questionType == QuestionType.flashcard
-            ? question.displayFront
-            : question.displayStem;
-        final (icon, iconColor) = switch (answer) {
-          null => (AppIcons.questions, theme.colorScheme.onSurfaceVariant),
-          UserAnswer(isCorrect: true) => (
-            AppIcons.correct,
-            AppColors.successColor,
-          ),
-          UserAnswer(isCorrect: false) => (
-            AppIcons.incorrect,
-            AppColors.errorColor,
-          ),
-          UserAnswer(isCorrect: null) => (
-            AppIcons.preview,
-            theme.colorScheme.primary,
-          ),
-        };
-
-        return AppCard(
-          margin: const EdgeInsets.only(bottom: 8),
-          padding: EdgeInsets.zero,
-          child: ListTile(
-            key: AppKeys.bookDetailSearchResult(question.id),
-            leading: Icon(icon, color: iconColor, size: AppIconSize.list),
-            title: Text(
-              previewText,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
-            subtitle: chapterTitle == null
-                ? null
-                : Text(
-                    chapterTitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-            trailing: const Icon(AppIcons.next, size: AppIconSize.list),
-            onTap: () => _practice(scope: QuestionIdsScope([question.id])),
+        return QuestionSearchResultTile(
+          hit: hit,
+          terms: terms,
+          answer: _answersByQuestion[question.id],
+          chapterTitle: chapterTitle,
+          tileKey: AppKeys.bookDetailSearchResult(question.id),
+          onTap: () => _practice(
+            scope: QuestionIdsScope([question.id]),
+            selectedOrigin: SelectedOrigin.search,
           ),
         );
       },
@@ -681,7 +918,8 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
           : (parentId != null ? AppKeys.bookDetailNodeSubtree(parentId) : null),
       children: nodes.map((node) {
         final hasChildren = node.children.isNotEmpty;
-        final progress = _nodeProgress[node.id];
+        final round = _chapters[node.id];
+        final progress = round?.progress ?? _nodeProgress[node.id];
 
         if (hasChildren) {
           return _ChapterNodeExpansionTile(
@@ -690,6 +928,7 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
             depth: depth,
             bookId: widget.bookId,
             progress: progress,
+            round: round,
             onRefresh: _loadData,
             buildSubtree: _buildNodeTree,
           );
@@ -697,13 +936,14 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
           return ListTile(
             key: AppKeys.bookDetailNodeTile(node.id),
             contentPadding: EdgeInsets.only(
-              left: 16.0 + (depth * 16.0),
+              left: 16.0 + (depth.clamp(0, 4) * 16.0),
               right: 16,
             ),
             title: Text(node.displayTitle),
             subtitle: _ChapterSubtitle(
-              questionCount: node.questionCount,
+              questionCount: round?.totalQuestions ?? node.questionCount,
               progress: progress,
+              round: round,
             ),
             trailing: const Icon(AppIcons.next, size: AppIconSize.list),
             onTap: () {
@@ -721,6 +961,7 @@ class _ChapterNodeExpansionTile extends StatefulWidget {
   final int depth;
   final int bookId;
   final PracticeProgress? progress;
+  final PracticeRound? round;
   final VoidCallback onRefresh;
   final Widget Function(List<Node> nodes, int depth, String? parentId)
   buildSubtree;
@@ -731,6 +972,7 @@ class _ChapterNodeExpansionTile extends StatefulWidget {
     required this.depth,
     required this.bookId,
     required this.progress,
+    required this.round,
     required this.onRefresh,
     required this.buildSubtree,
   });
@@ -756,7 +998,10 @@ class _ChapterNodeExpansionTileState extends State<_ChapterNodeExpansionTile> {
           _isExpanded = expanded;
         });
       },
-      tilePadding: EdgeInsets.only(left: 16.0 + (depth * 16.0), right: 16),
+      tilePadding: EdgeInsets.only(
+        left: 16.0 + (depth.clamp(0, 4) * 16.0),
+        right: 16,
+      ),
       title: Text(
         node.displayTitle,
         style: TextStyle(
@@ -764,8 +1009,9 @@ class _ChapterNodeExpansionTileState extends State<_ChapterNodeExpansionTile> {
         ),
       ),
       subtitle: _ChapterSubtitle(
-        questionCount: node.questionCount,
+        questionCount: widget.round?.totalQuestions ?? node.questionCount,
         progress: widget.progress,
+        round: widget.round,
       ),
       trailing: AnimatedRotation(
         turns: _isExpanded ? 0.5 : 0.0,
@@ -780,7 +1026,7 @@ class _ChapterNodeExpansionTileState extends State<_ChapterNodeExpansionTile> {
         if (node.questionCount > 0)
           Padding(
             padding: EdgeInsets.only(
-              left: 16.0 + ((depth + 1) * 16.0),
+              left: 16.0 + ((depth + 1).clamp(0, 4) * 16.0),
               right: 16.0,
               top: 4.0,
               bottom: 6.0,
@@ -860,8 +1106,13 @@ class _ChapterNodeExpansionTileState extends State<_ChapterNodeExpansionTile> {
 class _ChapterSubtitle extends StatelessWidget {
   final int questionCount;
   final PracticeProgress? progress;
+  final PracticeRound? round;
 
-  const _ChapterSubtitle({required this.questionCount, required this.progress});
+  const _ChapterSubtitle({
+    required this.questionCount,
+    required this.progress,
+    required this.round,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -870,12 +1121,12 @@ class _ChapterSubtitle extends StatelessWidget {
     final style = theme.textTheme.bodySmall?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
-    if (studied == 0) {
+    if (studied == 0 && round == null) {
       return Text(context.l10n.questionCount(questionCount), style: style);
     }
 
     final accuracy = progress?.accuracy;
-    final summary = accuracy != null
+    final summary = accuracy != null && progress?.viewedCount == 0
         ? context.l10n.answeredAccuracy(studied, questionCount, accuracy)
         : context.l10n.studiedProgress(studied, questionCount);
     final ratio = questionCount > 0
@@ -886,6 +1137,17 @@ class _ChapterSubtitle extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
+        Text(
+          round == null
+              ? context.l10n.roundPrevious
+              : [
+                  context.l10n.roundNumber(round!.number),
+                  if (round!.isCompleted) context.l10n.roundCompleted,
+                  if (!round!.isActive && !round!.isCompleted)
+                    context.l10n.roundEnded,
+                ].join(' · '),
+          style: style,
+        ),
         Text(summary, style: style),
         const SizedBox(height: 6),
         ExcludeSemantics(

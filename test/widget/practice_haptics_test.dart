@@ -11,7 +11,7 @@ import '../support/app_harness.dart';
 import '../support/sqlite.dart';
 
 void main() {
-  setUpAll(useFfiSqlite);
+  setUpAll(useWidgetSqlite);
   final harness = AppHarness();
   tearDown(harness.tearDown);
 
@@ -85,9 +85,11 @@ void main() {
           harness.tapWithIo(tester, find.byKey(key).hitTestable());
       await tap(AppKeys.quizChoiceCard('B'));
       expect(pulses, [Pulse.selection]);
+      await tap(AppKeys.practiceMoreMenu);
       await tap(AppKeys.practiceResetButton);
       await tap(AppKeys.quizChoiceCard('A'));
       expect(pulses, [Pulse.selection, Pulse.light, Pulse.medium]);
+      await tap(AppKeys.practiceMoreMenu);
       await tap(AppKeys.practiceResetButton);
       await tap(AppKeys.quizChoiceCard('A'));
       expect(sounds, [

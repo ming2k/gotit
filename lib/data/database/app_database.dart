@@ -1,11 +1,30 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 import '../models/test_snapshot.dart';
+import 'round_storage.dart';
 
 typedef SchemaMigration = Future<void> Function(DatabaseExecutor db);
+
+/// The installed app cannot safely open a database from a newer release.
+final class DatabaseVersionTooNew extends UnsupportedError {
+  DatabaseVersionTooNew(int version, int supported)
+    : super(
+        'Database v$version requires a newer build (supports v$supported).',
+      );
+}
+
+/// A surviving upgrade image may be the last copy of the learner's records.
+/// Do not initialize an empty library or install that image automatically.
+final class DatabaseRecoveryRequired implements Exception {
+  const DatabaseRecoveryRequired();
+
+  @override
+  String toString() => 'Cannot safely open the existing library.';
+}
 
 /// Executes ordered, append-only schema migrations.
 ///
@@ -18,10 +37,7 @@ class SchemaMigrator {
 
   Future<void> migrate(Database db, int fromVersion, int toVersion) async {
     if (toVersion < fromVersion) {
-      throw UnsupportedError(
-        'Database downgrade from v$fromVersion to v$toVersion is not supported. '
-        'Install a build with a schema version >= $fromVersion.',
-      );
+      throw DatabaseVersionTooNew(fromVersion, toVersion);
     }
     for (var target = fromVersion + 1; target <= toVersion; target++) {
       final migration = migrations[target];
@@ -42,20 +58,41 @@ class AppDatabase {
   /// discarded, see ADR-0006). v2 introduces `starred_questions` and scoped
   /// practice sessions (ADR-0017). Every schema change must add an entry to
   /// [migrations] and a migration test; it must never reset user data.
-  static const int schemaVersion = 4;
+  static const int schemaVersion = 5;
 
   /// Append-only migration registry, keyed by the version being introduced.
   static const Map<int, SchemaMigration> migrations = {
     2: _migrateToV2,
     3: _migrateToV3,
     4: _migrateToV4,
+    5: RoundStorage.migrateToV5,
   };
 
   /// Shared with `BackupService`, which upgrades older backups in staging.
   static const SchemaMigrator migrator = SchemaMigrator(migrations);
 
+  /// A filesystem copy may fail before SQLite has begun its upgrade.
+  /// Keep the original exception and stack available to the caller.
+  static bool isStorageFull(Object error) {
+    if (error is DatabaseException) {
+      // SQLite's low byte is the primary result code (SQLITE_FULL).
+      return ((error.getResultCode() ?? 0) & 0xff) == 13;
+    }
+    if (error is! FileSystemException) return false;
+    final code = error.osError?.errorCode;
+    if (Platform.isWindows) {
+      return code == 39 || code == 112; // HANDLE_DISK_FULL, DISK_FULL
+    }
+    // POSIX ENOSPC and EDQUOT (Darwin and Linux use different quota codes).
+    return code == 28 ||
+        code == (Platform.isIOS || Platform.isMacOS ? 69 : 122);
+  }
+
   /// Dropped child-first so foreign-key cascades never fire during a reset.
   static const List<String> tablesInDropOrder = [
+    'practice_round_items',
+    'answer_attempts',
+    'practice_rounds',
     'ai_chat_history',
     'ai_chat_sessions',
     'starred_questions',
@@ -117,19 +154,18 @@ class AppDatabase {
     final path = this.path;
     if (path == null) return false;
     final databaseFile = File(path);
-    if (!await databaseFile.exists()) return false;
-
-    var version = -1;
+    if (!await databaseFile.exists() || await _UpgradeSnapshot(path).exists()) {
+      return false;
+    }
     try {
       final probe = await factory!.openDatabase(
         databaseFile.path,
         options: OpenDatabaseOptions(readOnly: true, singleInstance: false),
       );
       try {
-        final rows = await probe.rawQuery('PRAGMA user_version;');
-        version = rows.isEmpty
-            ? -1
-            : (rows.first.values.first as num?)?.toInt() ?? -1;
+        if (await probe.getVersion() != 22 || !await _isPreProduction(probe)) {
+          return false;
+        }
       } finally {
         await probe.close();
       }
@@ -137,7 +173,6 @@ class AppDatabase {
       return false;
     }
 
-    if (version != 22) return false;
     for (final suffix in const ['', '-wal', '-shm']) {
       final file = File('${databaseFile.path}$suffix');
       if (await file.exists()) {
@@ -147,6 +182,51 @@ class AppDatabase {
       }
     }
     return true;
+  }
+
+  // Android can create its locale table before the very first onCreate.
+  static Future<Set<String>> _userTables(Database db) async {
+    final tables = await db.rawQuery(
+      "SELECT name FROM sqlite_master WHERE type = 'table' "
+      "AND name NOT GLOB 'sqlite_*' AND name <> 'android_metadata'",
+    );
+    return {for (final row in tables) row['name'] as String};
+  }
+
+  /// ADR-0006 applies to one historical schema. Never infer its identity
+  /// from the version number alone. Production v1 added elapsedSeconds.
+  static Future<bool> _isPreProduction(Database db) async {
+    const expected = {
+      'books',
+      'nodes',
+      'questions',
+      'user_answers',
+      'srs_reviews',
+      'ai_chat_sessions',
+      'ai_chat_history',
+      'collections',
+      'collection_items',
+      'study_sessions',
+    };
+    final names = await _userTables(db);
+    if (names.length != expected.length || !names.containsAll(expected)) {
+      return false;
+    }
+    final columns = await db.rawQuery('PRAGMA table_info(study_sessions)');
+    return listEquals(columns.map((row) => row['name']).toList(), const [
+      'id',
+      'bookId',
+      'mode',
+      'startTime',
+      'lastActiveTime',
+      'currentIndex',
+      'totalQuestions',
+      'isCompleted',
+      'isActive',
+      'answersJson',
+      'collectionId',
+      'nodeId',
+    ]);
   }
 
   Future<Database> get database async {
@@ -173,11 +253,34 @@ class AppDatabase {
       await directory.create(recursive: true);
     }
 
+    final snapshot = path == inMemoryDatabasePath
+        ? null
+        : _UpgradeSnapshot(path);
+    // SQLite will create a missing file as soon as it opens the path.
+    // Block that before it can hide an interrupted upgrade.
+    await snapshot?.checkSource();
     return factory.openDatabase(
       path,
       options: OpenDatabaseOptions(
         version: schemaVersion,
-        onConfigure: configureConnection,
+        onConfigure: (db) async {
+          final version = await db.getVersion();
+          // Changing journal_mode can write to the database. Reject future
+          // formats before that step, even though onDowngrade also guards it.
+          if (version > schemaVersion) {
+            throw DatabaseVersionTooNew(version, schemaVersion);
+          }
+          if (version < 0 ||
+              (version == 0 &&
+                  (await snapshot?.exists() == true ||
+                      (await _userTables(db)).isNotEmpty))) {
+            throw const DatabaseRecoveryRequired();
+          }
+          await configureConnection(db);
+          if (version > 0 && version < 5) {
+            await snapshot?.capture(db);
+          }
+        },
         onCreate: (db, version) async {
           await createSchema(db);
         },
@@ -185,11 +288,22 @@ class AppDatabase {
           await migrator.migrate(db, oldVersion, newVersion);
         },
         onDowngrade: (db, oldVersion, newVersion) async {
-          throw UnsupportedError(
-            'Database downgrade from v$oldVersion to v$newVersion is not supported. '
-            'Reinstall the application only after exporting a backup with the '
-            'matching build.',
-          );
+          throw DatabaseVersionTooNew(oldVersion, newVersion);
+        },
+        onOpen: (db) async {
+          // A process can stop between the migration commit and cleanup.
+          // Validate the live database before discarding its safety copy.
+          if (snapshot != null && await snapshot.exists()) {
+            final present = await _userTables(db);
+            final check = await db.rawQuery('PRAGMA quick_check');
+            if (await db.getVersion() != schemaVersion ||
+                !present.containsAll(tablesInDropOrder) ||
+                check.length != 1 ||
+                check.single.values.first != 'ok') {
+              throw const DatabaseRecoveryRequired();
+            }
+            await snapshot.cleanUp();
+          }
         },
       ),
     );
@@ -339,6 +453,7 @@ class AppDatabase {
     await _createStudySessions(db, 'study_sessions');
     await _indexStudySessions(db);
     await _createTestArchive(db);
+    await RoundStorage.createSchema(db);
   }
 
   static Future<void> _createUserAnswers(
@@ -571,12 +686,15 @@ class AppDatabase {
         0;
     final sessionsCount =
         Sqflite.firstIntValue(
-          await db.rawQuery('SELECT COUNT(*) FROM study_sessions'),
+          await db.rawQuery('''
+            SELECT (SELECT COUNT(*) FROM study_sessions WHERE mode = 'Test')
+                   + (SELECT COUNT(*) FROM practice_rounds)
+          '''),
         ) ??
         0;
     final answersCount =
         Sqflite.firstIntValue(
-          await db.rawQuery('SELECT COUNT(*) FROM user_answers'),
+          await db.rawQuery('SELECT COUNT(*) FROM answer_attempts'),
         ) ??
         0;
     return {
@@ -591,11 +709,124 @@ class AppDatabase {
   /// user-initiated "Reset All Data" action, never by an upgrade.
   Future<void> clearAll() async {
     final db = await database;
+    final path = this.path;
+    if (path != null && path != inMemoryDatabasePath) {
+      // A reset must also remove any private copies left by a failed cleanup.
+      await _UpgradeSnapshot(path).cleanUp(strict: true);
+    }
     await db.transaction((txn) async {
       for (final table in tablesInDropOrder) {
         await txn.delete(table);
       }
       await txn.delete('sqlite_sequence');
     });
+  }
+}
+
+/// A short-lived, database-only copy for the v1–v4 upgrade. The final name
+/// always contains a verified image. An interrupted write leaves only .tmp.
+final class _UpgradeSnapshot {
+  final File source;
+  final File rollback;
+  final File staged;
+
+  _UpgradeSnapshot(String path)
+    : source = File(path),
+      rollback = File('$path.pre-v5'),
+      staged = File('$path.pre-v5.tmp');
+
+  Future<void> checkSource() async {
+    if (await source.exists() && await source.length() > 0) return;
+    if (await exists()) throw const DatabaseRecoveryRequired();
+    for (final suffix in ['-wal', '-journal']) {
+      final journal = File('${source.path}$suffix');
+      if (await journal.exists() && await journal.length() > 0) {
+        throw const DatabaseRecoveryRequired();
+      }
+    }
+  }
+
+  Future<bool> exists() async =>
+      await rollback.exists() || await staged.exists();
+
+  Future<void> cleanUp({bool strict = false}) async {
+    await _delete(staged, strict: strict);
+    await _delete(rollback, strict: strict);
+  }
+
+  static Future<void> _delete(File file, {bool strict = false}) async {
+    try {
+      if (await file.exists()) await file.delete();
+    } on FileSystemException {
+      // After commit the database is usable. Retry cleanup on the next open.
+      if (strict) rethrow;
+    }
+  }
+
+  Future<bool> _matches(File image) async {
+    if (!await image.exists() ||
+        await image.length() != await source.length()) {
+      return false;
+    }
+    final copy = await image.open();
+    try {
+      // Compare bounded chunks so a large library does not have to be
+      // allocated in memory or hashed twice during a cold start.
+      await for (final chunk in source.openRead()) {
+        if (!listEquals(chunk, await copy.read(chunk.length))) return false;
+      }
+      return true;
+    } finally {
+      await copy.close();
+    }
+  }
+
+  /// During startup no app screen owns the connection yet. Fold WAL frames
+  /// into the main file before copying, then hold the SQLite writer lock
+  /// throughout the copy. This also works on devices without VACUUM INTO.
+  /// SQLite rolls back failed upgrades. In that case keep the original image
+  /// as a second recovery option and never overwrite the live database.
+  Future<void> capture(Database db) async {
+    // Drivers differ in how they label the three checkpoint columns. The
+    // physical WAL check under the writer lock is authoritative even if this
+    // SQLite build returns no status row.
+    final rows = await db.rawQuery('PRAGMA wal_checkpoint(TRUNCATE)');
+    final status = rows.firstOrNull?.values.toList();
+    if (status != null &&
+        status.length == 3 &&
+        (status[0] != 0 || status[1] != status[2])) {
+      throw StateError('Cannot checkpoint before practice history upgrade');
+    }
+    try {
+      await db.transaction((txn) async {
+        final wal = File('${db.path}-wal');
+        if (await wal.exists() && await wal.length() > 0) {
+          throw StateError('Database changed during upgrade preparation');
+        }
+        final integrity = await txn.rawQuery('PRAGMA integrity_check');
+        if (integrity.length != 1 || integrity.single.values.first != 'ok') {
+          throw const DatabaseRecoveryRequired();
+        }
+        // A retry after an interrupted copy or a failed migration should
+        // not require room for two complete snapshots. Reuse only an exact
+        // match, since another app version could have written more answers.
+        if (await _matches(rollback)) return;
+        if (await staged.exists()) await staged.delete();
+        await source.copy(staged.path);
+        final copy = await staged.open(mode: FileMode.append);
+        try {
+          await copy.flush();
+        } finally {
+          await copy.close();
+        }
+        if (!await _matches(staged)) {
+          throw StateError('Incomplete database snapshot');
+        }
+        await staged.rename(rollback.path);
+      }, exclusive: true);
+    } finally {
+      // A failed cleanup must never hide the original disk or SQLite error.
+      await _delete(staged);
+    }
   }
 }

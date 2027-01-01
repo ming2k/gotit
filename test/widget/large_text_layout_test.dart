@@ -3,12 +3,14 @@ import 'package:gotit/core/constants/app_keys.dart';
 import 'package:gotit/data/models/node.dart';
 import 'package:gotit/data/models/practice_progress.dart';
 import 'package:gotit/data/models/question.dart';
+import 'package:gotit/data/models/question_search.dart';
 import 'package:gotit/data/models/user_answer.dart';
 import 'package:gotit/ui/common/confirmation_dialog.dart';
 import 'package:gotit/ui/common/empty_state.dart';
 import 'package:gotit/ui/common/error_state.dart';
 import 'package:gotit/ui/common/image_lightbox.dart';
 import 'package:gotit/ui/common/metric_card.dart';
+import 'package:gotit/ui/common/question_search_widgets.dart';
 import 'package:gotit/ui/screens/practice/components/choice_question_view.dart';
 import 'package:gotit/ui/screens/practice/components/cloze_input_view.dart';
 import 'package:gotit/ui/screens/practice/components/flashcard_view.dart';
@@ -168,6 +170,39 @@ void main() {
             const SettingsTile(title: 'Version', value: '1.1.0 (build 3)'),
           ],
         ),
+      ),
+    ),
+    'Question search scope bar and result tile': () => page(
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          QuestionSearchScopeBar(
+            selectedFields: QuestionSearchField.defaults,
+            padding: EdgeInsets.zero,
+            onToggle: (_) {},
+          ),
+          const SizedBox(height: 8),
+          QuestionSearchResultTile(
+            hit: const QuestionSearchHit(
+              question: longChoiceQuestion,
+              matchedFields: {
+                QuestionSearchField.choices,
+                QuestionSearchField.explanation,
+              },
+            ),
+            terms: const ['chloroplasts', 'sunlight'],
+            answer: const UserAnswer(
+              questionId: 1,
+              bookId: 1,
+              responses: ['A'],
+              isCorrect: true,
+              answeredAt: 0,
+            ),
+            chapterTitle: 'Chapter 1: Cellular energetics and photosynthesis',
+            queuePosition: 128,
+            onTap: () {},
+          ),
+        ],
       ),
     ),
   };

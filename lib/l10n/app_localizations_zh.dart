@@ -111,7 +111,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get navSettings => '设置';
 
   @override
-  String get searchBooksHint => '搜索题库…';
+  String get searchQuestionBanksHint => '搜索题库…';
 
   @override
   String get searchTooltip => '搜索';
@@ -148,16 +148,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get deleteQuestionBank => '删除题库';
-
-  @override
-  String deleteBookAllProgress(String name) {
-    return '删除“$name”及其练习数据和未完成的测试？已提交的测试和相关资源会保留。';
-  }
-
-  @override
-  String deleteBookSimple(String name) {
-    return '删除“$name”及其练习数据和未完成的测试？已提交的测试和相关资源会保留。';
-  }
 
   @override
   String get loadDemoBanks => '加载 7 个内置示例题库';
@@ -219,10 +209,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get startPractice => '开始练习';
 
   @override
-  String get previewFlashcards => '预览闪卡';
+  String get previewQuestions => '预览题目';
 
   @override
-  String get previewFlashcardsSubtitle => '自由浏览题目、公式与答案';
+  String get previewQuestionsSubtitle => '查看答案，不影响练习进度';
 
   @override
   String questionsChaptersInline(int questions, int chapters) {
@@ -230,7 +220,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get learningOverview => '学习概览';
+  String get learningOverview => '全库与章节累计进度';
 
   @override
   String get answered => '已答';
@@ -257,17 +247,17 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get clearRecordsMessage =>
-      '确定清除该题库的全部答题记录、练习进度、测试历史与 AI 对话吗？收藏的题目会保留。此操作无法撤销。';
+      '确定清除该题库的全部练习轮次、作答、草稿、测试历史与 AI 对话吗？收藏的题目会保留。此操作无法撤销。';
 
   @override
   String get clearRecords => '清除记录';
 
   @override
-  String get deleteBook => '删除题库';
+  String get confirmDeletion => '确认删除';
 
   @override
-  String deleteBookAllData(String name) {
-    return '删除“$name”及其练习数据和未完成的测试？已提交的测试和相关资源会保留。';
+  String deleteQuestionBankMessage(String name) {
+    return '将删除“$name”及其练习记录、收藏、AI 对话和未完成的测试。已提交的测试及相关资源会保留。此操作无法撤销。';
   }
 
   @override
@@ -294,21 +284,33 @@ class AppLocalizationsZh extends AppLocalizations {
   String get resetThisQuestion => '重置本题';
 
   @override
-  String get resetAllQuestions => '重置全库作答';
-
-  @override
-  String get resetAllQuestionsTitle => '重置全库作答？';
-
-  @override
-  String resetAllQuestionsMessage(String name) {
-    return '将清除“$name”中所有题目的练习作答，保留练习位置、收藏、测试记录和 AI 对话。此操作无法撤销。';
-  }
-
-  @override
   String get showExplanationAnalysis => '显示解析与分析';
 
   @override
   String get aiTutor => 'AI 辅导';
+
+  @override
+  String get aiConsentTitle => '允许向第三方 AI 发送内容吗？';
+
+  @override
+  String aiConsentMessage(String provider, String origin) {
+    return '$provider\n$origin\n\n为生成回复，该服务会收到你的消息、当前对话的历史记录、辅导指令、设置中勾选的题目内容，以及已有的作答和判分结果。每次请求都使用你的 API 密钥验证身份。数据处理遵循该服务商的隐私政策。\n\n授权在退出练习或试卷复盘页面后失效。你也可以随时点按锁形按钮撤回授权。';
+  }
+
+  @override
+  String get aiConsentSend => '同意并发送';
+
+  @override
+  String get aiConsentRevoke => '撤回 AI 共享授权';
+
+  @override
+  String get aiConsentRevoked => '已撤回授权，下次发送前会再次询问。';
+
+  @override
+  String get aiConsentInvalidTarget => '请先在设置中检查 AI 服务地址。';
+
+  @override
+  String get aiConsentChanged => '共享设置已更改，本次未发送。请重试并确认接收方。';
 
   @override
   String get overviewProgress => '进度';
@@ -531,6 +533,67 @@ class AppLocalizationsZh extends AppLocalizations {
   String get dataStorage => '数据与存储';
 
   @override
+  String get privacyTitle => '隐私与数据';
+
+  @override
+  String get privacyDeviceTitle => '本机存储';
+
+  @override
+  String get privacyDeviceBody =>
+      'GotIt 在本机保存题库、练习轮次、草稿、作答、收藏、测试和 AI 对话。显示题目或对话中的网络图片时，应用可能会访问图片所在的网站。';
+
+  @override
+  String get privacyBackupTitle => '备份文件';
+
+  @override
+  String get privacyBackupBody =>
+      '单库备份和全库备份都包含学习记录、本地图片和 AI 对话。GotIt 不会加密备份文件，请妥善保管。应用设置和已保存的 API 密钥不包含在备份中。';
+
+  @override
+  String get privacyAiTitle => '与 AI 辅导共享数据';
+
+  @override
+  String privacyAiProvider(String provider) {
+    return '当前服务商为 $provider。进入练习或试卷复盘后，首次发送消息前请核对服务地址并确认共享。退出页面后授权失效，也可点按锁形按钮提前撤回。';
+  }
+
+  @override
+  String get privacyAiBody =>
+      '服务商会收到你的消息、当前对话的历史记录、辅导指令、在 AI 辅导设置中勾选的题目内容，以及已有的作答和判分结果。数据处理遵循该服务商的隐私政策。';
+
+  @override
+  String get privacyKeysTitle => 'API 密钥';
+
+  @override
+  String get privacyKeysBody =>
+      'GotIt 将各服务商的密钥保存在设备的安全存储中。发送消息和测试连接时，应用会用密钥向配置的服务验证身份。如需删除密钥，请在“设置 → AI 辅导”中选择对应服务商，清空“API 密钥”输入框。';
+
+  @override
+  String get privacyDiagnosticsTitle => '诊断日志';
+
+  @override
+  String get privacyDiagnosticsBody =>
+      'GotIt 在本机日志中记录错误详情、调用堆栈、应用版本和系统平台。你可以在“设置 → 数据与存储”中导出日志。';
+
+  @override
+  String get privacyDiagnosticsLocal => 'GotIt 将日志保存在本机，不会自动上传崩溃报告。是否分享日志由你决定。';
+
+  @override
+  String get privacyDiagnosticsRemote =>
+      '本版本还可能自动向 Sentry 发送崩溃报告，帮助排查错误。报告不附带屏幕截图。';
+
+  @override
+  String get privacyDeletionTitle => '删除记录';
+
+  @override
+  String get privacyDeletionBody =>
+      '删除题库后，已提交的测试会保留，可在“测试记录”中单独删除。要清除所有题库、学习记录和对话，请前往“设置 → 数据与存储 → 重置全部数据”。';
+
+  @override
+  String get privacyDeletionLimits =>
+      '重置后，应用偏好、API 密钥、诊断日志、已导出的文件以及 AI 服务商持有的副本仍会保留。';
+
+  @override
   String get data => '数据';
 
   @override
@@ -716,10 +779,10 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get backupDescription =>
-      '导出完整的 .gotitbackup 归档，包含题库、进度、收藏题目、AI 历史与题库图片。应用不会上传归档，只会交给系统分享面板。';
+      '在此导出全部题库，或从单个题库的更多菜单导出题库与进度。两种 .gotitbackup 文件都可以在此恢复。备份包含个人作答和 AI 对话。';
 
   @override
-  String get exportBackup => '导出题库备份';
+  String get exportBackup => '导出全部题库备份';
 
   @override
   String get restoreBackup => '从备份恢复';
@@ -809,7 +872,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get startupTitle => 'GotIt 无法安全启动';
 
   @override
-  String get startupMessage => '本地题库未被修改。这通常意味着平台安全存储或数据库暂时不可用。';
+  String get startupMessage => '暂时无法打开题库或安全存储。请保留应用和本地数据，稍后重试。';
+
+  @override
+  String get startupStorageFull => '设备空间不足。请清理其他文件后重试，切勿卸载 GotIt 或清除应用数据。';
+
+  @override
+  String get startupUpdateRequired =>
+      '题库由更新版本的 GotIt 保存。请直接更新应用后再打开，切勿先卸载或清除应用数据。';
+
+  @override
+  String get startupRecoveryRequired =>
+      '无法确认本地题库是否完整，已暂停启动。请勿卸载应用或清除数据。请保留备份，联系 me@hihusky.com 获取帮助。邮件中请勿附上备份或密钥。';
 
   @override
   String get creatingSnapshot => '正在创建数据库快照…';
@@ -883,9 +957,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get secureStorageUnavailable => '安全存储不可用，API 密钥未保存。';
 
   @override
-  String get navReview => '复习';
-
-  @override
   String get navTest => '测试';
 
   @override
@@ -927,7 +998,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get testScope => '范围';
 
   @override
-  String get wholeBook => '整本书';
+  String get wholeBook => '整个题库';
 
   @override
   String get startTest => '开始测试';
@@ -1192,6 +1263,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get backupInvalid => '请选择完整、未损坏的 .gotitbackup 文件。';
 
   @override
+  String get exportMissingAssets => '题库或历史试卷中有图片缺失或损坏。请保留本机数据，使用含完整图片的备份恢复后再试。';
+
+  @override
+  String get restoreMissingAssets => '备份中有图片缺失或损坏。请改用其他完整备份。本机数据未被替换。';
+
+  @override
+  String get backupInconsistentLibrary =>
+      '学习记录或题库内容不完整。请保留本机数据和已有备份，联系支持人员协助恢复。';
+
+  @override
   String get backupUnsupported => '不支持此备份版本。请更新 GotIt 或选择其他备份。';
 
   @override
@@ -1235,10 +1316,265 @@ class AppLocalizationsZh extends AppLocalizations {
   String get searchQuestionsEmpty => '搜索题干、选项或解析。';
 
   @override
+  String get searchScopeStem => '题干';
+
+  @override
+  String get searchScopeChoices => '选项';
+
+  @override
+  String get searchScopeExplanation => '解析';
+
+  @override
+  String searchMatchedIn(String fields) {
+    return '匹配于$fields';
+  }
+
+  @override
+  String get searchAlsoIncludeExplanation => '同时搜索解析';
+
+  @override
+  String searchResultsTruncated(int count) {
+    return '$count+ 题';
+  }
+
+  @override
+  String get searchQuestionPreview => '题目预览';
+
+  @override
+  String get searchBackToResults => '返回搜索结果';
+
+  @override
+  String get searchShowAnswer => '查看答案';
+
+  @override
+  String get searchHideAnswer => '隐藏答案';
+
+  @override
+  String searchJumpToQuestionNumber(int number) {
+    return '跳转到第 $number 题';
+  }
+
+  @override
+  String get searchCurrentQuestion => '当前题目';
+
+  @override
+  String get searchOutsideCurrentSet => '不在当前练习范围';
+
+  @override
+  String get moreOptionsTooltip => '更多选项';
+
+  @override
   String practiceMatchingQuestions(int count) {
     return '练习匹配题目（$count）';
   }
 
   @override
   String get viewFullImage => '查看大图';
+
+  @override
+  String roundNumber(int number) {
+    return '第 $number 轮';
+  }
+
+  @override
+  String get savedAnswer => '历史作答';
+
+  @override
+  String startRoundNumber(int number) {
+    return '开始第 $number 轮';
+  }
+
+  @override
+  String get exportBank => '导出题库与进度';
+
+  @override
+  String get exportBankAction => '导出';
+
+  @override
+  String exportBankMessage(String name) {
+    return '将“$name”及其图片、练习轮次、草稿、收藏、测试和 AI 对话保存为 .gotitbackup 文件。请妥善保管。换设备后，在「设置 → 数据与存储 → 从备份恢复」中选择此文件。';
+  }
+
+  @override
+  String get bankBackupShare => 'GotIt 单题库与学习进度备份';
+
+  @override
+  String get bankBackupCreated => '已导出题库与学习进度。';
+
+  @override
+  String get restoreBankTitle => '恢复单个题库';
+
+  @override
+  String restoreBankMessage(String name) {
+    return '将“$name”及其学习进度加入本机？现有题库会保留。';
+  }
+
+  @override
+  String get replaceBankTitle => '替换这个题库？';
+
+  @override
+  String replaceBankMessage(String name) {
+    return '本机已有“$name”。恢复将覆盖该题库的进度、草稿、收藏、测试和 AI 对话，无法撤销。其他题库不受影响。';
+  }
+
+  @override
+  String get replaceBankConfirm => '确认替换此题库';
+
+  @override
+  String get bankRestored => '已恢复该题库与学习进度，其他题库保持不变。';
+
+  @override
+  String get roundSelected => '指定题目';
+
+  @override
+  String get roundRetry => '错题重练';
+
+  @override
+  String get roundHistory => '历史';
+
+  @override
+  String get roundActive => '进行中';
+
+  @override
+  String get roundNew => '开启新一轮';
+
+  @override
+  String get roundContinue => '继续';
+
+  @override
+  String get roundEnded => '已结束';
+
+  @override
+  String get roundCompleted => '已完成';
+
+  @override
+  String get roundEnd => '结束本轮';
+
+  @override
+  String get roundRepeat => '重练原题';
+
+  @override
+  String get roundLatest => '最近练习';
+
+  @override
+  String get roundOthers => '其他轮次';
+
+  @override
+  String get roundAllMistakes => '查看全部历史错题';
+
+  @override
+  String get roundNoHistory => '已完成或提前结束的轮次会显示在这里。';
+
+  @override
+  String get roundEndMessage => '本轮会移至历史，已提交的作答和成绩会保留。结束后无法继续本轮。';
+
+  @override
+  String roundReplaceMessage(String name) {
+    return '“$name”将移至历史，保留已提交的作答和成绩。新一轮进度从零开始。';
+  }
+
+  @override
+  String get roundNewAll => '开启全库新一轮';
+
+  @override
+  String roundCompare(String name) {
+    return '与“$name”对比';
+  }
+
+  @override
+  String get roundBothCorrect => '两次都对';
+
+  @override
+  String get roundRecovered => '由错转对';
+
+  @override
+  String get roundRegressed => '由对转错';
+
+  @override
+  String get roundBothWrong => '两次都错';
+
+  @override
+  String get roundPrevious => '累计练习';
+
+  @override
+  String get roundFailed => '轮次更新失败，请重试。';
+
+  @override
+  String get roundReview => '回看作答';
+
+  @override
+  String get roundOptions => '轮次操作';
+
+  @override
+  String get roundPreview => '预览本轮';
+
+  @override
+  String roundNewMessage(String name) {
+    return '为“$name”开启新一轮？以往的作答、成绩和收藏都会保留。';
+  }
+
+  @override
+  String get homeFilterAll => '全部';
+
+  @override
+  String get homeRoundStart => '开始';
+
+  @override
+  String homePending(int count) {
+    return '待订正 $count';
+  }
+
+  @override
+  String homeStarred(int count) {
+    return '已收藏 $count';
+  }
+
+  @override
+  String roundCompletedCount(int count, int total) {
+    return '已完成 $count / $total';
+  }
+
+  @override
+  String roundAccuracy(int accuracy) {
+    return '正确率 $accuracy%';
+  }
+
+  @override
+  String roundPreviewScope(String scope) {
+    return '预览$scope';
+  }
+
+  @override
+  String get practicePreviewNote => '预览 · 不计入练习进度';
+
+  @override
+  String get practiceThisAnswer => '本次作答';
+
+  @override
+  String get practiceLastAnswer => '上次作答';
+
+  @override
+  String get practiceNoAttempts => '暂无作答记录';
+
+  @override
+  String get practiceAnswers => '作答历史';
+
+  @override
+  String get practiceDraftFailed => '草稿保存失败，请在离开前检查作答。';
+
+  @override
+  String practiceChanges(int corrected, int regressed) {
+    return '已订正 $corrected 题 · 新答错 $regressed 题';
+  }
+
+  @override
+  String practiceScoreChange(int before, int after) {
+    return '同一组题的正确率 · $before% → $after%';
+  }
+
+  @override
+  String get roundSearchSource => '搜索结果';
+
+  @override
+  String get roundTestSource => '测试错题';
 }

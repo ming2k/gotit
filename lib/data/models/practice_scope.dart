@@ -13,8 +13,8 @@ enum ReviewSet {
 
 /// Which questions a practice run covers.
 ///
-/// Only [isResumable] scopes own a `study_sessions` row. [ReviewScope] and
-/// [QuestionIdsScope] are transient snapshots and are never resumed by index.
+/// Every round can resume its saved paper. Only book and chapter practice
+/// allow switching to another chapter from inside the practice view.
 sealed class PracticeScope {
   const PracticeScope();
 
@@ -27,7 +27,7 @@ sealed class PracticeScope {
   /// Chapter persisted on the session, or `null` for the whole book.
   String? get nodeId => null;
 
-  bool get isResumable => true;
+  bool get supportsChapterPicker => true;
 }
 
 final class BookScope extends PracticeScope {
@@ -66,7 +66,7 @@ final class ReviewScope extends PracticeScope {
   const ReviewScope(this.set);
 
   @override
-  bool get isResumable => false;
+  bool get supportsChapterPicker => false;
 
   @override
   bool operator ==(Object other) => other is ReviewScope && other.set == set;
@@ -86,7 +86,7 @@ final class QuestionIdsScope extends PracticeScope {
   const QuestionIdsScope(this.questionIds);
 
   @override
-  bool get isResumable => false;
+  bool get supportsChapterPicker => false;
 
   @override
   bool operator ==(Object other) =>

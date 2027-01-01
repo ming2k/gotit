@@ -1,8 +1,11 @@
+import 'dart:math' as math;
+
 import 'package:ezp/ezp.dart';
 
 import '../database/app_database.dart';
 import '../database/sqlite_ids.dart';
 import '../models/question.dart';
+import '../models/question_search.dart';
 
 class QuestionRepository {
   final AppDatabase _db;
@@ -156,61 +159,112 @@ class QuestionRepository {
     return await _populateQuestions(rows);
   }
 
-  /// Searches answerable questions in [bookId] across stems, choices,
-  /// explanations, flashcards, and parent passages, in document order.
-  Future<List<Question>> searchInBook(
+  /// Searches answerable questions in [bookId] across the selected [fields],
+  /// in document order.
+  ///
+  /// Every whitespace-separated term in [query] must match at least one
+  /// enabled field. Choice matching is verified against decoded choice content
+  /// so JSON structure keys (e.g. `"key"`, `"content"`) never produce false
+  /// positives.
+  Future<QuestionSearchResult> searchInBook(
     int bookId,
     String query, {
+    Set<QuestionSearchField> fields = QuestionSearchField.defaults,
     int limit = 100,
   }) async {
-    final trimmed = query.trim();
-    if (trimmed.isEmpty) return const [];
-    final escaped = trimmed
-        .replaceAll(r'\', r'\\')
-        .replaceAll('%', r'\%')
-        .replaceAll('_', r'\_');
-    final pattern = '%$escaped%';
+    final terms = tokenizeSearchQuery(query);
+    if (terms.isEmpty || fields.isEmpty || limit <= 0) {
+      return QuestionSearchResult.empty;
+    }
+
+    final includeStem = fields.contains(QuestionSearchField.stem);
+    final includeChoices = fields.contains(QuestionSearchField.choices);
+    final includeExplanation = fields.contains(QuestionSearchField.explanation);
+
+    final termClauses = <String>[];
+    final termArgs = <Object?>[];
+    for (final term in terms) {
+      final escaped = term
+          .replaceAll(r'\', r'\\')
+          .replaceAll('%', r'\%')
+          .replaceAll('_', r'\_');
+      final pattern = '%$escaped%';
+      final predicates = <String>[];
+      if (includeStem) {
+        predicates.add("q.content LIKE ? ESCAPE '\\'");
+        predicates.add("q.front LIKE ? ESCAPE '\\'");
+        predicates.add("p.content LIKE ? ESCAPE '\\'");
+        termArgs.addAll([pattern, pattern, pattern]);
+      }
+      if (includeChoices) {
+        predicates.add("q.choices LIKE ? ESCAPE '\\'");
+        termArgs.add(pattern);
+      }
+      if (includeExplanation) {
+        predicates.add("q.explanation LIKE ? ESCAPE '\\'");
+        predicates.add("q.back LIKE ? ESCAPE '\\'");
+        predicates.add("(q.questionType = ? AND q.answer LIKE ? ESCAPE '\\')");
+        termArgs.addAll([
+          pattern,
+          pattern,
+          QuestionType.flashcard.protocolValue,
+          pattern,
+        ]);
+      }
+      termClauses.add('(${predicates.join(' OR ')})');
+    }
+
     final db = await _db.database;
-    final rows = await db.rawQuery(
-      '''
-      WITH RECURSIVE tree(id, path) AS (
-        SELECT id, printf('%020d', sortOrder)
-        FROM nodes
-        WHERE bookId = ? AND parentId IS NULL
-        UNION ALL
-        SELECT c.id, t.path || '/' || printf('%020d', c.sortOrder)
-        FROM nodes c JOIN tree t ON c.parentId = t.id
-      )
-      SELECT q.* FROM questions q
-      LEFT JOIN tree n ON n.id = q.nodeId
-      LEFT JOIN questions p ON p.id = q.parentId
-      WHERE q.bookId = ? AND q.questionType != ?
-        AND (
-          q.content LIKE ? ESCAPE '\\'
-          OR q.choices LIKE ? ESCAPE '\\'
-          OR q.explanation LIKE ? ESCAPE '\\'
-          OR q.front LIKE ? ESCAPE '\\'
-          OR q.back LIKE ? ESCAPE '\\'
-          OR p.content LIKE ? ESCAPE '\\'
+    final batchSize = math.max(limit * 2, 200);
+    final hits = <QuestionSearchHit>[];
+    var offset = 0;
+    var hasMore = false;
+
+    while (true) {
+      final rows = await db.rawQuery(
+        '''
+        WITH RECURSIVE tree(id, path) AS (
+          SELECT id, printf('%020d', sortOrder)
+          FROM nodes
+          WHERE bookId = ? AND parentId IS NULL
+          UNION ALL
+          SELECT c.id, t.path || '/' || printf('%020d', c.sortOrder)
+          FROM nodes c JOIN tree t ON c.parentId = t.id
         )
-      ORDER BY n.path, n.id, COALESCE(p.sortOrder, q.sortOrder),
-               COALESCE(p.id, q.id), q.parentId IS NOT NULL, q.sortOrder, q.id
-      LIMIT ?
-      ''',
-      [
-        bookId,
-        bookId,
-        QuestionType.passage.protocolValue,
-        pattern,
-        pattern,
-        pattern,
-        pattern,
-        pattern,
-        pattern,
-        limit,
-      ],
-    );
-    return _populateQuestions(rows);
+        SELECT q.* FROM questions q
+        LEFT JOIN tree n ON n.id = q.nodeId
+        LEFT JOIN questions p ON p.id = q.parentId
+        WHERE q.bookId = ? AND q.questionType != ?
+          AND ${termClauses.join(' AND ')}
+        ORDER BY n.path, n.id, COALESCE(p.sortOrder, q.sortOrder),
+                 COALESCE(p.id, q.id), q.parentId IS NOT NULL, q.sortOrder, q.id
+        LIMIT ? OFFSET ?
+        ''',
+        [
+          bookId,
+          bookId,
+          QuestionType.passage.protocolValue,
+          ...termArgs,
+          batchSize,
+          offset,
+        ],
+      );
+      if (rows.isEmpty) break;
+      final candidates = await _populateQuestions(rows);
+      for (final question in candidates) {
+        final matched = matchQuestionFields(question, terms, fields);
+        if (matched == null) continue;
+        if (hits.length >= limit) {
+          hasMore = true;
+          break;
+        }
+        hits.add(QuestionSearchHit(question: question, matchedFields: matched));
+      }
+      if (hasMore || rows.length < batchSize) break;
+      offset += rows.length;
+    }
+
+    return QuestionSearchResult(hits: hits, hasMore: hasMore);
   }
 
   Future<int> insertQuestion(Question question) async {

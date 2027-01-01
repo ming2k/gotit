@@ -11,6 +11,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_icons.dart';
 import '../../../data/database/app_database.dart';
 import '../../../data/models/haptic_mode.dart';
+import '../../../data/models/practice_round.dart';
 import '../../../data/models/practice_scope.dart';
 import '../../../data/models/question.dart';
 import '../../../data/repositories/settings_repository.dart';
@@ -25,6 +26,8 @@ import '../../common/dopamine_progress_bar.dart';
 import '../../common/empty_state.dart';
 import '../../common/error_state.dart';
 import '../../common/markdown_view.dart';
+import '../../common/round_labels.dart';
+import 'components/answer_history.dart';
 import 'components/choice_question_view.dart';
 import 'components/cloze_input_view.dart';
 import 'components/flashcard_view.dart';
@@ -32,6 +35,7 @@ import 'components/node_picker_sheet.dart';
 import 'components/overview_sheet.dart';
 import 'components/practice_action_bar.dart';
 import 'components/practice_question_layout.dart';
+import 'components/practice_search_sheet.dart';
 import 'components/question_stem.dart';
 import 'components/tutor_sheet.dart';
 import 'practice_feedback_controller.dart';
@@ -41,6 +45,11 @@ class PracticeScreen extends StatefulWidget {
   final int bookId;
   final PracticeScope scope;
   final String mode; // 'Practice' or 'Preview'
+  final int? roundId;
+  final bool fresh;
+  final int? parentRoundId;
+  final SelectedOrigin? selectedOrigin;
+  final List<int>? questionIds;
   final FeedbackService? feedbackService;
 
   const PracticeScreen({
@@ -48,6 +57,11 @@ class PracticeScreen extends StatefulWidget {
     required this.bookId,
     this.scope = const BookScope(),
     this.mode = StudySessionRepository.modePractice,
+    this.roundId,
+    this.fresh = false,
+    this.parentRoundId,
+    this.selectedOrigin,
+    this.questionIds,
     this.feedbackService,
   });
 
@@ -58,11 +72,24 @@ class PracticeScreen extends StatefulWidget {
     required int bookId,
     PracticeScope scope = const BookScope(),
     String mode = StudySessionRepository.modePractice,
+    int? roundId,
+    bool fresh = false,
+    int? parentRoundId,
+    SelectedOrigin? selectedOrigin,
+    List<int>? questionIds,
   }) {
     return Navigator.of(context, rootNavigator: true).push(
       MaterialPageRoute<void>(
-        builder: (_) =>
-            PracticeScreen(bookId: bookId, scope: scope, mode: mode),
+        builder: (_) => PracticeScreen(
+          bookId: bookId,
+          scope: scope,
+          mode: mode,
+          roundId: roundId,
+          fresh: fresh,
+          parentRoundId: parentRoundId,
+          selectedOrigin: selectedOrigin,
+          questionIds: questionIds,
+        ),
       ),
     );
   }
@@ -76,7 +103,12 @@ class PracticeScreen extends StatefulWidget {
     properties
       ..add(IntProperty('bookId', bookId))
       ..add(DiagnosticsProperty<PracticeScope>('scope', scope))
-      ..add(StringProperty('mode', mode));
+      ..add(StringProperty('mode', mode))
+      ..add(IntProperty('roundId', roundId))
+      ..add(IntProperty('parentRoundId', parentRoundId))
+      ..add(EnumProperty<SelectedOrigin>('selectedOrigin', selectedOrigin))
+      ..add(IntProperty('questionCount', questionIds?.length))
+      ..add(FlagProperty('fresh', value: fresh, ifTrue: 'new round'));
   }
 }
 
@@ -93,12 +125,16 @@ class _PracticeScreenState extends State<PracticeScreen> {
   final _activePageContent = GlobalKey();
   final _explanationAnchor = GlobalKey();
   bool _manualExplanationRequested = false;
+  bool _initialLoad = true;
+  bool _openingOverview = false;
   bool _isLoading = true;
   bool _loadFailed = false;
 
   int get _currentIndex => _session.index;
   List<Question> get _questions => _session.questions;
   bool get isPreview => _session.isPreview;
+  bool get _canSwitchChapter =>
+      _scope.supportsChapterPicker && !(isPreview && _session.round != null);
 
   @override
   void initState() {
@@ -110,6 +146,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
     _session = PracticeSessionController(
       bookId: widget.bookId,
       mode: widget.mode,
+      onDraftFailure: () => _showWriteFailure(context.l10n.practiceDraftFailed),
       database: database,
       packages: PackageService(
         paths: paths,
@@ -159,7 +196,19 @@ class _PracticeScreenState extends State<PracticeScreen> {
   };
 
   bool _isResetShortcut(LogicalKeyboardKey key, HardwareKeyboard keyboard) {
-    if (key != LogicalKeyboardKey.keyR ||
+    return _isPrimaryChord(key, LogicalKeyboardKey.keyR, keyboard);
+  }
+
+  bool _isSearchShortcut(LogicalKeyboardKey key, HardwareKeyboard keyboard) {
+    return _isPrimaryChord(key, LogicalKeyboardKey.keyF, keyboard);
+  }
+
+  bool _isPrimaryChord(
+    LogicalKeyboardKey actual,
+    LogicalKeyboardKey expected,
+    HardwareKeyboard keyboard,
+  ) {
+    if (actual != expected ||
         keyboard.isAltPressed ||
         keyboard.isShiftPressed) {
       return false;
@@ -189,7 +238,8 @@ class _PracticeScreenState extends State<PracticeScreen> {
         keyboard.isMetaPressed ||
         keyboard.isShiftPressed;
     final isReset = _isResetShortcut(key, keyboard);
-    if (hasModifiers && !isReset) {
+    final isSearch = _isSearchShortcut(key, keyboard);
+    if (hasModifiers && !isReset && !isSearch) {
       return KeyEventResult.ignored;
     }
 
@@ -205,6 +255,11 @@ class _PracticeScreenState extends State<PracticeScreen> {
       }
       if (!isDown) return KeyEventResult.ignored;
       Navigator.of(context).maybePop();
+      return KeyEventResult.handled;
+    }
+
+    if (isSearch) {
+      if (isDown) _openSearch(autofocus: true);
       return KeyEventResult.handled;
     }
 
@@ -266,6 +321,9 @@ class _PracticeScreenState extends State<PracticeScreen> {
         return KeyEventResult.handled;
       case LogicalKeyboardKey.keyT:
         _openAiChat(fromKeyboard: true);
+        return KeyEventResult.handled;
+      case LogicalKeyboardKey.slash:
+        _openSearch(autofocus: true);
         return KeyEventResult.handled;
     }
 
@@ -332,13 +390,24 @@ class _PracticeScreenState extends State<PracticeScreen> {
       _loadFailed = false;
     });
     try {
-      await _session.load(_scope);
+      final pending = _session.pendingRoundId;
+      final launch = _initialLoad && pending == null;
+      await _session.load(
+        _scope,
+        roundId: pending ?? (launch ? widget.roundId : null),
+        fresh: launch && widget.fresh,
+        parentRoundId: launch ? widget.parentRoundId : null,
+        selectedOrigin: launch ? widget.selectedOrigin : null,
+        questionIds: launch ? widget.questionIds : null,
+      );
       if (!mounted) return;
       if (_session.book == null) {
         Navigator.of(context).pop();
         return;
       }
       setState(() {
+        _initialLoad = false;
+        _scope = _session.round?.scope ?? _scope;
         _startRound();
         _isLoading = false;
       });
@@ -415,13 +484,13 @@ class _PracticeScreenState extends State<PracticeScreen> {
     if (!mounted || result == null || _isLoading || _session.current != q) {
       return;
     }
-    unawaited(_update(_session.savePosition()));
     final correct = result.correct;
     if (correct == null || interactions != _feedback.interactions) return;
 
     final settings = context.read<SettingsRepository>();
     final autoNext =
         !q.isMultiSelect &&
+        !_showsComparison(q) &&
         !(settings.showAnalysis && q.explanation.trim().isNotEmpty) &&
         !MediaQuery.accessibleNavigationOf(context) &&
         _currentIndex < _questions.length - 1;
@@ -496,6 +565,29 @@ class _PracticeScreenState extends State<PracticeScreen> {
     );
   }
 
+  void _openSearch({bool autofocus = true}) {
+    _feedback.pause();
+    final queueIndexByQuestionId = <int, int>{
+      for (final (index, q) in _questions.indexed) q.id: index,
+    };
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => PracticeSearchSheet(
+        bookId: widget.bookId,
+        nodes: _session.nodes,
+        queueIndexByQuestionId: queueIndexByQuestionId,
+        queueAnswers: _session.visibleAnswers,
+        currentIndex: _currentIndex,
+        imageBasePath: _session.imageBasePath,
+        isPreview: isPreview,
+        autofocus: autofocus,
+        onJumpToQuestion: _goToQuestion,
+      ),
+    );
+  }
+
   void _openNodePicker() {
     _feedback.pause();
     showModalBottomSheet(
@@ -523,15 +615,25 @@ class _PracticeScreenState extends State<PracticeScreen> {
     _loadData();
   }
 
-  Future<void> _openOverview({bool showSummary = true}) async {
+  Future<void> _openOverview() async {
     _feedback.pause();
     final items = [
       for (final (index, q) in _questions.indexed)
         (status: _session.status(index), starred: _session.starred(q)),
     ];
-    final round = showSummary && _session.roundComplete
-        ? _session.roundProgress
-        : null;
+    final round = _session.roundComplete ? _session.roundProgress : null;
+    if (_openingOverview) return;
+    _openingOverview = true;
+    ({int corrected, int regressed, int? before})? changes;
+    try {
+      if (round != null) changes = await _session.changes();
+    } catch (_) {
+      // The current paper and retry action remain usable if history fails.
+      if (mounted) _showWriteFailure(context.l10n.loadFailed);
+    } finally {
+      _openingOverview = false;
+    }
+    if (!mounted || ModalRoute.isCurrentOf(context) != true) return;
     final action = await showModalBottomSheet<OverviewAction>(
       context: context,
       isScrollControlled: true,
@@ -542,6 +644,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
         items: items,
         currentIndex: _currentIndex,
         completedRound: round,
+        changes: changes,
         onSelectQuestion: _goToQuestion,
       ),
     );
@@ -551,12 +654,22 @@ class _PracticeScreenState extends State<PracticeScreen> {
         await Navigator.of(context).maybePop();
       case OverviewAction.retry:
         _feedback.leavePage();
-        final scope = _session.retryMistakes();
-        if (scope == null) return;
-        setState(() {
+        setState(() => _isLoading = true);
+        try {
+          final scope = await _session.retryMistakes();
+          if (!mounted || scope == null) return;
           _scope = scope;
           _startRound();
-        });
+        } catch (_) {
+          if (!mounted) return;
+          if (_session.pendingRoundId != null) {
+            _loadFailed = true;
+          } else {
+            _showWriteFailure(context.l10n.practiceUpdateFailed);
+          }
+        } finally {
+          if (mounted) setState(() => _isLoading = false);
+        }
     }
   }
 
@@ -600,7 +713,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
 
   Widget _buildPractice(SettingsRepository settings) {
     final total = _questions.length;
-    final progress = (_currentIndex + 1) / total;
+    final progress = _session.studiedCount / total;
     final current = _session.current;
     final starred = _session.starred(current);
     final isLast = _currentIndex == total - 1;
@@ -618,6 +731,12 @@ class _PracticeScreenState extends State<PracticeScreen> {
         ),
         actions: [
           IconButton(
+            key: AppKeys.practiceSearchButton,
+            icon: const Icon(AppIcons.search),
+            tooltip: context.l10n.searchTooltip,
+            onPressed: _openSearch,
+          ),
+          IconButton(
             key: AppKeys.practiceStarButton,
             icon: Icon(
               starred ? AppIcons.starred : AppIcons.star,
@@ -626,27 +745,51 @@ class _PracticeScreenState extends State<PracticeScreen> {
             tooltip: starred ? context.l10n.unstar : context.l10n.star,
             onPressed: _toggleStar,
           ),
-          if (_scope.isResumable)
-            IconButton(
-              key: AppKeys.practiceChaptersButton,
-              icon: const Icon(AppIcons.chapters),
-              tooltip: context.l10n.chapters,
-              onPressed: _session.isSaving ? null : _openNodePicker,
-            ),
           IconButton(
             key: AppKeys.practiceOverviewButton,
             icon: const Icon(AppIcons.overview),
             tooltip: context.l10n.overview,
-            onPressed: _session.isSaving
-                ? null
-                : () => _openOverview(showSummary: false),
+            onPressed: _session.isSaving ? null : _openOverview,
           ),
-          if (!isPreview)
-            IconButton(
-              key: AppKeys.practiceResetButton,
-              icon: const Icon(AppIcons.reset),
-              tooltip: context.l10n.resetThisQuestion,
-              onPressed: _session.busy(current) ? null : _resetCurrentQuestion,
+          if (_canSwitchChapter || !isPreview)
+            PopupMenuButton<String>(
+              key: AppKeys.practiceMoreMenu,
+              icon: const Icon(AppIcons.more),
+              tooltip: context.l10n.moreOptionsTooltip,
+              onSelected: (value) {
+                if (value == 'chapters') _openNodePicker();
+                if (value == 'reset') _resetCurrentQuestion();
+              },
+              itemBuilder: (context) => [
+                if (_canSwitchChapter)
+                  PopupMenuItem<String>(
+                    key: AppKeys.practiceChaptersButton,
+                    value: 'chapters',
+                    enabled: !_session.isSaving,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(AppIcons.chapters, size: AppIconSize.list),
+                        const SizedBox(width: 12),
+                        Flexible(child: Text(context.l10n.chapters)),
+                      ],
+                    ),
+                  ),
+                if (!isPreview)
+                  PopupMenuItem<String>(
+                    key: AppKeys.practiceResetButton,
+                    value: 'reset',
+                    enabled: !_session.busy(current),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(AppIcons.reset, size: AppIconSize.list),
+                        const SizedBox(width: 12),
+                        Flexible(child: Text(context.l10n.resetThisQuestion)),
+                      ],
+                    ),
+                  ),
+              ],
             ),
         ],
       ),
@@ -654,7 +797,9 @@ class _PracticeScreenState extends State<PracticeScreen> {
         onPointerDown: (_) => _feedback.pause(),
         child: Column(
           children: [
-            if (settings.showPracticeProgress)
+            if (MediaQuery.viewInsetsOf(context).bottom == 0)
+              _roundHeading(settings.showPracticeProgress),
+            if (!isPreview && settings.showPracticeProgress)
               DopamineProgressBar(progress: progress),
             Expanded(
               child: PageView.builder(
@@ -697,6 +842,53 @@ class _PracticeScreenState extends State<PracticeScreen> {
     );
   }
 
+  Widget _roundHeading(bool showProgress) {
+    final strings = context.l10n;
+    final theme = Theme.of(context);
+    final round = _session.round;
+    final title = round == null
+        ? strings.practicePreviewNote
+        : roundLabel(context, round, chapter: round.chapterTitle);
+    final label = isPreview && round != null
+        ? '${strings.preview} · $title'
+        : title;
+    return Padding(
+      key: AppKeys.practiceRoundLabel,
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: Tooltip(
+              message: label,
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelLarge,
+              ),
+            ),
+          ),
+          if (showProgress && !isPreview) ...[
+            const SizedBox(width: 8),
+            Text(
+              '${_session.studiedCount}/${_questions.length}',
+              semanticsLabel: strings.studiedProgress(
+                _session.studiedCount,
+                _questions.length,
+              ),
+              style: theme.textTheme.labelMedium,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  bool _showsComparison(Question q) =>
+      q.questionType != QuestionType.flashcard &&
+      _session.answer(q) != null &&
+      (isPreview || _session.previous(q) != null || _scope is ReviewScope);
+
   Widget _buildPage(Question q, SettingsRepository settings) {
     final showAnswer = isPreview || _session.answer(q) != null;
     final flashcard = q.questionType == QuestionType.flashcard;
@@ -708,7 +900,25 @@ class _PracticeScreenState extends State<PracticeScreen> {
       reading: flashcard
           ? null
           : QuestionStem(question: q, imageBasePath: _session.imageBasePath),
-      questionBody: _buildQuestionBody(q, showAnswer),
+      questionBody: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _buildQuestionBody(q, showAnswer),
+          if (isPreview && _session.round == null)
+            AnswerHistory(
+              key: AppKeys.practiceHistory,
+              questionId: q.id,
+              load: () => _session.history(q),
+            )
+          else if (_showsComparison(q))
+            AnswerComparison(
+              key: AppKeys.practiceComparison,
+              answer: _session.answer(q)!,
+              expected: q.answerLabel,
+              previous: _session.previous(q),
+            ),
+        ],
+      ),
       explanation:
           _canExplain(q) &&
               (settings.showAnalysis ||
@@ -731,6 +941,9 @@ class _PracticeScreenState extends State<PracticeScreen> {
       );
     }
     if (q.choices.isEmpty) {
+      if (isPreview && _session.answer(q) == null) {
+        return Text(context.l10n.correctAnswer(q.answerLabel));
+      }
       return ClozeInputView(
         question: q,
         responses: _session.responses(q),

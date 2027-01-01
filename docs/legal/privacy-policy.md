@@ -1,69 +1,104 @@
-# Privacy Policy Template
+# GotIt Privacy Policy
 
-> **Status**: Template. Replace every bracketed placeholder and have the final
-> text reviewed by counsel before publishing to an app store. This document
-> describes the actual data behavior implemented by the application.
+> Draft for review before publication.
+
+This policy takes effect on the day GotIt first becomes publicly available
+on Google Play or the App Store, whichever comes first.
 
 ## 1. Who We Are
 
-GotIt is published by **[Company Legal Name]**, located at **[Address]**.
-Contact: **[privacy@example.com]**.
+This policy covers the GotIt study app for Android and iOS. The individual
+developer named on the app's store listing publishes GotIt. For privacy
+questions or a data request, email [me@hihusky.com](mailto:me@hihusky.com).
 
 ## 2. Data Stored on Your Device
 
-GotIt is local-first. The following data is stored only on your device unless
-you explicitly export it:
+GotIt saves the following data on your device to display questions, resume
+practice, calculate progress and keep your settings:
 
 - Imported question banks and package images.
-- Answer history, study sessions, archived test papers and results, and starred questions.
+- Practice rounds, drafts, answers, test papers, results and starred questions.
 - AI Tutor conversation history.
 - Application preferences.
 
-This data is stored in the application's private SQLite database and documents
-directory. Android cloud backup and device-to-device transfer are disabled. iOS
-Keychain credentials use the `first_unlock_this_device` accessibility class.
+GotIt uses private app storage, including a SQLite database. It does not
+require a GotIt account or sync your library with a GotIt server. Android
+cloud backup and device-to-device transfer are disabled for the app.
+Displaying a remote image in a question or chat can contact the image host.
+The host receives the image request and the network address used to make it.
 
 ## 3. AI Providers
 
-When you use the AI Tutor, the question context you enable, your prompt, and the
-conversation history are sent directly to the AI provider you configure
-(DeepSeek, OpenCode Go, Google AI Studio, OpenAI, or a custom gateway). The
-provider's own privacy policy and terms apply. GotIt does not operate an intermediary
-server and does not receive a copy of those requests.
+AI Tutor is optional. You can use all practice and test features without
+configuring AI. To use the tutor, choose a provider and enter your own API
+key under **Settings → AI Tutor**.
 
-API keys are stored only in the platform secure store (Android KeyStore / iOS
-Keychain). They are never written to preferences, backups, logs, or crash reports.
+Before sending your first message in a practice or test review screen,
+GotIt shows the provider and service address and asks for your permission.
+Entering an API key alone does not grant permission to share study content.
+If you agree, the provider receives your message, the conversation history,
+tutor instructions, the question details enabled in Settings and your answer
+and result when available. The service uses these to generate a response.
+GotIt sends the request directly to the service you configure.
+
+You can withdraw permission at any time by tapping the lock in the chat.
+GotIt will ask again before sending another message. Leaving the practice
+or test review screen or changing the provider, model or service address
+also ends permission.
+
+The provider handles data it already received according to its own policies.
+Contact the provider to request deletion of copies it holds.
+
+GotIt stores saved API keys in the device's secure storage and uses them
+to authenticate messages and connection tests with the configured service.
+To remove a saved key, select the provider under **Settings → AI Tutor**
+and clear the API key field.
 
 ## 4. Diagnostics
 
-By default, GotIt writes a size-capped local diagnostic log on your device. It
-contains error messages, stack traces, app version, platform, and database schema
-version. It does not contain API keys, prompts, question content, or backup data.
+GotIt keeps a size-limited log on your device to help investigate errors.
+GotIt does not automatically upload crash reports or send them to Sentry.
+It records error details, stack traces, app version, platform and database
+schema version. Older entries rotate out as the log grows. You can export
+diagnostics from **Settings → Data & Storage**. Review the log before sharing it.
 
-If the build is configured with a Sentry DSN, crash reports may be sent to
-Sentry. The same redaction rules apply. You can clear local diagnostics by
-clearing application data.
+If you choose to share a diagnostic log, you select the recipient using
+the system share sheet. You can cancel before sending.
 
 ## 5. Backups
 
-Backups are created only when you tap **Export Library Backup**. The archive
-contains your complete local library and is handed to the platform share sheet.
-GotIt does not upload it. You are responsible for where you store or share it.
+You can export one question bank with **Export bank and progress** or your
+whole library with **Export Library Backup**. Both archives include the
+selected content and its personal data, including answers, drafts, test
+records and AI Tutor conversations. The archive is unencrypted.
+
+Use the system share sheet to save or share the file. GotIt does not upload
+the archive itself. The destination you choose controls its copy. Keep the
+file private. Saved API keys and app settings are excluded.
 
 ## 6. Data Deletion
 
-**Settings → Data & Storage → Reset All Data** permanently deletes the local
-database and package assets. Uninstalling the application also removes its
-private data, subject to platform backup behavior (which is disabled for GotIt).
+Your study records stay on your device until you remove them. Deleting a
+question bank keeps submitted test papers and their images so you can still
+review them. Delete these separately from **Test History**.
 
-## 7. Children
+**Settings → Data & Storage → Reset All Data** clears local banks, test
+history, answers, conversations and package assets. It leaves app preferences,
+saved API keys and diagnostic logs in place. Remove exported files from
+the destinations where you saved them. Resetting does not remove copies
+already received by an AI service.
 
-GotIt is not directed at children under the age required by your jurisdiction.
-Do not import content that you do not have the right to use.
+## 7. Who GotIt Is For
+
+GotIt is designed for adults and teenagers aged 13 and older who are
+preparing for exams or studying independently. We do not target children
+under 13.
+
+If you choose to use AI Tutor, check your provider’s age and parental
+permission requirements before connecting. You can practice and take
+tests without connecting an AI service.
 
 ## 8. Changes
 
-We may update this policy when the application's data practices change. The
-effective date will be updated with the release.
-
-**Effective date**: [YYYY-MM-DD]
+We may update this policy when GotIt’s data practices change. We will state
+when each revised policy takes effect.

@@ -7,21 +7,31 @@ import 'package:gotit/core/state/library_state.dart';
 import 'package:provider/provider.dart';
 import 'package:gotit/data/database/app_database.dart';
 import 'package:gotit/data/models/book.dart';
+import 'package:gotit/data/models/practice_scope.dart';
 import 'package:gotit/data/models/question.dart';
 import 'package:gotit/data/models/study_session.dart';
 import 'package:gotit/data/models/user_answer.dart';
 import 'package:gotit/data/repositories/book_repository.dart';
+import 'package:gotit/data/repositories/practice_round_repository.dart';
 import 'package:gotit/data/repositories/question_repository.dart';
+import 'package:gotit/data/repositories/review_repository.dart';
+import 'package:gotit/data/repositories/settings_repository.dart';
 import 'package:gotit/data/repositories/study_session_repository.dart';
 import 'package:gotit/data/repositories/user_answer_repository.dart';
+import 'package:gotit/data/security/secret_store.dart';
 import 'package:gotit/domain/services/package_service.dart';
 import 'package:gotit/l10n/l10n.dart';
+import 'package:gotit/platform/app_capabilities.dart';
 import 'package:gotit/platform/app_paths.dart';
+import 'package:gotit/platform/file_dialog.dart';
+import 'package:gotit/ui/common/round_tile.dart';
+import 'package:gotit/ui/screens/practice/practice_screen.dart';
 import 'package:gotit/ui/screens/home/home_screen.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import '../support/app_harness.dart' show quietPreferences;
 import '../support/fixtures.dart';
 import '../support/selected_files_dialog.dart';
 import '../support/sqlite.dart';
@@ -34,12 +44,18 @@ void main() {
   late AppDatabase appDb;
   late Directory tmp;
   late BookRepository bookRepo;
-  late StudySessionRepository sessionRepo;
   late UserAnswerRepository userAnswerRepo;
   late PackageService packageService;
+  late SettingsRepository settings;
+  late PracticeRoundRepository rounds;
+  late ReviewRepository reviews;
 
   setUp(() async {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues(quietPreferences);
+    settings = SettingsRepository(
+      await SharedPreferences.getInstance(),
+      InMemorySecretStore(),
+    );
 
     tmp = Directory.systemTemp.createTempSync('gotit_home_test_');
     addTearDown(() {
@@ -58,7 +74,8 @@ void main() {
     appDb = AppDatabase.attach(db);
 
     bookRepo = BookRepository(appDb);
-    sessionRepo = StudySessionRepository(appDb);
+    rounds = PracticeRoundRepository(appDb);
+    reviews = ReviewRepository(appDb);
     userAnswerRepo = UserAnswerRepository(appDb);
     packageService = PackageService(
       paths: DirectoryAppPaths(tmp),
@@ -75,6 +92,7 @@ void main() {
     double textScale = 1.0,
     Locale? locale,
     Size? surface,
+    Listenable? refreshSignal,
   }) async {
     if (surface != null) {
       tester.view
@@ -83,28 +101,62 @@ void main() {
       addTearDown(tester.view.reset);
     }
     await tester.pumpWidget(
-      MaterialApp(
-        localizationsDelegates: appLocalizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        theme: AppTheme.lightTheme,
-        locale: locale,
-        builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context)
-              .copyWith(textScaler: TextScaler.linear(textScale)),
-          child: child!,
-        ),
-        home: ChangeNotifierProvider(
-          create: (_) => LibraryState(),
-          child: HomeScreen(
-            bookRepository: bookRepo,
-            sessionRepository: sessionRepo,
-            packageService: packageService,
-            userAnswerRepository: userAnswerRepo,
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: settings),
+          Provider<AppDatabase>.value(value: appDb),
+          Provider<AppCapabilities>.value(value: AppCapabilities.mobile),
+          Provider<AppPaths>.value(value: DirectoryAppPaths(tmp)),
+          Provider<FileDialogPort>.value(
+            value: PlatformFileDialog(useNativeDialogs: false),
+          ),
+        ],
+        child: MaterialApp(
+          localizationsDelegates: appLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          theme: AppTheme.lightTheme,
+          locale: locale,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: TextScaler.linear(textScale)),
+            child: child!,
+          ),
+          home: ChangeNotifierProvider(
+            create: (_) => LibraryState(),
+            child: HomeScreen(
+              bookRepository: bookRepo,
+              packageService: packageService,
+              userAnswerRepository: userAnswerRepo,
+              refreshSignal: refreshSignal,
+            ),
           ),
         ),
       ),
     );
     await tester.pumpAndSettle();
+  }
+
+  Future<void> seedBank(int id) async {
+    await bookRepo.insertBook(
+      Book(
+        id: id,
+        name: 'Bank $id',
+        sourceName: 'bank$id.ezp',
+        contentHash: 'bank$id',
+        totalQuestions: 2,
+        createdAt: 1,
+        updatedAt: 1,
+      ),
+    );
+    await QuestionRepository(appDb).insertQuestions([
+      for (final q in [1, 2])
+        multiSelectQuestion.copyWith(
+          id: id * 10 + q,
+          bookId: id,
+          nodeId: '',
+          content: 'Bank $id question $q',
+        ),
+    ]);
   }
 
   final count = find.byKey(AppKeys.homeBankCount);
@@ -228,14 +280,18 @@ void main() {
     expect(find.text('Question Banks'), findsNothing);
     expect(find.text('Computer Networks'), findsOneWidget);
     expect(find.text('5 chapters · 50 questions'), findsOneWidget);
-    expect(find.text('Not started'), findsOneWidget);
+    final card = find.byKey(AppKeys.bookCard(1));
     expect(
-      find.descendant(
-        of: find.byKey(AppKeys.bookCard(1)),
-        matching: find.byType(LinearProgressIndicator),
-      ),
-      findsOneWidget,
+      find.descendant(of: card, matching: find.byType(LinearProgressIndicator)),
+      findsNothing,
     );
+    expect(
+      find.descendant(of: card, matching: find.byType(Divider)),
+      findsNothing,
+    );
+    expect(tester.getSize(card).height, lessThan(100));
+    expect(find.text('Start'), findsNothing);
+    expect(find.text('Entire Question Bank'), findsNothing);
 
     // Verify semantic keys are mounted
     expect(find.byKey(AppKeys.bookCard(1)), findsOneWidget);
@@ -261,54 +317,46 @@ void main() {
   });
 
   testWidgets(
-    'Each book card displays its own compact progress without a hero card',
+    'A migrated bookmark resumes as round one without migration chrome',
     (tester) async {
-      final now = DateTime.now().millisecondsSinceEpoch;
       await tester.runAsync(() async {
-        await bookRepo.insertBook(
-          Book(
-            id: 1,
-            contentHash: 'os_201',
-            sourceName: 'os_201',
-            name: 'Operating Systems',
-            totalQuestions: 60,
-            totalNodes: 6,
-            createdAt: now,
-            updatedAt: now,
-          ),
-        );
-
-        await sessionRepo.saveSession(
-          StudySession(
-            bookId: 1,
-            mode: 'Practice',
-            currentIndex: 14,
-            totalQuestions: 60,
-            startTime: now - 3600000,
-            lastActiveTime: now,
-            isActive: true,
-          ),
+        await seedBank(1);
+        final paper = (await rounds.open(1, const BookScope()))!;
+        await rounds.savePosition(paper.round.id, 1);
+        await db.update(
+          'practice_rounds',
+          {'number': 0},
+          where: 'id = ?',
+          whereArgs: [paper.round.id],
         );
       });
-
       await pumpHomeScreen(tester);
-
-      // No separate Continue Learning hero card; progress lives on each card.
-      expect(find.text('CONTINUE LEARNING'), findsNothing);
-      expect(find.byKey(AppKeys.bookCard(1)), findsOneWidget);
-      expect(
-        find.descendant(
-          of: find.byKey(AppKeys.bookCard(1)),
-          matching: find.byType(LinearProgressIndicator),
-        ),
-        findsOneWidget,
-      );
-      expect(find.text('Not started'), findsOneWidget);
+      final card = find.byKey(AppKeys.bookCard(1));
+      expect(tester.getSize(card).height, lessThan(100));
+      expect(find.textContaining('Before upgrade'), findsNothing);
+      expect(find.textContaining('Just now'), findsNothing);
+      expect(find.text('Continue'), findsNothing);
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+      await tester.tap(find.byKey(AppKeys.bookQuickActions(1)));
+      await tester.pumpAndSettle();
+      expect(find.text('Entire Question Bank · Round 1'), findsOneWidget);
+      expect(find.textContaining('Before upgrade'), findsNothing);
+      await tester.tap(find.byKey(AppKeys.sheetClose));
+      await tester.pumpAndSettle();
+      await tester.runAsync(() async {
+        await tester.tap(card);
+        await tester.pump();
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+      });
+      await tester.pumpAndSettle();
+      expect(find.text('2 / 2'), findsOneWidget);
+      expect(find.text('Entire Question Bank · Round 1'), findsOneWidget);
+      expect((await tester.runAsync(() => rounds.list()))!.length, 1);
     },
   );
 
   testWidgets(
-    'Quick Actions bottom sheet opens on more_vert tap with all options',
+    'Quick actions offer practice, preview and details without deletion',
     (tester) async {
       final now = DateTime.now().millisecondsSinceEpoch;
       await tester.runAsync(() async {
@@ -336,11 +384,19 @@ void main() {
       expect(find.byKey(AppKeys.sheetStartPractice), findsOneWidget);
       expect(find.byKey(AppKeys.sheetPreviewFlashcards), findsOneWidget);
       expect(find.byKey(AppKeys.sheetViewDetails), findsOneWidget);
-      expect(find.byKey(AppKeys.sheetDeleteBook), findsOneWidget);
-      expect(find.text('Start Practice'), findsOneWidget);
-      expect(find.text('Preview Flashcards'), findsOneWidget);
+      expect(find.text('Preview'), findsNWidgets(3));
+      expect(find.text('Mistakes'), findsOneWidget);
+      expect(find.text('Starred'), findsOneWidget);
+      for (final key in [
+        AppKeys.sheetStartMistakes,
+        AppKeys.sheetStartStarred,
+      ]) {
+        final row = tester.widget<RoundTile>(find.byKey(key));
+        expect(row.onTap, isNull);
+        expect(row.onPreview, isNull);
+      }
       expect(find.text('View Details & Chapters'), findsOneWidget);
-      expect(find.text('Delete Question Bank'), findsOneWidget);
+      expect(find.textContaining('Delete'), findsNothing);
     },
   );
 
@@ -501,6 +557,196 @@ void main() {
     expect(find.text('2/2 studied · 1/1 correct (100%)'), findsOneWidget);
   });
 
+  testWidgets('filters combine bank search and live counts across banks', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      for (final id in [1, 2]) {
+        await seedBank(id);
+        await reviews.setStarred(id, id * 10 + 1, true);
+      }
+      await userAnswerRepo.saveUserAnswer(
+        1,
+        12,
+        const UserAnswer(isCorrect: false, answeredAt: 1),
+      );
+    });
+    await pumpHomeScreen(tester);
+    expect(find.text('Mistakes (1)'), findsOneWidget);
+    expect(find.text('Starred (2)'), findsOneWidget);
+    await tester.tap(find.byKey(AppKeys.reviewSegmentMistakes));
+    await tester.pumpAndSettle();
+    expect(find.byKey(AppKeys.bookCard(1)), findsOneWidget);
+    expect(find.byKey(AppKeys.bookCard(2)), findsNothing);
+    expectLibraryCount(tester, 2);
+
+    await tester.tap(find.byKey(AppKeys.homeSearchButton));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(AppKeys.homeSearchField), 'Bank 2');
+    await tester.pumpAndSettle();
+    expect(find.byKey(AppKeys.bookCard(2)), findsNothing);
+    expect(find.text('Starred (1)'), findsOneWidget);
+    await tester.tap(find.byKey(AppKeys.reviewSegmentStarred));
+    await tester.pumpAndSettle();
+    expect(find.byKey(AppKeys.bookCard(2)), findsOneWidget);
+    await tester.tap(find.byKey(AppKeys.homeCloseSearchButton));
+    await tester.pumpAndSettle();
+    expect(find.byKey(AppKeys.bookCard(1)), findsOneWidget);
+    expect(find.byKey(AppKeys.bookCard(2)), findsOneWidget);
+    expect(find.text('Starred (2)'), findsOneWidget);
+  });
+
+  testWidgets('a frozen round survives removing all live stars and refresh', (
+    tester,
+  ) async {
+    final refresh = ValueNotifier(0);
+    addTearDown(refresh.dispose);
+    late int roundId;
+    await tester.runAsync(() async {
+      await seedBank(1);
+      await rounds.open(1, const BookScope());
+      await reviews.setStarred(1, 11, true);
+      await reviews.setStarred(1, 12, true);
+      final paper = await rounds.open(1, const ReviewScope(ReviewSet.starred));
+      roundId = paper!.round.id;
+      await rounds.submit(
+        roundId,
+        const UserAnswer(
+          bookId: 1,
+          questionId: 11,
+          responses: ['A'],
+          isCorrect: false,
+          answeredAt: 1,
+        ),
+      );
+    });
+    await pumpHomeScreen(tester, refreshSignal: refresh);
+    expect(find.text('Starred · Round 1'), findsOneWidget);
+    expect(find.text('1 / 2 completed'), findsOneWidget);
+    await tester.tap(find.byKey(AppKeys.reviewSegmentStarred));
+    await tester.pumpAndSettle();
+    await tester.runAsync(() async {
+      await reviews.setStarred(1, 11, false);
+      await reviews.setStarred(1, 12, false);
+    });
+    refresh.value++;
+    await tester.pumpAndSettle();
+    expect(find.text('Starred (0)'), findsOneWidget);
+    expect(find.text('1 / 2 completed'), findsOneWidget);
+    await tester.tap(find.byKey(AppKeys.bookQuickActions(1)));
+    await tester.pumpAndSettle();
+    final row = tester.widget<RoundTile>(find.byKey(AppKeys.sheetStartStarred));
+    expect(row.onTap, isNotNull);
+    expect(row.actionLabel, 'Continue');
+    expect(row.onPreview, isNull);
+    expect(row.total, 2);
+    expect(row.progress.studiedCount, 1);
+    // Returning from another tab can change live stars while this sheet
+    // remains on the Library navigator. The frozen total stays the same.
+    await tester.runAsync(() => reviews.setStarred(1, 11, true));
+    refresh.value++;
+    await tester.pumpAndSettle();
+    final updated = tester.widget<RoundTile>(
+      find.byKey(AppKeys.sheetStartStarred),
+    );
+    expect(updated.onPreview, isNotNull);
+    expect(updated.total, 2);
+    expect(updated.progress.studiedCount, 1);
+    await tester.tap(find.byKey(AppKeys.sheetClose));
+    await tester.pumpAndSettle();
+    await tester.runAsync(() async {
+      await tester.tap(find.byKey(AppKeys.bookCard(1)));
+      await tester.pump();
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    });
+    await tester.pumpAndSettle();
+    final screen = tester.widget<PracticeScreen>(find.byType(PracticeScreen));
+    expect(screen.roundId, roundId);
+    expect(screen.scope, const ReviewScope(ReviewSet.starred));
+  });
+
+  testWidgets('a completed paper offers the next round without starting it', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      await seedBank(1);
+      final paper = await rounds.open(1, const BookScope());
+      for (final id in paper!.questionIds) {
+        await rounds.submit(
+          paper.round.id,
+          UserAnswer(
+            bookId: 1,
+            questionId: id,
+            responses: const ['A'],
+            isCorrect: false,
+            answeredAt: 1,
+          ),
+        );
+      }
+    });
+    await pumpHomeScreen(tester);
+    final strings = tester.element(find.byKey(AppKeys.bookCard(1))).l10n;
+    final expected = '${strings.wholeBook} · ${strings.roundNumber(2)}';
+    expect(find.text(strings.startRoundNumber(2)), findsOneWidget);
+    expect(find.text(strings.roundNew), findsNothing);
+    await tester.tap(find.byKey(AppKeys.bookQuickActions(1)));
+    await tester.pumpAndSettle();
+    final all = tester.widget<RoundTile>(
+      find.byKey(AppKeys.sheetStartPractice),
+    );
+    expect(all.label, expected);
+    expect(all.actionLabel, strings.roundNew);
+    final mistakes = tester.widget<RoundTile>(
+      find.byKey(AppKeys.sheetStartMistakes),
+    );
+    expect(mistakes.actionLabel, strings.homeRoundStart);
+    expect(find.text('0 / 2 completed'), findsNothing);
+    expect(await tester.runAsync(() => rounds.list(active: true)), isEmpty);
+  });
+
+  testWidgets('preview offers corrected mistakes and never creates a round', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      await seedBank(1);
+      for (final correct in [false, true]) {
+        await userAnswerRepo.saveUserAnswer(
+          1,
+          11,
+          UserAnswer(
+            responses: correct ? const ['A', 'C'] : const ['B'],
+            isCorrect: correct,
+            answeredAt: 1,
+          ),
+        );
+      }
+    });
+    await pumpHomeScreen(tester);
+    expect(find.text('Mistakes (0)'), findsOneWidget);
+    await tester.tap(find.byKey(AppKeys.bookQuickActions(1)));
+    await tester.pumpAndSettle();
+    final row = tester.widget<RoundTile>(
+      find.byKey(AppKeys.sheetStartMistakes),
+    );
+    expect(row.onTap, isNull);
+    expect(row.onPreview, isNotNull);
+    await tester.runAsync(() async {
+      await tester.tap(find.byKey(AppKeys.sheetPreviewMistakes));
+      await tester.pump();
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    });
+    await tester.pumpAndSettle();
+    final screen = tester.widget<PracticeScreen>(find.byType(PracticeScreen));
+    expect(screen.mode, StudySessionRepository.modePreview);
+    expect(screen.scope, const ReviewScope(ReviewSet.mistakes));
+    expect(screen.roundId, isNull);
+    expect(find.textContaining('Bank 1 question 1'), findsWidgets);
+    expect(await tester.runAsync(() => rounds.list()), isEmpty);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.byKey(AppKeys.sheetViewDetails), findsOneWidget);
+  });
+
   group('library lays out at large text on a compact phone (ADR-0010)', () {
     for (final locale in const [Locale('en'), Locale('zh')]) {
       final variant = '${locale.languageCode} @ ${maxSupportedTextScale}x';
@@ -515,6 +761,54 @@ void main() {
         expectLibraryCount(tester, 0);
       });
 
+      testWidgets('round drawer and filters remain reachable ($variant)', (
+        tester,
+      ) async {
+        await tester.runAsync(() async {
+          await seedBank(1);
+          await reviews.setStarred(1, 11, true);
+          await rounds.open(1, const ReviewScope(ReviewSet.starred));
+        });
+        await pumpHomeScreen(
+          tester,
+          textScale: maxSupportedTextScale,
+          locale: locale,
+          surface: compactPhoneSize,
+        );
+        for (final key in [
+          AppKeys.homeFilterAll,
+          AppKeys.reviewSegmentMistakes,
+          AppKeys.reviewSegmentStarred,
+        ]) {
+          final control = find.byKey(key);
+          expect(
+            tester.getSize(control).shortestSide,
+            greaterThanOrEqualTo(48),
+          );
+        }
+        final more = find.byKey(AppKeys.bookQuickActions(1));
+        await tester.ensureVisible(more);
+        await tester.pumpAndSettle();
+        await tester.tap(more);
+        await tester.pumpAndSettle();
+        for (final key in [
+          AppKeys.sheetClose,
+          AppKeys.sheetPreviewFlashcards,
+          AppKeys.sheetPreviewMistakes,
+          AppKeys.sheetPreviewStarred,
+          AppKeys.sheetViewDetails,
+          AppKeys.sheetExportBank,
+        ]) {
+          final control = find.byKey(key);
+          await tester.ensureVisible(control);
+          await tester.pumpAndSettle();
+          expect(control.hitTestable(), findsOneWidget);
+          expect(
+            tester.getSize(control).shortestSide,
+            greaterThanOrEqualTo(48),
+          );
+        }
+      });
       testWidgets('bookshelf with a long title ($variant)', (tester) async {
         await tester.runAsync(
           () => bookRepo.insertBook(

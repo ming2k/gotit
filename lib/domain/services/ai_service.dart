@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart' show Listenable;
 import 'package:http/http.dart' as http;
 
@@ -32,6 +33,16 @@ class AiRequestException extends AiException {
 
 class AiTimeoutException extends AiException {
   const AiTimeoutException(super.message);
+}
+
+/// Show the network origin only. Custom gateway paths, user info and query
+/// parameters may be private, but a change to any of them invalidates consent.
+final class AiTutorRecipient {
+  const AiTutorRecipient._(this.provider, this.origin, this._route);
+
+  final String provider;
+  final String origin;
+  final Digest _route;
 }
 
 /// Streaming AI client with explicit ownership, timeouts, and cancellation.
@@ -102,6 +113,65 @@ class AiService {
   /// Human-readable name of the provider the next request will be sent to.
   String get providerDisplayName =>
       AiProviderCatalog.providerName(_settings.aiProvider);
+
+  String _streamEndpoint() {
+    var baseUrl = _settings.aiBaseUrl.trim();
+    if (baseUrl.isEmpty) {
+      baseUrl = AiProviderCatalog.resolve(_settings.aiProvider).defaultBaseUrl;
+    }
+    if (baseUrl.endsWith('/')) {
+      baseUrl = baseUrl.substring(0, baseUrl.length - 1);
+    }
+    return _settings.aiProtocol.buildStreamEndpoint(
+      baseUrl: baseUrl,
+      model: _settings.aiModel,
+    );
+  }
+
+  AiTutorRecipient? get recipient {
+    if (!isConfigured) return null;
+    final endpoint = Uri.tryParse(_streamEndpoint());
+    if (endpoint == null ||
+        endpoint.host.isEmpty ||
+        (endpoint.scheme != 'https' && endpoint.scheme != 'http')) {
+      return null;
+    }
+    final route = jsonEncode([
+      _settings.aiProvider,
+      _settings.aiModel,
+      _settings.aiProtocol.id,
+      endpoint.toString(),
+    ]);
+    return AiTutorRecipient._(
+      providerDisplayName,
+      endpoint.origin,
+      sha256.convert(utf8.encode(route)),
+    );
+  }
+
+  // One practice or test review screen owns this service across all its
+  // questions. Never persist consent or infer it from a saved API key.
+  AiTutorRecipient? _consent;
+  AiTutorRecipient? get consent => _consent;
+  bool get canSendToTutor =>
+      _consent != null && _consent!._route == recipient?._route;
+
+  bool allowSharing(AiTutorRecipient shown) {
+    if (shown._route != recipient?._route) return false;
+    if (_consent == null) _settings.addListener(_checkConsent);
+    _consent = shown;
+    return true;
+  }
+
+  void _checkConsent() {
+    if (!canSendToTutor) revokeSharing();
+  }
+
+  void revokeSharing() {
+    if (_consent == null) return;
+    _consent = null;
+    _settings.removeListener(_checkConsent);
+  }
 
   bool get includesStem => _settings.aiContextIncludeStem;
 
@@ -220,18 +290,7 @@ class AiService {
         return;
       }
 
-      var baseUrl = _settings.aiBaseUrl.trim();
-      if (baseUrl.isEmpty) {
-        baseUrl = providerDef.defaultBaseUrl;
-      }
-      if (baseUrl.endsWith('/')) {
-        baseUrl = baseUrl.substring(0, baseUrl.length - 1);
-      }
-
-      final endpoint = protocol.buildStreamEndpoint(
-        baseUrl: baseUrl,
-        model: model,
-      );
+      final endpoint = _streamEndpoint();
       final headers = _buildHeaders(
         provider: providerDef,
         protocol: protocol,
@@ -254,6 +313,7 @@ class AiService {
       );
 
       final request = http.Request('POST', Uri.parse(endpoint))
+        ..followRedirects = false
         ..headers.addAll(headers)
         ..body = body;
 
@@ -480,6 +540,7 @@ class AiService {
   }
 
   void dispose() {
+    revokeSharing();
     _injectedClient?.close();
   }
 }

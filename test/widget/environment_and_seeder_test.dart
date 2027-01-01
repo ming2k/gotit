@@ -13,7 +13,6 @@ import 'package:provider/provider.dart';
 import 'package:gotit/data/database/app_database.dart';
 import 'package:gotit/data/models/book.dart';
 import 'package:gotit/data/repositories/book_repository.dart';
-import 'package:gotit/data/repositories/study_session_repository.dart';
 import 'package:gotit/data/repositories/user_answer_repository.dart';
 import 'package:gotit/dev/dev_demo_seeder.dart';
 import 'package:gotit/domain/services/backup_service.dart';
@@ -28,6 +27,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../support/sqlite.dart';
+import '../support/test_app.dart';
 
 Uint8List _buildDemoArchive(String title) {
   final data = jsonEncode({
@@ -125,7 +125,6 @@ void main() {
   late AppDatabase appDb;
   late Directory tmp;
   late BookRepository bookRepo;
-  late StudySessionRepository sessionRepo;
   late UserAnswerRepository userAnswerRepo;
   late PackageService packageService;
 
@@ -142,7 +141,6 @@ void main() {
     );
     appDb = AppDatabase.attach(db);
     bookRepo = BookRepository(appDb);
-    sessionRepo = StudySessionRepository(appDb);
     userAnswerRepo = UserAnswerRepository(appDb);
     packageService = PackageService(
       paths: DirectoryAppPaths(tmp),
@@ -168,7 +166,34 @@ void main() {
       expect(env.demoSeederFactory, isNull);
       expect(env.practiceTutorFactory, isNull);
       expect(env.supportsDemoData, isFalse);
+      expect(env.developmentDsn, isEmpty);
     });
+
+    test(
+      'prod writes diagnostics locally even with a build-time DSN',
+      () async {
+        const env = AppEnvironment.prod();
+        final root = await Directory.systemTemp.createTemp(
+          'gotit_diagnostics_',
+        );
+        addTearDown(() => root.delete(recursive: true));
+        final reporter = await createCrashReporter(
+          const CrashContext(
+            appVersion: 'test',
+            buildNumber: '1',
+            schemaVersion: AppDatabase.schemaVersion,
+            platform: 'test',
+          ),
+          paths: DirectoryAppPaths(root),
+          developmentDsn: env.developmentDsn,
+        );
+        addTearDown(reporter.dispose);
+        expect(reporter, isA<LocalCrashReporter>());
+        reporter.recordError(StateError('offline'), null);
+        final log = await reporter.diagnosticsFile();
+        expect(await log!.readAsString(), contains('offline'));
+      },
+    );
 
     test('dev environment exposes seeder and development settings', () {
       final seeder = _SpyDemoSeeder();
@@ -178,8 +203,7 @@ void main() {
       expect(env.appTitle, 'GotIt Dev');
       expect(env.exposeErrorDetails, isTrue);
       expect(env.supportsDemoData, isTrue);
-      expect(env.supportsDemoData, isTrue);
-      expect(env.sentryEnvironment, 'development');
+      expect(env.developmentDsn, isEmpty);
     });
 
     test('prod entrypoint and production modules do not import dev code', () {
@@ -316,7 +340,6 @@ void main() {
                 create: (_) => LibraryState(),
                 child: HomeScreen(
                   bookRepository: bookRepo,
-                  sessionRepository: sessionRepo,
                   packageService: packageService,
                   userAnswerRepository: userAnswerRepo,
                 ),
@@ -347,7 +370,6 @@ void main() {
                 create: (_) => LibraryState(),
                 child: HomeScreen(
                   bookRepository: bookRepo,
-                  sessionRepository: sessionRepo,
                   packageService: packageService,
                   userAnswerRepository: userAnswerRepo,
                   demoSeeder: spy,
@@ -371,6 +393,45 @@ void main() {
       },
     );
 
+    for (final locale in AppLocalizations.supportedLocales) {
+      testWidgets('startup explains recovery without exposing data ($locale)', (
+        tester,
+      ) async {
+        final strings = lookupAppLocalizations(locale);
+        final failures = <Object, String>{
+          DatabaseVersionTooNew(6, 5): strings.startupUpdateRequired,
+          const DatabaseRecoveryRequired(): strings.startupRecoveryRequired,
+          const BackupException(
+            '/private/quiz.db.pre-restore',
+            kind: BackupFailure.recoveryRequired,
+          ): strings.startupRecoveryRequired,
+          const FileSystemException(
+            'write failed',
+            '/private/data/user/quiz.db',
+            OSError('Disk full', 28),
+          ): strings.startupStorageFull,
+          StateError('unavailable'): strings.startupMessage,
+        };
+        for (final entry in failures.entries) {
+          await pumpLocalized(
+            tester,
+            StartupFailureScreen(error: entry.key, onRetry: () async {}),
+            surface: compactPhoneSize,
+            textScale: maxSupportedTextScale,
+            locale: locale,
+          );
+          await tester.pumpAndSettle();
+          expect(find.text(entry.value), findsOneWidget);
+          expect(find.textContaining('/private/'), findsNothing);
+          final retry = find.byKey(AppKeys.startupRetryButton);
+          await tester.ensureVisible(retry);
+          await tester.pumpAndSettle();
+          expect(retry.hitTestable(), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        }
+      });
+    }
+
     testWidgets('failed library recovery can be retried repeatedly', (
       tester,
     ) async {
@@ -390,7 +451,9 @@ void main() {
       expect(find.byKey(AppKeys.startupContinueWithoutAiButton), findsNothing);
       final retry = find.byKey(AppKeys.startupRetryButton);
       final l10n = tester.element(retry).l10n;
-      expect(find.text(l10n.backupRecoveryRequired), findsOneWidget);
+      expect(find.text(l10n.startupRecoveryRequired), findsOneWidget);
+      expect(find.text(l10n.backupRecoveryRequired), findsNothing);
+      expect(find.textContaining('me@hihusky.com'), findsOneWidget);
       for (var i = 0; i < 2; i++) {
         await tester.tap(retry);
         await tester.pump();

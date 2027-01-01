@@ -83,7 +83,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Library'), findsNWidgets(2));
-    expect(find.text('Review'), findsOneWidget);
+    expect(find.text('Review'), findsNothing);
+    expect(find.byType(NavigationDestination), findsNWidgets(3));
     expect(find.text('Records'), findsNothing);
     expect(find.text('Collections'), findsNothing);
     expect(find.text('Settings'), findsOneWidget);

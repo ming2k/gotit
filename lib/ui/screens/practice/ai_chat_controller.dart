@@ -63,7 +63,10 @@ class AiChatController extends ChangeNotifier {
     UserAnswer? answer,
   }) async {
     final id = _sessionId;
-    if (_disposed || busy || id == null || !service.isConfigured) return false;
+    if (_disposed || busy || id == null || !service.canSendToTutor) {
+      return false;
+    }
+    final consent = service.consent;
     final lastUser = _messages.lastIndexWhere((m) => m.isUser);
     if (text == null && lastUser < 0) return false;
     _stopRequested = false;
@@ -94,6 +97,12 @@ class AiChatController extends ChangeNotifier {
         return true;
       }
       notifyListeners();
+      // A setting can change while the user message is being written.
+      // A newer approval in another drawer cannot authorize this turn.
+      if (!service.canSendToTutor || consent != service.consent) {
+        await _finish(error: l10n.aiConsentChanged);
+        return true;
+      }
       _subscription = service
           .streamChatEvents(
             question: question,

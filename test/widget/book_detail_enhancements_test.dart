@@ -135,10 +135,12 @@ void main() {
     await harness.pump(tester, const BookDetailScreen(bookId: 1));
     await tester.pumpAndSettle();
 
+    await tester.tap(find.byKey(AppKeys.bookDetailChaptersTab));
+    await tester.pumpAndSettle();
     // Parent chapter n1 rolls up Q1 (direct, correct) + Q3 (child n1_a, wrong).
     expect(find.text('2/4 answered · 50% correct'), findsOneWidget);
     // Untouched chapter n2 keeps simple question count.
-    expect(find.text('1 questions'), findsOneWidget);
+    expect(find.text('1 question'), findsOneWidget);
 
     // Expand n1 to inspect child n1_a's own progress.
     await tester.tap(find.byKey(AppKeys.bookDetailNodeTile('n1')));
@@ -164,14 +166,46 @@ void main() {
         await tester.tap(find.byKey(AppKeys.bookDetailSearchButton));
         await tester.pumpAndSettle();
 
-        // Literal % in explanation must not match every question as a wildcard.
+        // Default scope checks stems and choices, keeping explanations off.
+        final stemChip = tester.widget<FilterChip>(
+          find.byKey(AppKeys.questionSearchScope('stem')),
+        );
+        final choicesChip = tester.widget<FilterChip>(
+          find.byKey(AppKeys.questionSearchScope('choices')),
+        );
+        final explanationChip = tester.widget<FilterChip>(
+          find.byKey(AppKeys.questionSearchScope('explanation')),
+        );
+        expect(stemChip.selected, isTrue);
+        expect(choicesChip.selected, isTrue);
+        expect(explanationChip.selected, isFalse);
+
+        // Literal % lives only in Q3's explanation: excluded by default,
+        // surfaced via "Also search explanations", and never acts as wildcard.
         await tester.enterText(
           find.byKey(AppKeys.bookDetailSearchField),
           '100%',
         );
         await tester.pumpAndSettle();
+        expect(find.byKey(AppKeys.bookDetailSearchResult(3)), findsNothing);
+        final includeExplanation = find.byKey(
+          AppKeys.questionSearchIncludeExplanation,
+        );
+        expect(includeExplanation, findsOneWidget);
+        await tester.ensureVisible(includeExplanation);
+        await tester.pumpAndSettle();
+        await tester.tap(includeExplanation);
+        await tester.pumpAndSettle();
         expect(find.byKey(AppKeys.bookDetailSearchResult(3)), findsOneWidget);
         expect(find.byKey(AppKeys.bookDetailSearchResult(1)), findsNothing);
+
+        // Choice-only match shows contextual snippet and matched-field indicator.
+        await tester.enterText(
+          find.byKey(AppKeys.bookDetailSearchField),
+          'Ethane',
+        );
+        await tester.pumpAndSettle();
+        expect(find.byKey(AppKeys.bookDetailSearchResult(5)), findsOneWidget);
 
         // Multiple matches expose "Practice matching" and single-item jump.
         await tester.enterText(

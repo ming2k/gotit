@@ -79,7 +79,7 @@ class StudySessionRepository {
     return result;
   }
 
-  /// The practice session the app reopens on launch.
+  /// Last legacy practice bookmark. New launches use the round repository.
   Future<StudySession?> getMostRecentPracticeSession() async {
     final db = await _db.database;
     final rows = await db.rawQuery(

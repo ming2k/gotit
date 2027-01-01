@@ -5,10 +5,37 @@ import 'package:flutter/widgets.dart';
 /// Ensures deterministic widget tree reconciliation, automated testing
 /// (`WidgetTester.find.byKey`, integration tests), and reliable DevTools inspection.
 abstract final class AppKeys {
+  static const bookDetailActiveTab = Key('book_detail_active_tab');
+  static const bookDetailChaptersTab = Key('book_detail_chapters_tab');
+  static const bookDetailHistoryTab = Key('book_detail_history_tab');
+  static const roundAllMistakes = Key('round_all_mistakes');
+  static const roundNew = Key('round_new');
+  static const roundEnd = Key('round_end');
+  static const roundRepeat = Key('round_repeat');
+  static const roundRetry = Key('round_retry');
+  static const roundReview = Key('round_review');
+  static ValueKey<String> roundTile(int id) => ValueKey('round_tile_$id');
+  static ValueKey<String> roundPreview(int id) => ValueKey('round_preview_$id');
+  static ValueKey<String> roundActions(int id) => ValueKey('round_actions_$id');
+
+  static const practiceRoundLabel = Key('current_round_label');
+  static const practiceComparison = Key('practice_comparison');
+  static const practiceHistory = Key('practice_history');
+  static ValueKey<String> practiceAttempt(String id) =>
+      ValueKey('practice_attempt_$id');
+  static const practiceHistoryRetry = Key('practice_history_retry');
+
+  static const homeFilterAll = Key('home_filter_all');
+  static const sheetClose = Key('sheet_close');
+  static const sheetExportBank = Key('sheet_export_bank');
+  static const sheetStartMistakes = Key('sheet_start_mistakes');
+  static const sheetStartStarred = Key('sheet_start_starred');
+  static const sheetPreviewMistakes = Key('sheet_preview_mistakes');
+  static const sheetPreviewStarred = Key('sheet_preview_starred');
+
   // ── Navigation & Main Shell ──────────────────────────────────────────────
   static const mainNavigationBar = Key('main_navigation_bar');
   static const navLibrary = Key('nav_destination_library');
-  static const navReview = Key('nav_destination_review');
   static const navTest = Key('nav_destination_test');
   static const navSettings = Key('nav_destination_settings');
 
@@ -27,6 +54,7 @@ abstract final class AppKeys {
   static const libraryProgress = Key('library_progress');
   static const libraryCancel = Key('library_cancel');
   static const libraryResultClose = Key('library_result_close');
+  static const backupRetry = Key('backup_retry');
 
   static ValueKey<String> bookCard(int bookId) => ValueKey('book_card_$bookId');
   static ValueKey<String> bookQuickActions(int bookId) =>
@@ -36,12 +64,10 @@ abstract final class AppKeys {
   static const sheetStartPractice = Key('sheet_start_practice');
   static const sheetPreviewFlashcards = Key('sheet_preview_flashcards');
   static const sheetViewDetails = Key('sheet_view_details');
-  static const sheetDeleteBook = Key('sheet_delete_book');
 
   // ── Book Detail Screen ───────────────────────────────────────────────────
   static const bookDetailPracticeButton = Key('book_detail_practice_button');
   static const bookDetailPreviewButton = Key('book_detail_preview_button');
-  static const bookDetailResumeButton = Key('book_detail_resume_button');
   static const bookDetailSearchButton = Key('book_detail_search_button');
   static const bookDetailSearchField = Key('book_detail_search_field');
   static const bookDetailClearSearchButton = Key(
@@ -55,8 +81,14 @@ abstract final class AppKeys {
   );
   static ValueKey<String> bookDetailSearchResult(int questionId) =>
       ValueKey('book_detail_search_result_$questionId');
+  static ValueKey<String> questionSearchScope(String field) =>
+      ValueKey('question_search_scope_$field');
+  static const questionSearchIncludeExplanation = Key(
+    'question_search_include_explanation',
+  );
   static const bookDetailMoreMenu = Key('book_detail_more_menu');
-  static const bookDetailResetAnswers = Key('book_detail_reset_answers');
+  static const bookDetailNewRound = Key('book_detail_new_round');
+  static const bookDetailExportBank = Key('book_detail_export_bank');
   static const bookDetailClearRecords = Key('book_detail_clear_records');
   static const bookDetailDeleteBook = Key('book_detail_delete_book');
   static const bookDetailChaptersTree = Key('book_detail_chapters_tree');
@@ -70,6 +102,8 @@ abstract final class AppKeys {
       ValueKey('book_detail_node_expand_icon_$nodeId');
 
   // ── Practice Screen ──────────────────────────────────────────────────────
+  static const practiceSearchButton = Key('practice_search_button');
+  static const practiceMoreMenu = Key('practice_more_menu');
   static const practiceChaptersButton = Key('practice_chapters_button');
   static const practiceOverviewButton = Key('practice_overview_button');
   static const practiceSummary = Key('practice_summary');
@@ -117,6 +151,7 @@ abstract final class AppKeys {
   static const aiChatLiveReply = Key('ai_chat_live_reply');
   static const aiChatTurnStatus = Key('ai_chat_turn_status');
   static const aiChatRetryButton = Key('ai_chat_retry_button');
+  static const aiConsentRevoke = Key('ai_consent_revoke');
   static const aiChatOpenSettingsButton = Key('ai_chat_open_settings_button');
   static ValueKey<String> aiChatSuggestion(String id) =>
       ValueKey('ai_chat_suggestion_$id');
@@ -163,11 +198,9 @@ abstract final class AppKeys {
   );
   static const testFinishButton = Key('test_finish_button');
 
-  // ── Review Screen ────────────────────────────────────────────────────────
+  // ── Library filters ────────────────────────────────────────────────────────
   static const reviewSegmentMistakes = Key('review_segment_mistakes');
   static const reviewSegmentStarred = Key('review_segment_starred');
-  static ValueKey<String> reviewBookTile(int bookId) =>
-      ValueKey('review_book_tile_$bookId');
 
   // ── Practice Modal Sheets (Node Picker, Overview) ────────────────────────
   static const nodePickerCloseButton = Key('node_picker_close_button');
@@ -181,11 +214,35 @@ abstract final class AppKeys {
   static ValueKey<String> overviewItem(int index) =>
       ValueKey('overview_item_$index');
 
+  static const practiceSearchSheet = Key('practice_search_sheet');
+  static const practiceSearchField = Key('practice_search_field');
+  static const practiceClearSearchButton = Key('practice_clear_search_button');
+  static const practiceSearchCloseButton = Key('practice_search_close_button');
+  static ValueKey<String> practiceSearchResult(int questionId) =>
+      ValueKey('practice_search_result_$questionId');
+  static const practiceSearchPeekBackButton = Key(
+    'practice_search_peek_back_button',
+  );
+  static const practiceSearchPeekRevealButton = Key(
+    'practice_search_peek_reveal_button',
+  );
+  static const practiceSearchPeekJumpButton = Key(
+    'practice_search_peek_jump_button',
+  );
+
   // ── Settings Hub ─────────────────────────────────────────────────────────
   static const settingsTileAppearance = Key('settings_tile_appearance');
   static const settingsTilePractice = Key('settings_tile_practice');
   static const settingsTileAiTutor = Key('settings_tile_ai_tutor');
   static const settingsTileData = Key('settings_tile_data');
+  static const settingsTilePrivacy = Key('settings_tile_privacy');
+  static const privacyScreen = Key('privacy_screen');
+  static const privacyDevice = Key('privacy_device');
+  static const privacyBackup = Key('privacy_backup');
+  static const privacyAi = Key('privacy_ai');
+  static const privacyKeys = Key('privacy_keys');
+  static const privacyDiagnostics = Key('privacy_diagnostics');
+  static const privacyDeletion = Key('privacy_deletion');
 
   // ── Settings: Appearance ─────────────────────────────────────────────────
   static const themeModeSystem = Key('theme_mode_system');

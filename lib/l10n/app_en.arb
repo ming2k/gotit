@@ -32,7 +32,7 @@
   "sectionDisplayError": "This section could not be displayed.",
   "navLibrary": "Library",
   "navSettings": "Settings",
-  "searchBooksHint": "Search books...",
+  "searchQuestionBanksHint": "Search question banks…",
   "searchTooltip": "Search",
   "closeSearchTooltip": "Close search",
   "importPackageTooltip": "Import Package",
@@ -76,22 +76,6 @@
   "quickActions": "Quick Actions",
   "importingPackage": "Importing Package",
   "deleteQuestionBank": "Delete Question Bank",
-  "deleteBookAllProgress": "Delete “{name}”, its practice data and unfinished tests? Submitted tests and their resources will be kept.",
-  "@deleteBookAllProgress": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "deleteBookSimple": "Delete “{name}”, its practice data and unfinished tests? Submitted tests and their resources will be kept.",
-  "@deleteBookSimple": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
   "loadDemoBanks": "Load 7 Built-in Demo Banks",
   "importFromFile": "Import from File (.ezp)",
   "readyToPractice": "Ready to Practice",
@@ -143,9 +127,9 @@
   "viewDetailsChapters": "View Details & Chapters",
   "resumePractice": "Resume Practice",
   "startPractice": "Start Practice",
-  "previewFlashcards": "Preview Flashcards",
-  "previewFlashcardsSubtitle": "Browse questions, formulations, and answers freely",
-  "questionsChaptersInline": "Total {questions} Questions • {chapters} Chapters",
+  "previewQuestions": "Preview Questions",
+  "previewQuestionsSubtitle": "View answers without changing your progress",
+  "questionsChaptersInline": "{questions, plural, =1{1 question} other{{questions} questions}} · {chapters, plural, =1{1 chapter} other{{chapters} chapters}}",
   "@questionsChaptersInline": {
     "placeholders": {
       "questions": {
@@ -156,12 +140,12 @@
       }
     }
   },
-  "learningOverview": "Learning Overview",
+  "learningOverview": "Bank and chapter progress",
   "answered": "Answered",
   "accuracy": "Accuracy",
   "chaptersSections": "Chapters & Sections",
   "noChapters": "No chapters available.",
-  "questionCount": "{count} questions",
+  "questionCount": "{count, plural, =1{1 question} other{{count} questions}}",
   "@questionCount": {
     "placeholders": {
       "count": {
@@ -171,11 +155,11 @@
   },
   "practiceAllChapter": "Practice All Chapter Questions",
   "clearStudyRecords": "Clear Study Records",
-  "clearRecordsMessage": "Clear all answers, practice positions, test history and AI chats for this book? Starred questions are kept. This cannot be undone.",
+  "clearRecordsMessage": "Clear all practice rounds, answers, drafts, test history and AI chats for this question bank? Starred questions are kept. This cannot be undone.",
   "clearRecords": "Clear Records",
-  "deleteBook": "Delete Book",
-  "deleteBookAllData": "Delete “{name}”, its practice data and unfinished tests? Submitted tests and their resources will be kept.",
-  "@deleteBookAllData": {
+  "confirmDeletion": "Confirm Deletion",
+  "deleteQuestionBankMessage": "Deleting “{name}” removes its practice records, starred questions, AI chats and unfinished tests. Submitted tests and their resources are kept. This cannot be undone.",
+  "@deleteQuestionBankMessage": {
     "placeholders": {
       "name": {
         "type": "String"
@@ -196,18 +180,21 @@
   "chapters": "Chapters",
   "overview": "Overview",
   "resetThisQuestion": "Reset this question",
-  "resetAllQuestions": "Reset all practice answers",
-  "resetAllQuestionsTitle": "Reset all practice answers?",
-  "resetAllQuestionsMessage": "Clear every practice answer in “{name}”? Practice positions, stars, tests and AI chats will be kept. This cannot be undone.",
-  "@resetAllQuestionsMessage": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
   "showExplanationAnalysis": "Show Explanation & Analysis",
   "aiTutor": "AI Tutor",
+  "aiConsentTitle": "Share with a third-party AI?",
+  "aiConsentMessage": "{provider}\n{origin}\n\nTo answer you, this service receives your message, this chat’s history, tutor instructions, the question details enabled in Settings, and your answer and result when available. Your API key authenticates each request. The provider’s privacy policy applies.\n\nPermission lasts until you leave practice or test review. Tap the lock to withdraw it sooner.",
+  "@aiConsentMessage": {
+    "placeholders": {
+      "provider": {"type": "String"},
+      "origin": {"type": "String"}
+    }
+  },
+  "aiConsentSend": "Allow and send",
+  "aiConsentRevoke": "Withdraw AI sharing permission",
+  "aiConsentRevoked": "Permission withdrawn. You’ll be asked again before sending.",
+  "aiConsentInvalidTarget": "Check the AI service address in Settings before sending.",
+  "aiConsentChanged": "Sharing settings changed. Nothing was sent. Retry to review the recipient.",
   "overviewProgress": "Progress",
   "jumpToQuestion": "Jump to question",
   "jumpAction": "Go",
@@ -414,6 +401,28 @@
   "appearance": "Appearance",
   "practiceFeedback": "Practice & Feedback",
   "dataStorage": "Data & Storage",
+  "privacyTitle": "Privacy & Data",
+  "privacyDeviceTitle": "On this device",
+  "privacyDeviceBody": "GotIt stores question banks, practice rounds, drafts, answers, stars, tests and AI chats on this device. Displaying an online image in a question or chat can contact the image host.",
+  "privacyBackupTitle": "Backup files",
+  "privacyBackupBody": "Backups of one bank or the full library include study records, local images and AI chats. GotIt does not encrypt these files. Keep them private. App settings and saved API keys are excluded.",
+  "privacyAiTitle": "Sharing with AI Tutor",
+  "privacyAiProvider": "Your current provider is {provider}. Before your first message in practice or test review, check the service address and confirm sharing. Permission expires when you leave. Tap the lock to withdraw it sooner.",
+  "@privacyAiProvider": {
+    "placeholders": {
+      "provider": { "type": "String" }
+    }
+  },
+  "privacyAiBody": "The service receives your message, chat history, tutor instructions, the question details enabled in AI Tutor settings and, when available, your answer and result. The provider’s privacy policy applies.",
+  "privacyKeysTitle": "API keys",
+  "privacyKeysBody": "GotIt keeps each provider’s key in secure device storage. Chats and connection tests use the key to authenticate with the configured service. To remove a key, select the provider in Settings → AI Tutor and clear the API Key field.",
+  "privacyDiagnosticsTitle": "Diagnostics",
+  "privacyDiagnosticsBody": "GotIt saves error details, stack traces, app version and platform in local logs. You can export a log from Settings → Data & Storage.",
+  "privacyDiagnosticsLocal": "GotIt saves logs on this device and never uploads crash reports automatically. You choose whether to share a log.",
+  "privacyDiagnosticsRemote": "This version can also send crash reports to Sentry automatically to help diagnose errors. Screenshots are disabled.",
+  "privacyDeletionTitle": "Deleting records",
+  "privacyDeletionBody": "Deleting a bank keeps submitted tests. Delete them separately in Test History. To remove all banks, study records and chats, go to Settings → Data & Storage → Reset All Data.",
+  "privacyDeletionLimits": "This reset leaves preferences, API keys, diagnostic logs, exported files and copies held by AI providers in place.",
   "data": "Data",
   "versionLabel": "GotIt · Version {version}",
   "@versionLabel": {
@@ -432,7 +441,7 @@
     }
   },
   "craftedFor": "Crafted for focused, deliberate, and delightful learning",
-  "bankCount": "{count} Banks",
+  "bankCount": "{count, plural, =1{1 question bank} other{{count} question banks}}",
   "@bankCount": {
     "placeholders": {
       "count": {
@@ -506,7 +515,7 @@
   "sampleDataDescription": "Seeds 7 verified question banks covering Multiple Choice, True/False, Fill in Blank, Cloze, Flashcards, and Reading Passage.",
   "builtInDemoBanks": "Built-in Demo Banks",
   "backupRestore": "Backup & Restore",
-  "backupDescription": "Exports a complete .gotitbackup archive containing your library, progress, starred questions, AI history, and package images. The app never uploads this archive; it is handed to your share sheet.",
+  "backupDescription": "Export all banks here, or choose Export bank and progress from a bank’s quick actions. Restore either type of .gotitbackup file here. Backups include personal answers and AI chats.",
   "exportBackup": "Export Library Backup",
   "restoreBackup": "Restore from Backup",
   "storageMetrics": "Storage Metrics",
@@ -568,7 +577,10 @@
   "sessions": "Sessions",
   "records": "Records",
   "startupTitle": "GotIt could not start safely",
-  "startupMessage": "Your local library was not modified. This usually means the platform secure store or database is temporarily unavailable.",
+  "startupMessage": "GotIt couldn’t open the library or secure storage. Keep the app and its data on this device and try again later.",
+  "startupStorageFull": "There isn’t enough space on this device. Free up space elsewhere and try again. Keep GotIt installed and its data intact.",
+  "startupUpdateRequired": "A newer version of GotIt saved this library. Update GotIt in place without uninstalling it or clearing app data.",
+  "startupRecoveryRequired": "GotIt paused startup because it couldn’t verify your library. Keep the app installed and preserve its data and your backups. Email me@hihusky.com for help. Do not send backups or API keys.",
   "creatingSnapshot": "Creating database snapshot...",
   "hashingSnapshot": "Hashing database snapshot...",
   "packingArchive": "Packing archive...",
@@ -602,7 +614,6 @@
   "diagnosticsExport": "GotIt diagnostics",
   "continueWithoutAi": "Continue without AI",
   "secureStorageUnavailable": "Secure storage is unavailable. Your API key was not saved.",
-  "navReview": "Review",
   "navTest": "Test",
   "star": "Star",
   "unstar": "Remove star",
@@ -623,7 +634,7 @@
   "newTest": "New Test",
   "questionBank": "Question Bank",
   "testScope": "Scope",
-  "wholeBook": "Whole Book",
+  "wholeBook": "Entire Question Bank",
   "startTest": "Start Test",
   "questionMap": "Question Map",
   "testHistory": "Test History",
@@ -833,6 +844,9 @@
   "backupDismissed": "Sharing cancelled. The backup is only in temporary storage.",
   "backupUnconfirmed": "Could not confirm sharing. Check the destination before deleting any data.",
   "backupInvalid": "Select a complete, undamaged .gotitbackup file.",
+  "exportMissingAssets": "A question bank or saved test has missing or damaged images. Keep your local data and recover the images from a complete backup before trying again.",
+  "restoreMissingAssets": "This backup has missing or damaged images. Choose a complete backup. Your local library is unchanged.",
+  "backupInconsistentLibrary": "A question bank or learning record is incomplete. Keep your data and earlier backups and contact support for help.",
   "backupUnsupported": "This backup version is unsupported. Update GotIt or choose another backup.",
   "backupSizeError": "This backup exceeds the size or file count limit.",
   "backupRecoveryRequired": "Restart GotIt to recover the library. Keep the backup file until recovery completes.",
@@ -860,6 +874,41 @@
   "aiRequestFailed": "The AI request failed. Check your connection and try again.",
   "searchQuestionsHint": "Search questions...",
   "searchQuestionsEmpty": "Search stems, choices, or explanations.",
+  "searchScopeStem": "Stem",
+  "searchScopeChoices": "Choices",
+  "searchScopeExplanation": "Explanation",
+  "searchMatchedIn": "Matched in {fields}",
+  "@searchMatchedIn": {
+    "placeholders": {
+      "fields": {
+        "type": "String"
+      }
+    }
+  },
+  "searchAlsoIncludeExplanation": "Also search explanations",
+  "searchResultsTruncated": "{count}+ questions",
+  "@searchResultsTruncated": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "searchQuestionPreview": "Question preview",
+  "searchBackToResults": "Back to results",
+  "searchShowAnswer": "Show answer",
+  "searchHideAnswer": "Hide answer",
+  "searchJumpToQuestionNumber": "Jump to #{number}",
+  "@searchJumpToQuestionNumber": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "searchCurrentQuestion": "Current question",
+  "searchOutsideCurrentSet": "Outside current practice set",
+  "moreOptionsTooltip": "More options",
   "practiceMatchingQuestions": "Practice matching ({count})",
   "@practiceMatchingQuestions": {
     "placeholders": {
@@ -868,5 +917,178 @@
       }
     }
   },
-  "viewFullImage": "View full image"
+  "viewFullImage": "View full image",
+  "roundNumber": "Round {number}",
+  "@roundNumber": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "savedAnswer": "Saved answer",
+  "startRoundNumber": "Start round {number}",
+  "@startRoundNumber": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "exportBank": "Export bank and progress",
+  "exportBankAction": "Export",
+  "exportBankMessage": "Save “{name}” as a .gotitbackup file with its images, practice rounds, drafts, stars, tests and AI chats. Keep the file private. On another device, open Settings → Data & Storage → Restore from Backup.",
+  "@exportBankMessage": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "bankBackupShare": "GotIt question bank and progress",
+  "bankBackupCreated": "Saved the question bank and its progress.",
+  "restoreBankTitle": "Restore question bank",
+  "restoreBankMessage": "Add “{name}” and its progress to your library? Your existing question banks will stay unchanged.",
+  "@restoreBankMessage": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "replaceBankTitle": "Replace this question bank?",
+  "replaceBankMessage": "This replaces “{name}” and its local progress, drafts, stars, tests and AI chats with the backup. Other question banks stay unchanged. This cannot be undone.",
+  "@replaceBankMessage": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "replaceBankConfirm": "Replace this bank",
+  "bankRestored": "Restored the question bank and its progress. Other question banks are unchanged.",
+  "roundSelected": "Selected questions",
+  "roundRetry": "Retry mistakes",
+  "roundHistory": "History",
+  "roundActive": "In progress",
+  "roundNew": "Start new round",
+  "roundContinue": "Continue",
+  "roundEnded": "Ended",
+  "roundCompleted": "Completed",
+  "roundEnd": "End round",
+  "roundRepeat": "Repeat same questions",
+  "roundLatest": "Most recent",
+  "roundOthers": "Other rounds",
+  "roundAllMistakes": "All past mistakes",
+  "roundNoHistory": "Completed and ended rounds will appear here.",
+  "roundEndMessage": "This round will move to History. You can still review your answers and score. You won’t be able to continue this round.",
+  "roundReplaceMessage": "“{name}” will move to History. You’ll keep all submitted answers and scores. The new round starts at zero.",
+  "@roundReplaceMessage": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "roundNewAll": "New round for entire bank",
+  "roundCompare": "Compare with {name}",
+  "@roundCompare": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "roundBothCorrect": "Correct both times",
+  "roundRecovered": "Corrected",
+  "roundRegressed": "New mistakes",
+  "roundBothWrong": "Wrong both times",
+  "roundPrevious": "Cumulative practice",
+  "roundFailed": "Could not update the round. Please try again.",
+  "roundReview": "Review answers",
+  "roundOptions": "Round options",
+  "roundPreview": "Preview this round",
+  "roundNewMessage": "Start a new round for “{name}”? Earlier answers, scores and stars will be kept.",
+  "@roundNewMessage": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "homeFilterAll": "All",
+  "homeRoundStart": "Start",
+  "homePending": "{count} to correct",
+  "@homePending": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "homeStarred": "{count} starred",
+  "@homeStarred": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "roundCompletedCount": "{count} / {total} completed",
+  "@roundCompletedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "roundAccuracy": "{accuracy}% correct",
+  "@roundAccuracy": {
+    "placeholders": {
+      "accuracy": {
+        "type": "int"
+      }
+    }
+  },
+  "roundPreviewScope": "Preview {scope}",
+  "@roundPreviewScope": {
+    "placeholders": {
+      "scope": {
+        "type": "String"
+      }
+    }
+  },
+  "practicePreviewNote": "Preview · Does not affect progress",
+  "practiceThisAnswer": "This time",
+  "practiceLastAnswer": "Previous answer",
+  "practiceNoAttempts": "No previous answers",
+  "practiceAnswers": "Answer history",
+  "practiceDraftFailed": "Couldn’t save this draft. Check it before leaving.",
+  "practiceChanges": "{corrected} corrected · {regressed} newly wrong",
+  "@practiceChanges": {
+    "placeholders": {
+      "corrected": {
+        "type": "int"
+      },
+      "regressed": {
+        "type": "int"
+      }
+    }
+  },
+  "practiceScoreChange": "Same questions · {before}% → {after}%",
+  "@practiceScoreChange": {
+    "placeholders": {
+      "before": {
+        "type": "int"
+      },
+      "after": {
+        "type": "int"
+      }
+    }
+  },
+  "roundSearchSource": "Search results",
+  "roundTestSource": "Test mistakes"
 }

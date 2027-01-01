@@ -6,6 +6,8 @@ class BookRepository {
 
   BookRepository(this._db);
 
+  AppDatabase get database => _db;
+
   Future<Set<String>> referencedPackages() async =>
       AppDatabase.referencedPackages(await _db.database);
 
@@ -30,7 +32,11 @@ class BookRepository {
       SELECT b.* FROM books b
       LEFT JOIN (
         SELECT bookId, MAX(lastActiveTime) as lastActiveTime
-        FROM study_sessions
+        FROM (
+          SELECT bookId, lastActiveTime FROM study_sessions
+          UNION ALL
+          SELECT bookId, lastActiveAt FROM practice_rounds
+        )
         GROUP BY bookId
       ) s ON b.id = s.bookId
     ''';

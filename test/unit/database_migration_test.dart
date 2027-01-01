@@ -2,6 +2,9 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gotit/data/database/app_database.dart';
+import 'package:gotit/data/models/practice_scope.dart';
+import 'package:gotit/data/repositories/practice_round_repository.dart';
+import 'package:gotit/data/repositories/review_repository.dart';
 import 'package:gotit/data/repositories/study_session_repository.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -111,18 +114,23 @@ void main() {
       legacyPath,
       options: OpenDatabaseOptions(
         version: 22,
-        onCreate: (db, version) => AppDatabase.createSchema(db),
+        onCreate: (db, version) async {
+          // v22 immediately preceded the production v1 schema.
+          await createSchemaV1(db);
+          await db.execute(
+            'ALTER TABLE study_sessions DROP COLUMN elapsedSeconds',
+          );
+        },
       ),
     );
     await legacy.close();
 
-    expect(
-      await AppDatabase(
-        factory: databaseFactoryFfi,
-        path: legacyPath,
-      ).discardPreProductionDatabase(),
-      isTrue,
-    );
+    final app = AppDatabase(factory: databaseFactoryFfi, path: legacyPath);
+    final image = await File(legacyPath).copy('$legacyPath.pre-v5');
+    expect(await app.discardPreProductionDatabase(), isFalse);
+    expect(await File(legacyPath).exists(), isTrue);
+    await image.delete();
+    expect(await app.discardPreProductionDatabase(), isTrue);
     expect(await File(legacyPath).exists(), isFalse);
   });
 
@@ -299,6 +307,296 @@ void main() {
       ),
     );
 
+    test('a newer release is rejected before journal mode changes', () async {
+      final newer = await databaseFactory.openDatabase(path);
+      await newer.rawQuery('PRAGMA journal_mode = DELETE');
+      await newer.execute('CREATE TABLE future_data (id INTEGER)');
+      await newer.insert('future_data', {'id': 7});
+      await newer.setVersion(AppDatabase.schemaVersion + 1);
+      await newer.close();
+      final before = await File(path).readAsBytes();
+      final app = AppDatabase(factory: databaseFactoryFfi, path: path);
+      expect(await app.discardPreProductionDatabase(), isFalse);
+      await expectLater(app.database, throwsA(isA<DatabaseVersionTooNew>()));
+      expect(app.isOpen, isFalse);
+      expect(await File(path).readAsBytes(), before);
+      expect(await File('$path.pre-v5').exists(), isFalse);
+    });
+
+    test(
+      'a production database reporting version 22 is never discarded',
+      () async {
+        await seedV1();
+        final old = await databaseFactory.openDatabase(path);
+        await old.setVersion(22);
+        await old.close();
+        final app = AppDatabase(factory: databaseFactoryFfi, path: path);
+        expect(await app.discardPreProductionDatabase(), isFalse);
+        await expectLater(app.database, throwsA(isA<DatabaseVersionTooNew>()));
+        final db = await databaseFactory.openDatabase(path);
+        addTearDown(db.close);
+        expect(await db.query('user_answers'), hasLength(4));
+      },
+    );
+
+    test(
+      'an orphaned WAL cannot be overwritten by a new empty library',
+      () async {
+        final wal = await File('$path-wal').writeAsBytes([1, 2, 3]);
+        await expectLater(
+          openCurrent(),
+          throwsA(isA<DatabaseRecoveryRequired>()),
+        );
+        expect(await File(path).exists(), isFalse);
+        expect(await wal.readAsBytes(), [1, 2, 3]);
+      },
+    );
+
+    test('Android locale metadata permits first-time initialization', () async {
+      final locale = await databaseFactory.openDatabase(path);
+      await locale.execute('CREATE TABLE android_metadata (locale TEXT)');
+      await locale.insert('android_metadata', {'locale': 'zh_CN'});
+      await locale.close();
+      final db = await openCurrent();
+      addTearDown(db.close);
+      expect(await db.getVersion(), AppDatabase.schemaVersion);
+      expect(await _tableNames(db), containsAll(AppDatabase.tablesInDropOrder));
+      expect((await db.query('android_metadata')).single['locale'], 'zh_CN');
+    });
+
+    test('never replaces an unversioned library with a fresh schema', () async {
+      await seedV1();
+      final unversioned = await databaseFactory.openDatabase(path);
+      await unversioned.setVersion(0);
+      await unversioned.close();
+      await expectLater(
+        openCurrent(),
+        throwsA(isA<DatabaseRecoveryRequired>()),
+      );
+      final db = await databaseFactory.openDatabase(path);
+      addTearDown(db.close);
+      expect(await db.getVersion(), 0);
+      expect(await db.query('user_answers'), hasLength(4));
+      expect(await _tableNames(db), isNot(contains('practice_rounds')));
+    });
+
+    test(
+      'a missing or empty live file never displaces the only backup',
+      () async {
+        await seedV1();
+        final image = await File(path).rename('$path.pre-v5');
+        final bytes = await image.readAsBytes();
+        await expectLater(
+          openCurrent(),
+          throwsA(isA<DatabaseRecoveryRequired>()),
+        );
+        expect(await File(path).exists(), isFalse);
+        await File(path).create();
+        await expectLater(
+          openCurrent(),
+          throwsA(isA<DatabaseRecoveryRequired>()),
+        );
+        expect(await File(path).length(), 0);
+        expect(await image.readAsBytes(), bytes);
+      },
+    );
+
+    test(
+      'interrupted cleanup only removes private images after a valid open',
+      () async {
+        await seedV1();
+        final bytes = await File(path).readAsBytes();
+        final db = await openCurrent();
+        await db.close();
+        final image = await File('$path.pre-v5').writeAsBytes(bytes);
+        final partial = await File('$path.pre-v5.tmp').writeAsBytes([1]);
+        final app = AppDatabase(factory: databaseFactoryFfi, path: path);
+        addTearDown(app.close);
+        final reopened = await app.database;
+        expect(await reopened.query('answer_attempts'), hasLength(3));
+        expect(await image.exists(), isFalse);
+        expect(await partial.exists(), isFalse);
+
+        // Simulate a previous cleanup that failed while files were in use.
+        await image.writeAsBytes(bytes);
+        await partial.writeAsBytes([1]);
+        await app.clearAll();
+        expect(await image.exists(), isFalse);
+        expect(await partial.exists(), isFalse);
+        await app.close();
+        expect(await (await app.database).query('books'), isEmpty);
+      },
+    );
+
+    test('an incomplete v5 schema cannot retire the previous image', () async {
+      await seedV1();
+      final image = await File(path).copy('$path.pre-v5');
+      final db = await databaseFactory.openDatabase(path);
+      await db.setVersion(AppDatabase.schemaVersion);
+      await db.close();
+      await expectLater(
+        openCurrent(),
+        throwsA(isA<DatabaseRecoveryRequired>()),
+      );
+      expect(await image.exists(), isTrue);
+    });
+
+    test('interrupted v4 WAL is checkpointed into the recovery copy', () async {
+      await seedV1();
+      final old = await openVersion(4);
+      await old.rawQuery('PRAGMA wal_autocheckpoint = 0');
+      await old.rawQuery('PRAGMA wal_checkpoint(TRUNCATE)');
+      await old.update('user_answers', {
+        'answeredAt': 999,
+      }, where: 'questionId = 1');
+      await old.execute('CREATE TABLE practice_round_items (invalid INTEGER)');
+      // Capture only the durable main + WAL files before closing the writer.
+      // A new process must rebuild its own shared-memory index.
+      final main = await File(path).readAsBytes();
+      final wal = await File('$path-wal').readAsBytes();
+      expect(wal, isNotEmpty);
+      await old.close();
+      await File(path).writeAsBytes(main);
+      await File('$path-wal').writeAsBytes(wal);
+      await File('$path.pre-v5.tmp').writeAsBytes([1, 2]);
+      await expectLater(openCurrent(), throwsA(isA<DatabaseException>()));
+      expect(await File('$path.pre-v5.tmp').exists(), isFalse);
+      for (final name in ['$path.pre-v5', path]) {
+        final original = await databaseFactory.openDatabase(name);
+        expect(await original.getVersion(), 4);
+        final rows = await original.query(
+          'user_answers',
+          where: 'questionId = 1',
+        );
+        expect(rows.single['answeredAt'], 999);
+        if (name == path) {
+          await original.execute('DROP TABLE practice_round_items');
+        }
+        await original.close();
+      }
+      final upgraded = await openCurrent();
+      addTearDown(upgraded.close);
+      final attempts = await upgraded.query(
+        'answer_attempts',
+        where: 'questionId = 1',
+      );
+      expect(attempts.single['answeredAt'], 999);
+      expect(await File('$path.pre-v5').exists(), isFalse);
+    });
+
+    test(
+      'an interrupted copy preserves the last good image and live answers',
+      () async {
+        await seedV1();
+        final old = await openVersion(4);
+        await old.close();
+        final image = await File(path).copy('$path.pre-v5');
+        final original = await image.readAsBytes();
+        final updated = await openVersion(4);
+        await updated.update('user_answers', {
+          'response': '["C"]',
+        }, where: 'questionId = 1');
+        await updated.close();
+        expect(await File(path).length(), original.length);
+        final app = AppDatabase(factory: databaseFactoryFfi, path: path);
+        addTearDown(app.close);
+        await expectLater(
+          IOOverrides.runWithIOOverrides(() => app.database, _FullDisk(path)),
+          throwsA(
+            isA<FileSystemException>().having(
+              AppDatabase.isStorageFull,
+              'storage full',
+              isTrue,
+            ),
+          ),
+        );
+        expect(app.isOpen, isFalse);
+        expect(await image.readAsBytes(), original);
+        expect(await File('$path.pre-v5.tmp').exists(), isFalse);
+        final live = await databaseFactory.openDatabase(path);
+        expect(await live.getVersion(), 4);
+        expect(await _tableNames(live), isNot(contains('practice_rounds')));
+        expect(
+          (await live.query(
+            'user_answers',
+            where: 'questionId = 1',
+          )).single['response'],
+          '["C"]',
+        );
+        await live.close();
+        final db = await app.database;
+        expect(
+          (await db.query(
+            'answer_attempts',
+            where: 'questionId = 1',
+          )).single['response'],
+          '["C"]',
+        );
+        expect(await image.exists(), isFalse);
+      },
+    );
+
+    test(
+      'retries with an identical image do not need another full copy',
+      () async {
+        await seedV1();
+        final old = await openVersion(4);
+        await old.close();
+        await File(path).copy('$path.pre-v5');
+        final db = await IOOverrides.runWithIOOverrides(
+          openCurrent,
+          _FullDisk(path),
+        );
+        addTearDown(db.close);
+        expect(await db.query('answer_attempts'), hasLength(3));
+        expect(await File('$path.pre-v5').exists(), isFalse);
+      },
+    );
+
+    test(
+      'SQLite full is distinguishable from unrelated I/O failures',
+      () async {
+        final db = await databaseFactory.openDatabase(path);
+        addTearDown(db.close);
+        await db.execute('CREATE TABLE payload (bytes BLOB)');
+        await db.rawQuery('PRAGMA max_page_count = 2');
+        await expectLater(
+          db.rawInsert('INSERT INTO payload VALUES (zeroblob(1048576))'),
+          throwsA(
+            isA<DatabaseException>().having(
+              AppDatabase.isStorageFull,
+              'storage full',
+              isTrue,
+            ),
+          ),
+        );
+        expect(
+          AppDatabase.isStorageFull(const FileSystemException('denied')),
+          isFalse,
+        );
+      },
+    );
+
+    test('failure at v5 rolls the whole chain back to v1', () async {
+      await seedV1();
+      final old = await databaseFactory.openDatabase(path);
+      final answers = await old.query('user_answers', orderBy: 'questionId');
+      await old.execute('CREATE TABLE practice_round_items (invalid INTEGER)');
+      await old.close();
+      await expectLater(openCurrent(), throwsA(isA<DatabaseException>()));
+      final live = await databaseFactory.openDatabase(path);
+      expect(await live.getVersion(), 1);
+      expect(await live.query('user_answers', orderBy: 'questionId'), answers);
+      expect(await live.query('collection_items'), hasLength(2));
+      expect(await _tableNames(live), isNot(contains('starred_questions')));
+      await live.execute('DROP TABLE practice_round_items');
+      await live.close();
+      final db = await openCurrent();
+      addTearDown(db.close);
+      expect(await db.query('answer_attempts'), hasLength(3));
+      expect(await db.query('starred_questions'), hasLength(3));
+    });
+
     test('v2 to v3 drops only schedules and their indexes', () async {
       await seedV1();
       final old = await openVersion(2);
@@ -362,6 +660,131 @@ void main() {
       expect(paper[2]!.parentContent, 'Q1');
       expect(paper[4]!.content, 'Q4');
       expect(await db.rawQuery('PRAGMA foreign_key_check'), isEmpty);
+    });
+
+    test('v4 copies each saved answer exactly once, including overlapping bookmarks', () async {
+      await seedV1();
+      final old = await openVersion(4);
+      await old.insert('nodes', {
+        'id': 'section',
+        'bookId': 1,
+        'sortOrder': 0,
+        'depth': 0,
+      });
+      await old.update('questions', {
+        'nodeId': 'section',
+      }, where: 'id IN (1, 3)');
+      await old.update('questions', {
+        'questionType': 'flashcard',
+      }, where: 'id = 4');
+      await old.update('user_answers', {
+        'response': null,
+      }, where: 'questionId = 4');
+      await old.update('study_sessions', {
+        'isActive': 1,
+        'currentIndex': 3,
+      }, where: 'id = 1');
+      await old.update('study_sessions', {
+        'isActive': 1,
+        'nodeId': 'section',
+        'currentIndex': 1,
+        'totalQuestions': 2,
+      }, where: 'id = 2');
+      final before = {
+        for (final table in await _tableNames(old))
+          table: await old.query(table, orderBy: 'rowid'),
+      };
+      await old.close();
+
+      final db = await openCurrent();
+      addTearDown(db.close);
+      for (final entry in before.entries) {
+        expect(
+          await db.query(entry.key, orderBy: 'rowid'),
+          entry.value,
+          reason: entry.key,
+        );
+      }
+      final history = await db.query(
+        'answer_attempts',
+        columns: [
+          'questionId',
+          'bookId',
+          'response',
+          'isCorrect',
+          'answeredAt',
+        ],
+        orderBy: 'questionId',
+      );
+      expect(history, before['user_answers']);
+      final app = AppDatabase.attach(db);
+      final repo = PracticeRoundRepository(app);
+      final migrated = await repo.list();
+      expect(migrated, hasLength(2));
+      expect(migrated.every((r) => r.isLegacy), isTrue);
+      expect(migrated.map((r) => r.number), [1, 1]);
+      expect(await repo.lastNumbers(), {(1, const BookScope()): 1});
+      expect((await repo.history(1)).single.round, isNull);
+      final chapter = await repo.read(migrated.first.id);
+      expect(chapter.round.scope, const ChapterScope('section'));
+      expect(chapter.round.currentIndex, 1);
+      expect(chapter.questionIds, [1, 3]);
+      expect(chapter.answers.keys, [1]);
+      final whole = await repo.read(migrated.last.id);
+      expect(whole.round.currentIndex, 3);
+      expect(whole.round.progress.accuracy, 50);
+      expect(whole.round.progress.viewedCount, 1);
+      expect(whole.questionIds, [2, 4, 5, 1, 3]);
+      final counts = (await ReviewRepository(app).getCounts())[1]!;
+      expect(counts.mistakes, 1);
+      expect(counts.starred, 3);
+      final next = await repo.open(1, const BookScope(), fresh: true);
+      expect(next!.round.number, 2);
+      expect(next.round.isLegacy, isFalse);
+      expect(next.answers, isEmpty);
+      expect(next.previous.keys, unorderedEquals([1, 2, 4]));
+      expect(
+        (await repo.open(1, const ChapterScope('section')))!.round.number,
+        1,
+      );
+      expect(await db.rawQuery('PRAGMA foreign_key_check'), isEmpty);
+      expect(await File('$path.pre-v5').exists(), isFalse);
+    });
+
+    test('failed v5 upgrade preserves a consistent offline snapshot and retries cleanly', () async {
+      await seedV1();
+      final old = await openVersion(4);
+      final before = await old.query('user_answers', orderBy: 'questionId');
+      // Force a DDL failure after the new parent tables have been created.
+      await old.execute('CREATE TABLE practice_round_items (invalid INTEGER)');
+      await old.close();
+      await expectLater(openCurrent(), throwsA(isA<DatabaseException>()));
+
+      for (final file in ['$path.pre-v5', path]) {
+        final original = await databaseFactory.openDatabase(file);
+        expect(await original.getVersion(), 4);
+        expect(
+          await original.query('user_answers', orderBy: 'questionId'),
+          before,
+        );
+        expect(await _tableNames(original), isNot(contains('practice_rounds')));
+        expect(
+          (await original.rawQuery('PRAGMA integrity_check'))
+              .single
+              .values
+              .first,
+          'ok',
+        );
+        if (file == path) {
+          await original.execute('DROP TABLE practice_round_items');
+        }
+        await original.close();
+      }
+      final db = await openCurrent();
+      addTearDown(db.close);
+      expect(await db.query('answer_attempts'), hasLength(before.length));
+      expect(await db.query('practice_rounds'), isEmpty);
+      expect(await File('$path.pre-v5').exists(), isFalse);
     });
 
     test('moves bookmarks and collections into starred_questions', () async {
@@ -472,6 +895,49 @@ void main() {
       expect((await upgraded.rawQuery('PRAGMA foreign_key_check')), isEmpty);
     });
   });
+}
+
+/// Inject a partial filesystem copy without filling the test device.
+final class _FullDisk extends IOOverrides {
+  _FullDisk(this.path);
+
+  final String path;
+
+  @override
+  File createFile(String path) {
+    final file = super.createFile(path);
+    return path == this.path ? _FailingCopy(file) : file;
+  }
+}
+
+class _FailingCopy extends Fake implements File {
+  _FailingCopy(this.source);
+
+  final File source;
+
+  @override
+  Future<bool> exists() => source.exists();
+
+  @override
+  Future<int> length() => source.length();
+
+  @override
+  Future<RandomAccessFile> open({FileMode mode = FileMode.read}) =>
+      source.open(mode: mode);
+
+  @override
+  Stream<List<int>> openRead([int? start, int? end]) =>
+      source.openRead(start, end);
+
+  @override
+  Future<File> copy(String newPath) async {
+    await File(newPath).writeAsBytes([1, 2, 3]);
+    throw FileSystemException(
+      'Copy failed',
+      newPath,
+      OSError('Disk full', Platform.isWindows ? 112 : 28),
+    );
+  }
 }
 
 Future<Set<String>> _tableNames(Database db) async {

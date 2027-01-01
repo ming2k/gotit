@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gotit/data/models/practice_scope.dart';
 import 'package:gotit/data/models/question.dart';
+import 'package:gotit/data/repositories/practice_round_repository.dart';
 import 'package:gotit/data/repositories/question_repository.dart';
 import 'package:gotit/data/repositories/review_repository.dart';
 import 'package:gotit/data/repositories/study_session_repository.dart';
@@ -44,7 +45,12 @@ void main() {
   });
   tearDown(harness.tearDown);
 
-  Future<PracticeSessionController> open({bool preview = false}) async {
+  Future<PracticeSessionController> open({
+    bool preview = false,
+    PracticeScope scope = const BookScope(),
+    int? roundId,
+    bool fresh = false,
+  }) async {
     final session = PracticeSessionController(
       bookId: 1,
       mode: preview
@@ -57,12 +63,12 @@ void main() {
       ),
     );
     addTearDown(session.dispose);
-    await session.load(const BookScope());
+    await session.load(scope, roundId: roundId, fresh: fresh);
     return session;
   }
 
   test(
-    'drafts survive navigation and chapter reload without grading',
+    'drafts survive reopening but stay isolated by round and scope',
     () async {
       final session = await open();
       final first = session.current;
@@ -79,13 +85,19 @@ void main() {
       await session.changePage(0);
       expect(session.responses(first), ['A']);
       await session.load(const ChapterScope('n1'));
+      expect(session.responses(session.current), isEmpty);
+      expect(session.responses(session.questions[1]), isEmpty);
+      session.edit(session.current, ['D']);
+      await session.load(const BookScope());
       expect(session.responses(session.current), ['A']);
       expect(session.responses(session.questions[1]), ['B']);
       expect(session.status(0), QuestionStatus.unanswered);
       expect(await answers.getUserAnswers(1), isEmpty);
 
       final reopened = await open();
-      expect(reopened.responses(reopened.current), isEmpty);
+      expect(reopened.responses(reopened.current), ['A']);
+      final chapter = await open(scope: const ChapterScope('n1'));
+      expect(chapter.responses(chapter.current), ['D']);
     },
   );
 
@@ -129,7 +141,11 @@ void main() {
     await session.reset();
     expect(session.responses(q), isEmpty);
     expect(session.status(0), QuestionStatus.unanswered);
-    expect(await answers.getUserAnswer(q.id), isNull);
+    expect((await answers.getUserAnswer(q.id))!.responses, ['A', 'C']);
+    final reopened = await open();
+    expect(reopened.responses(reopened.current), isEmpty);
+    expect(reopened.status(0), QuestionStatus.unanswered);
+    expect(reopened.previous(reopened.current), isNull);
   });
 
   test(
@@ -176,7 +192,11 @@ void main() {
       expect(session.answer(q), isNull);
       expect(session.responses(q), ['A', 'C']);
       expect(session.status(0), QuestionStatus.unanswered);
-      expect(await answers.getUserAnswer(q.id), isNull);
+      expect((await answers.getUserAnswer(q.id))!.isCorrect, isFalse);
+      final persisted = await PracticeRoundRepository(harness.appDb)
+          .read(session.round!.id);
+      expect(persisted.drafts[q.id], ['A', 'C']);
+      expect(persisted.answers, isEmpty);
 
       await harness.db.execute('DROP TRIGGER fail_submit');
       expect(await session.submit(q, session.responses(q)), (
@@ -241,58 +261,186 @@ void main() {
     expect(session.status(1), QuestionStatus.unanswered);
   });
 
-  test('a resumed round excludes old answers and retries preserve the original grade', () async {
-    final first = await open();
-    await first.submit(first.current, ['A']);
-    final session = await open();
-    expect(session.roundComplete, isFalse);
-    expect(session.roundProgress.studiedCount, 0);
-    await session.changePage(1);
-    await session.submit(session.current, ['B']);
-    expect(session.retryMistakes(), isNull);
-    await session.changePage(2);
-    await session.submit(session.current, []);
-    expect(session.roundProgress.studiedCount, 2);
-    expect(session.roundProgress.wrongCount, 1);
-    expect(session.retryMistakes(), const QuestionIdsScope([2]));
-    expect(session.roundComplete, isFalse);
-    expect(session.status(0), QuestionStatus.unanswered);
-    expect(session.responses(session.current), isEmpty);
-    await session.reset();
-    expect((await answers.getUserAnswer(2))!.isCorrect, isFalse);
-    await session.savePosition();
-    final resumed = await open();
-    expect(resumed.index, 2);
-    expect(resumed.status(1), QuestionStatus.wrong);
-    expect(resumed.roundComplete, isFalse);
-
-    expect(await session.submit(session.current, ['A', 'C']), (
-      correct: true,
-      recovered: true,
-    ));
-    expect(session.roundProgress.accuracy, 100);
-    expect(session.retryMistakes(), isNull);
-    expect((await answers.getUserAnswer(1))!.isCorrect, isFalse);
-    expect((await answers.getUserAnswer(2))!.isCorrect, isTrue);
-  });
+  test(
+    'summary includes earlier visits and retries keep original grades',
+    () async {
+      final first = await open();
+      await first.submit(first.current, ['A']);
+      final session = await open();
+      expect(session.roundComplete, isFalse);
+      expect(session.roundProgress.studiedCount, 1);
+      await session.changePage(1);
+      await session.submit(session.current, ['B']);
+      expect(await session.retryMistakes(), isNull);
+      await session.changePage(2);
+      await session.submit(session.current, []);
+      expect(session.roundProgress.studiedCount, 3);
+      expect(session.roundProgress.wrongCount, 2);
+      expect(await session.retryMistakes(), const QuestionIdsScope([1, 2]));
+      expect(session.round!.parentRoundId, first.round!.id);
+      expect(session.roundComplete, isFalse);
+      expect(session.status(0), QuestionStatus.unanswered);
+      expect(session.responses(session.current), isEmpty);
+      expect(session.previous(session.current), isNull);
+      await session.reset();
+      expect((await answers.getUserAnswer(1))!.isCorrect, isFalse);
+      await session.changePage(1);
+      final resumed = await open(roundId: session.round!.id);
+      expect(resumed.index, 1);
+      expect(resumed.status(1), QuestionStatus.unanswered);
+      expect(resumed.roundComplete, isFalse);
+      expect(await resumed.submit(resumed.current, ['A', 'C']), (
+        correct: true,
+        recovered: true,
+      ));
+      expect(resumed.previous(resumed.current)!.responses, ['B']);
+      expect(resumed.roundProgress.accuracy, 100);
+      expect(await resumed.retryMistakes(), isNull);
+      expect((await answers.getUserAnswer(2))!.isCorrect, isFalse);
+      expect((await answers.getLatestAnswers(1))[2]!.isCorrect, isTrue);
+      final source = await open(roundId: first.round!.id, preview: true);
+      expect(source.status(1), QuestionStatus.wrong);
+      expect(source.roundProgress.accuracy, 0);
+    },
+  );
 
   test(
-    'retries respect transient paper order and never create sessions',
+    'selected papers preserve order across resumable child rounds',
     () async {
-      final session = await open();
-      await session.load(const QuestionIdsScope([2, 1]));
+      final session = await open(scope: const QuestionIdsScope([2, 1]));
       await session.changePage(1);
       await session.submit(session.current, ['A']);
       await session.changePage(0);
       await session.submit(session.current, ['B']);
-      expect(session.retryMistakes(), const QuestionIdsScope([2, 1]));
+      expect(await session.retryMistakes(), const QuestionIdsScope([2, 1]));
       expect(session.current.id, 2);
       expect(session.roundProgress.studiedCount, 0);
+      await session.submit(session.current, ['A', 'C']);
       await session.changePage(1);
-      expect(session.current.id, 1);
-      final rows = await harness.db.query('study_sessions');
-      expect(rows, hasLength(1));
-      expect(rows.single['currentIndex'], 0);
+      final child = await open(roundId: session.round!.id);
+      expect(child.current.id, 1);
+      await child.submit(child.current, ['B']);
+      expect(await child.changes(), (corrected: 1, regressed: 0, before: null));
+      expect(await harness.db.query('study_sessions'), isEmpty);
+      expect(await harness.db.query('practice_rounds'), hasLength(2));
+      expect(await answers.getUserAnswers(1), isEmpty);
+    },
+  );
+
+  test('a completed round resumes at the question reopened by reset', () async {
+    final session = await open();
+    await session.submit(session.current, ['A']);
+    await session.changePage(1);
+    await session.submit(session.current, ['B']);
+    await session.changePage(2);
+    await session.submit(session.current, []);
+    expect(session.roundComplete, isTrue);
+    await session.changePage(0);
+    await session.reset();
+
+    final resumed = await open();
+    expect(resumed.round!.id, session.round!.id);
+    expect(resumed.index, 0);
+    expect(resumed.status(0), QuestionStatus.unanswered);
+    expect(resumed.status(1), QuestionStatus.wrong);
+    expect(resumed.status(2), QuestionStatus.viewed);
+  });
+
+  test('completed book rounds compare identical sets across visits', () async {
+    final first = await open();
+    await first.submit(first.current, ['A']);
+    await first.changePage(1);
+    await first.submit(first.current, ['A', 'C']);
+    await first.changePage(2);
+    await first.submit(first.current, []);
+    expect(await first.changes(), isNull);
+
+    final second = await open();
+    expect(second.round!.number, 2);
+    expect(second.roundProgress.studiedCount, 0);
+    await second.submit(second.current, ['A', 'C']);
+    await second.changePage(1);
+    final resumed = await open();
+    await resumed.submit(resumed.current, ['A', 'C']);
+    await resumed.changePage(2);
+    await resumed.submit(resumed.current, []);
+    expect(resumed.roundProgress.accuracy, 100);
+    expect(await resumed.changes(), (corrected: 1, regressed: 0, before: 50));
+  });
+
+  test(
+    'mistake preview includes corrected questions and leaves active work alone',
+    () async {
+      const scope = ReviewScope(ReviewSet.mistakes);
+      final session = await open();
+      await session.submit(session.current, ['A']);
+      await session.changePage(1);
+      await session.submit(session.current, ['B']);
+      final round = await open(scope: scope);
+      final repo = PracticeRoundRepository(harness.appDb);
+      expect(round.questions.map((q) => q.id), [1, 2]);
+      await round.submit(round.current, ['A', 'C']);
+      await round.changePage(1);
+      round.edit(round.current, ['C']);
+      await round.load(scope);
+      final before = await repo.read(round.round!.id);
+      final preview = await open(scope: scope, preview: true);
+      expect(preview.questions.map((q) => q.id), [1, 2]);
+      expect(preview.status(0), QuestionStatus.correct);
+      final history = await preview.history(preview.current);
+      expect(history.map((a) => a.answer.isCorrect), [true, false]);
+      await preview.changePage(1);
+      expect(preview.responses(preview.current), ['B']);
+      expect(preview.round, isNull);
+      final after = await repo.read(before.round.id);
+      expect(after.round.lastActiveAt, before.round.lastActiveAt);
+      expect(after.drafts[2], ['C']);
+      expect(after.round.progress.studiedCount, 1);
+      expect(await repo.list(), hasLength(2));
+
+      final resumed = await open(scope: scope);
+      expect(resumed.index, 1);
+      expect(resumed.questions.map((q) => q.id), [1, 2]);
+      expect(resumed.responses(resumed.current), ['C']);
+      final fresh = await open(scope: scope, fresh: true);
+      expect(fresh.questions.map((q) => q.id), [2]);
+      expect(fresh.responses(fresh.current), isEmpty);
+      expect(fresh.round!.number, 2);
+      final archived = await open(roundId: resumed.round!.id);
+      expect(archived.isPreview, isTrue);
+      expect(archived.status(1), QuestionStatus.unanswered);
+      expect(archived.responses(archived.questions.last), isEmpty);
+      expect(await archived.history(archived.current), isEmpty);
+      await archived.reset();
+      expect((await repo.read(archived.round!.id)).drafts[2], ['C']);
+    },
+  );
+
+  test(
+    'star changes affect the next paper, including unseen and ungraded items',
+    () async {
+      const scope = ReviewScope(ReviewSet.starred);
+      final session = await open();
+      await session.toggleStar();
+      await session.changePage(2);
+      await session.toggleStar();
+      final starred = await open(scope: scope);
+      expect(starred.questions, hasLength(2));
+      await starred.toggleStar();
+      await starred.submit(starred.current, ['A']);
+      await starred.changePage(1);
+      final resumed = await open(scope: scope);
+      expect(resumed.index, 1);
+      expect(resumed.questions, hasLength(2));
+      await resumed.submit(resumed.current, []);
+      expect(resumed.roundComplete, isTrue);
+      expect(resumed.roundProgress.gradedCount, 1);
+      expect(resumed.roundProgress.viewedCount, 1);
+      final next = await open(scope: scope);
+      expect(next.questions, hasLength(1));
+      expect(next.round!.number, 2);
+      expect(next.responses(next.current), isEmpty);
+      expect(await answers.getUserAnswers(1), isEmpty);
     },
   );
 }

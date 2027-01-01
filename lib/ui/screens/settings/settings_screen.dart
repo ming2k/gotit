@@ -16,6 +16,7 @@ import 'appearance_settings_screen.dart';
 import 'components/settings_widgets.dart';
 import 'data_settings_screen.dart';
 import 'practice_settings_screen.dart';
+import 'privacy_settings_screen.dart';
 
 /// Root settings hub adhering to Apple HIG & M3 rhythmic navigation.
 ///
@@ -175,20 +176,34 @@ class _SettingsScreenState extends State<SettingsScreen> {
               SettingsSection(
                 title: context.l10n.data,
                 child: SettingsCard(
-                  child: SettingsNavTile(
-                    key: AppKeys.settingsTileData,
-                    leading: const SettingsIconBadge(icon: AppIcons.data),
-                    title: context.l10n.dataStorage,
-                    value: _bankCount > 0
-                        ? context.l10n.bankCount(_bankCount)
-                        : context.l10n.manage,
-                    onTap: () => _open(
-                      context,
-                      DataSettingsScreen(
-                        packageService: widget.packageService,
-                        demoSeeder: widget.demoSeeder,
+                  child: Column(
+                    children: [
+                      SettingsNavTile(
+                        key: AppKeys.settingsTileData,
+                        leading: const SettingsIconBadge(icon: AppIcons.data),
+                        title: context.l10n.dataStorage,
+                        value: _bankCount > 0
+                            ? context.l10n.bankCount(_bankCount)
+                            : context.l10n.manage,
+                        onTap: () => _open(
+                          context,
+                          DataSettingsScreen(
+                            packageService: widget.packageService,
+                            demoSeeder: widget.demoSeeder,
+                          ),
+                        ),
                       ),
-                    ),
+                      const SettingsDivider(),
+                      SettingsNavTile(
+                        key: AppKeys.settingsTilePrivacy,
+                        leading: const SettingsIconBadge(icon: AppIcons.locked),
+                        title: context.l10n.privacyTitle,
+                        onTap: () => _open(
+                          context,
+                          PrivacySettingsScreen(provider: aiProvider),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),

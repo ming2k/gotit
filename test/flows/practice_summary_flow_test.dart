@@ -76,8 +76,10 @@ void main() {
     expect(find.byType(BookDetailScreen), findsOneWidget);
     expect(
       (await tester.runAsync(() => answers.getUserAnswer(1)))!.isCorrect,
-      isTrue,
+      isFalse,
     );
+    final latest = await tester.runAsync(() => answers.getLatestAnswers(1));
+    expect(latest![1]!.isCorrect, isTrue);
     await harness.drain(tester);
   });
 
@@ -102,7 +104,7 @@ void main() {
       expect(find.text('1 / 2'), findsOneWidget);
       expect(visibleId(), 1);
       await tap(AppKeys.quizChoiceCard('A'));
-      final saved = await tester.runAsync(() => answers.getUserAnswers(1));
+      final saved = await tester.runAsync(() => answers.getLatestAnswers(1));
       expect(saved![1]!.isCorrect, isTrue);
       expect(saved[2]!.isCorrect, isFalse);
       await tester.tap(find.byKey(AppKeys.practiceNextButton));
@@ -145,6 +147,7 @@ void main() {
       await tester.enterText(second, 'three');
       await tap(AppKeys.practicePrevButton);
       expect(draft(first), '  ungraded  ');
+      await tap(AppKeys.practiceMoreMenu);
       await tap(AppKeys.practiceResetButton);
       expect(draft(first), isEmpty);
       await tap(AppKeys.practiceNextButton);

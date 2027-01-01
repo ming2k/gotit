@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
 import '../../core/theme/app_icons.dart';
+import '../../core/utils/question_markdown.dart';
 import '../../l10n/app_localizations.dart';
 import 'image_lightbox.dart';
 
@@ -142,7 +143,7 @@ class MarkdownView extends StatelessWidget {
     return MarkdownBody(
       data: data,
       softLineBreak: dense,
-      inlineSyntaxes: [_ChineseStrongSyntax(), _MathSyntax()],
+      inlineSyntaxes: QuestionMarkdown.inlineSyntaxes(),
       builders: {'math': _MathBuilder()},
       selectable: selectable,
       imageBuilder: (uri, title, alt) => _buildImage(context, uri, title, alt),
@@ -203,13 +204,9 @@ class MarkdownView extends StatelessWidget {
             );
     } else {
       final base = imageBasePath;
-      if (base == null ||
-          uri.hasScheme ||
-          uri.hasAuthority ||
-          uri.hasAbsolutePath) {
-        return const SizedBox.shrink();
-      }
-      final path = p.joinAll([base, ...uri.pathSegments]);
+      final image = QuestionMarkdown.localImageName(uri);
+      if (base == null || image == null) return const SizedBox.shrink();
+      final path = p.join(base, image);
       if (!p.isWithin(base, path)) return const SizedBox.shrink();
       final file = File(path);
       buildGraphic = () => isSvg
@@ -268,36 +265,6 @@ class MarkdownView extends StatelessWidget {
       )
       ..add(StringProperty('imageBasePath', imageBasePath, defaultValue: null))
       ..add(ColorProperty('color', color, defaultValue: null));
-  }
-}
-
-// CommonMark can leave the delimiters visible in Chinese prose such as
-// 答案是**「偶数」**因为… . Match these boundaries within Markdown only,
-// so code spans and fenced examples remain literal.
-class _ChineseStrongSyntax extends md.InlineSyntax {
-  _ChineseStrongSyntax()
-    : super(
-        r'(?<=[\u3400-\u9fff])\*\*([「『“《（【][^*\n]+?)\*\*'
-        r'|\*\*([^*\n]+?[」』”》）】。，！？：；])\*\*(?=[\u3400-\u9fff])',
-        startCharacter: 42,
-      );
-
-  @override
-  bool onMatch(md.InlineParser parser, Match match) {
-    final content = match[1] ?? match[2]!;
-    parser.addNode(md.Element('strong', parser.document.parseInline(content)));
-    return true;
-  }
-}
-
-class _MathSyntax extends md.InlineSyntax {
-  _MathSyntax()
-    : super(r'\$\$([\s\S]+?)\$\$|\$([^\n$]+?)\$', startCharacter: 36);
-
-  @override
-  bool onMatch(md.InlineParser parser, Match match) {
-    parser.addNode(md.Element.text('math', match[0]!));
-    return true;
   }
 }
 

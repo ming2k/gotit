@@ -135,7 +135,7 @@ flutter pub global run devtools
 
 ### 4.4 Diagnostics Log
 
-Crash reporting is local unless a `SENTRY_DSN` is injected at build time (see the [Build & Release Engineering Guide](build-and-release.md)). The local diagnostics log is capped at 5 MB in the application support directory and never contains API keys, prompts, question content, or backup data.
+Production builds keep diagnostics local. Only the development entrypoint can opt into Sentry with a build-time `SENTRY_DSN` (see the [Build & Release Engineering Guide](build-and-release.md)). The local diagnostics log rotates at 5 MiB in the application support directory.
 
 ---
 

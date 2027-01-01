@@ -40,6 +40,47 @@ void main() {
     answer: ['4'],
   );
 
+  test(
+    'consent follows only the approved destination on this screen',
+    () async {
+      final settings = await settingsWithKey(
+        key: 'configured',
+        baseUrl: 'https://user:secret@api.test:9443/gateway?token=private',
+      );
+      final service = AiService(settings);
+      addTearDown(service.dispose);
+      final recipient = service.recipient!;
+      expect(recipient.origin, 'https://api.test:9443');
+      expect(service.canSendToTutor, isFalse);
+      expect(service.allowSharing(recipient), isTrue);
+      final nextScreen = AiService(settings);
+      addTearDown(nextScreen.dispose);
+      expect(nextScreen.canSendToTutor, isFalse);
+
+      await settings.setThemeMode('dark');
+      expect(service.canSendToTutor, isTrue);
+      await settings.setAiBaseUrl('https://api.test:9443/different');
+      expect(service.canSendToTutor, isFalse);
+      expect(service.allowSharing(recipient), isFalse);
+      expect(service.allowSharing(service.recipient!), isTrue);
+      await settings.setAiModel('other-model');
+      expect(service.canSendToTutor, isFalse);
+      expect(service.allowSharing(service.recipient!), isTrue);
+      await settings.setAiApiKey('');
+      await settings.setAiApiKey('configured');
+      expect(service.canSendToTutor, isFalse);
+      expect(service.allowSharing(service.recipient!), isTrue);
+      await settings.switchProvider('deepseek');
+      await settings.switchProvider('custom');
+      expect(service.canSendToTutor, isFalse);
+
+      await settings.setAiBaseUrl('');
+      expect(service.recipient!.origin, 'https://api.openai.com');
+      await settings.setAiBaseUrl('missing-host');
+      expect(service.recipient, isNull);
+    },
+  );
+
   test('parses a streaming Responses API response', () async {
     final settings = await settingsWithKey(key: 'sk-stream');
     final client = MockClient((request) async {

@@ -15,6 +15,7 @@ import 'package:gotit/platform/app_capabilities.dart';
 import 'package:gotit/platform/app_paths.dart';
 import 'package:gotit/platform/file_dialog.dart';
 import 'package:gotit/ui/screens/settings/components/settings_widgets.dart';
+import 'package:gotit/ui/screens/settings/privacy_settings_screen.dart';
 import 'package:gotit/ui/screens/settings/settings_screen.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -145,6 +146,7 @@ void main() {
     expect(find.text('Practice & Feedback'), findsOneWidget);
     expect(find.text('AI TUTOR'), findsOneWidget);
     expect(find.text('Data & Storage'), findsOneWidget);
+    expect(find.text('Privacy & Data'), findsOneWidget);
 
     // AI entry names the feature on the left and the active provider on the
     // right; key status lives on the detail page, not in the cramped hub row.
@@ -161,15 +163,49 @@ void main() {
 
     // All chevrons in the hub rows are consistently pinned to the far-right edge
     final chevrons = find.byIcon(AppIcons.next);
-    expect(chevrons, findsNWidgets(4));
+    expect(chevrons, findsNWidgets(5));
     final firstChevronRight = tester.getRect(chevrons.at(0)).right;
-    for (int i = 1; i < 4; i++) {
+    for (int i = 1; i < chevrons.evaluate().length; i++) {
       expect(
         tester.getRect(chevrons.at(i)).right,
         closeTo(firstChevronRight, 0.5),
       );
     }
   });
+
+  testWidgets(
+    'privacy explains the configured AI provider and crash reporting',
+    (tester) async {
+      const context = CrashContext(
+        appVersion: 'test',
+        buildNumber: '1',
+        schemaVersion: AppDatabase.schemaVersion,
+        platform: 'test',
+      );
+      // No SDK initialization or network calls are needed to inspect the sinks.
+      final reporter = CompositeCrashReporter([
+        LocalCrashReporter(context),
+        SentryCrashReporter(dsn: '', context: context),
+      ]);
+      await pumpLocalized(
+        tester,
+        Provider<CrashReporter>.value(
+          value: reporter,
+          child: PrivacySettingsScreen(
+            provider: AiProviderCatalog.resolve('opencode-go'),
+          ),
+        ),
+      );
+      await tester.scrollUntilVisible(find.byKey(AppKeys.privacyAi), 250);
+      expect(find.textContaining('OpenCode Go'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.byKey(AppKeys.privacyDiagnostics),
+        250,
+      );
+      expect(find.textContaining('Sentry'), findsOneWidget);
+      expect(find.textContaining('unless you share them'), findsNothing);
+    },
+  );
 
   testWidgets('Appearance page changes theme mode in repository', (
     tester,
@@ -454,6 +490,7 @@ void main() {
         AppKeys.settingsTilePractice,
         AppKeys.settingsTileAiTutor,
         AppKeys.settingsTileData,
+        AppKeys.settingsTilePrivacy,
       ]) {
         testWidgets('${key.toString()} page ($variant)', (tester) async {
           await pumpSettings(
@@ -466,8 +503,34 @@ void main() {
             ),
           );
           await tester.ensureVisible(find.byKey(key));
+          await tester.pumpAndSettle();
+          if (key == AppKeys.settingsTilePrivacy) {
+            expect(
+              tester.getSize(find.byKey(key)).height,
+              greaterThanOrEqualTo(48),
+            );
+          }
           await tester.tap(find.byKey(key));
           await tester.pumpAndSettle();
+
+          if (key == AppKeys.settingsTilePrivacy) {
+            final page = find.byKey(AppKeys.privacyScreen);
+            expect(page, findsOneWidget);
+            final strings = tester.element(page).l10n;
+            for (final (section, text) in [
+              (AppKeys.privacyDevice, strings.privacyDeviceBody),
+              (AppKeys.privacyBackup, strings.privacyBackupBody),
+              (AppKeys.privacyAi, strings.privacyAiProvider('DeepSeek')),
+              (AppKeys.privacyKeys, strings.privacyKeysBody),
+              (AppKeys.privacyDiagnostics, strings.privacyDiagnosticsLocal),
+              (AppKeys.privacyDeletion, strings.privacyDeletionLimits),
+            ]) {
+              await tester.scrollUntilVisible(find.byKey(section), 300);
+              expect(find.textContaining(text), findsOneWidget);
+              expect(tester.takeException(), isNull);
+            }
+            expect(find.textContaining('Sentry'), findsNothing);
+          }
 
           if (key == AppKeys.settingsTileAiTutor) {
             final picker = find.byKey(AppKeys.aiProviderDropdown);

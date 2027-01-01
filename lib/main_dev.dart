@@ -15,6 +15,7 @@ Future<void> main() async {
   }
   await bootstrapApp(
     AppEnvironment.dev(
+      developmentDsn: const String.fromEnvironment('SENTRY_DSN'),
       practiceTutorFactory: DevAiMode.parse(
         const bool.hasEnvironment('AI_MODE')
             ? const String.fromEnvironment('AI_MODE')

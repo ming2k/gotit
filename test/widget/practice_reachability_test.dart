@@ -174,7 +174,7 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.space);
       await tester.pumpAndSettle();
       expect(tester.widget<TextField>(field).enabled, isNot(false));
-      expect(await harness.db.query('user_answers'), hasLength(1));
+      expect(await harness.db.query('answer_attempts'), hasLength(1));
       await harness.drain(tester);
     },
   );
@@ -375,7 +375,7 @@ void main() {
         LogicalKeyboardKey.controlLeft,
       ], LogicalKeyboardKey.keyR);
       expect(currentView(tester).showAnswer, isTrue);
-      expect(await harness.db.query('user_answers'), hasLength(1));
+      expect(await harness.db.query('answer_attempts'), hasLength(1));
       await harness.drain(tester);
     },
   );
@@ -419,7 +419,7 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.keyW);
       await tester.pumpAndSettle();
       expect(currentView(tester).question.id, 3);
-      expect(await harness.db.query('user_answers'), isEmpty);
+      expect(await harness.db.query('answer_attempts'), isEmpty);
 
       // Holding W repeats smoothly back to question 1.
       await tester.sendKeyDownEvent(LogicalKeyboardKey.keyW);

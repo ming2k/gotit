@@ -4,6 +4,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../core/constants/app_keys.dart';
 import '../../core/state/library_state.dart';
+import '../../data/models/book.dart';
 import '../../domain/services/backup_service.dart';
 import '../../l10n/l10n.dart';
 import '../../platform/app_services.dart';
@@ -23,14 +24,6 @@ Future<void> restoreLibrary(BuildContext context) async {
       title: strings.selectBackup,
     );
     if (picked == null || !context.mounted) return;
-    final confirmed = await ConfirmationDialog.show(
-      context: context,
-      title: strings.restoreLibraryBackup,
-      message: strings.restoreMessage,
-      confirmText: strings.restoreBackupConfirm,
-      isDestructive: true,
-    );
-    if (!confirmed || !context.mounted) return;
     final result = await runLibraryTask(context, strings.validatingBackup, (
       status,
     ) async {
@@ -38,7 +31,34 @@ Future<void> restoreLibrary(BuildContext context) async {
         paths: services.paths,
         database: services.database,
       );
-      return service.restoreFrom(picked, onProgress: _report(strings, status));
+      return service.restoreFrom(
+        picked,
+        onProgress: _report(strings, status),
+        confirmLibrary: () async {
+          if (!context.mounted || status.cancelled) return false;
+          return ConfirmationDialog.show(
+            context: context,
+            title: strings.restoreLibraryBackup,
+            message: strings.restoreMessage,
+            confirmText: strings.restoreBackupConfirm,
+            isDestructive: true,
+          );
+        },
+        confirmBank: (name, exists) async {
+          if (!context.mounted || status.cancelled) return false;
+          return ConfirmationDialog.show(
+            context: context,
+            title: exists ? strings.replaceBankTitle : strings.restoreBankTitle,
+            message: exists
+                ? strings.replaceBankMessage(name)
+                : strings.restoreBankMessage(name),
+            confirmText: exists
+                ? strings.replaceBankConfirm
+                : strings.restoreBackupConfirm,
+            isDestructive: exists,
+          );
+        },
+      );
     }, canCancel: true);
     if (result == null) return;
     try {
@@ -50,10 +70,12 @@ Future<void> restoreLibrary(BuildContext context) async {
           scrollable: true,
           title: Text(strings.restoreComplete),
           content: Text(
-            strings.restoredSummary(
-              result.manifest.bookCount,
-              result.manifest.questionCount,
-            ),
+            result.manifest.isSingleBank
+                ? strings.bankRestored
+                : strings.restoredSummary(
+                    result.manifest.bookCount,
+                    result.manifest.questionCount,
+                  ),
           ),
           actions: [
             TextButton(
@@ -72,10 +94,24 @@ Future<void> restoreLibrary(BuildContext context) async {
   }
 }
 
-Future<void> exportLibrary(BuildContext context) async {
+Future<void> exportQuestionBank(BuildContext context, Book book) async {
+  final strings = context.l10n;
+  final confirmed = await ConfirmationDialog.show(
+    context: context,
+    title: strings.exportBank,
+    message: strings.exportBankMessage(book.displayName),
+    confirmText: strings.exportBankAction,
+  );
+  if (context.mounted && confirmed) await _export(context, book);
+}
+
+Future<void> exportLibrary(BuildContext context) => _export(context, null);
+
+Future<void> _export(BuildContext context, Book? book) async {
   final services = context.read<AppServices>();
   final library = context.read<LibraryState>();
   final strings = context.l10n;
+  final title = book == null ? strings.exportBackup : strings.exportBank;
   final messenger = ScaffoldMessenger.of(context);
   final box = context.findRenderObject() as RenderBox;
   final origin = box.localToGlobal(Offset.zero) & box.size;
@@ -84,13 +120,16 @@ Future<void> exportLibrary(BuildContext context) async {
       RegExp('[:.]'),
       '-',
     );
+    final prefix = book == null
+        ? 'GotIt'
+        : 'GotIt-${String.fromCharCodes(book.displayName.runes.take(40)).replaceAll(RegExp(r'[\x00-\x1f<>:"/\\|?*]'), '_')}';
     final result = await runLibraryTask(context, strings.preparingBackup, (
       status,
     ) async {
       final destination = await services.fileDialog.saveFile(
-        suggestedName: 'GotIt-$stamp.gotitbackup',
+        suggestedName: '$prefix-$stamp.gotitbackup',
         extensions: const ['gotitbackup'],
-        title: strings.exportBackup,
+        title: title,
       );
       if (destination == null || status.cancelled) return null;
       final service = await BackupService.create(
@@ -99,26 +138,28 @@ Future<void> exportLibrary(BuildContext context) async {
       );
       return service.exportTo(
         destination,
+        bookId: book?.id,
         onProgress: _report(strings, status),
       );
     }, canCancel: true);
     if (result == null || !context.mounted) return;
     final manifest = result.manifest;
-    var message = strings.backupCreated(
-      manifest.bookCount,
-      manifest.questionCount,
-    );
+    var message = manifest.isSingleBank
+        ? strings.bankBackupCreated
+        : strings.backupCreated(manifest.bookCount, manifest.questionCount);
     var retry = false;
     if (services.capabilities.shareSheet) {
       final shared = await services.share(
         ShareParams(
           files: [XFile(result.file.path, mimeType: 'application/zip')],
-          subject: strings.exportBackup,
+          subject: title,
           sharePositionOrigin: origin,
-          text: strings.backupShareText(
-            manifest.bookCount,
-            manifest.questionCount,
-          ),
+          text: manifest.isSingleBank
+              ? strings.bankBackupShare
+              : strings.backupShareText(
+                  manifest.bookCount,
+                  manifest.questionCount,
+                ),
         ),
       );
       message = switch (shared.status) {
@@ -134,9 +175,10 @@ Future<void> exportLibrary(BuildContext context) async {
         content: Text(message),
         action: retry
             ? SnackBarAction(
+                key: AppKeys.backupRetry,
                 label: strings.retry,
                 onPressed: () {
-                  if (context.mounted) exportLibrary(context);
+                  if (context.mounted) _export(context, book);
                 },
               )
             : null,
@@ -162,6 +204,9 @@ void _showError(
   }
   final message = switch (kind) {
     BackupFailure.invalidArchive => strings.backupInvalid,
+    BackupFailure.missingAssets =>
+      restoring ? strings.restoreMissingAssets : strings.exportMissingAssets,
+    BackupFailure.inconsistentLibrary => strings.backupInconsistentLibrary,
     BackupFailure.unsupportedVersion => strings.backupUnsupported,
     BackupFailure.sizeLimit => strings.backupSizeError,
     _ => strings.backupStorageError,

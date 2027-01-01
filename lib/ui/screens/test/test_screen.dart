@@ -9,6 +9,7 @@ import '../../../core/theme/app_icons.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../data/database/app_database.dart';
 import '../../../data/models/book.dart';
+import '../../../data/models/practice_round.dart';
 import '../../../data/models/practice_scope.dart';
 import '../../../data/models/question.dart';
 import '../../../data/repositories/book_repository.dart';
@@ -412,6 +413,7 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
                 builder: (_) => PracticeScreen(
                   bookId: widget.bookId,
                   scope: QuestionIdsScope(wrongIds),
+                  selectedOrigin: SelectedOrigin.testMistakes,
                 ),
               ),
             );

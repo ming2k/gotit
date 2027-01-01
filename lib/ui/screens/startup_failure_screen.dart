@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/constants/app_keys.dart';
 import '../../core/theme/app_icons.dart';
 import '../../core/theme/app_theme.dart';
+import '../../data/database/app_database.dart';
 import '../../domain/services/backup_service.dart';
 import '../../l10n/l10n.dart';
 
@@ -142,9 +143,16 @@ class _StartupFailureScreenState extends State<StartupFailureScreen> {
                     ),
                     const SizedBox(height: 10),
                     Text(
-                      widget.error is BackupException
-                          ? context.l10n.backupRecoveryRequired
-                          : context.l10n.startupMessage,
+                      switch (widget.error) {
+                        DatabaseVersionTooNew() =>
+                          context.l10n.startupUpdateRequired,
+                        BackupException(kind: BackupFailure.recoveryRequired) ||
+                        DatabaseRecoveryRequired() =>
+                          context.l10n.startupRecoveryRequired,
+                        final error when AppDatabase.isStorageFull(error) =>
+                          context.l10n.startupStorageFull,
+                        _ => context.l10n.startupMessage,
+                      },
                       textAlign: TextAlign.center,
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,

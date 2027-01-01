@@ -297,11 +297,11 @@ abstract class AppLocalizations {
   /// **'Settings'**
   String get navSettings;
 
-  /// No description provided for @searchBooksHint.
+  /// No description provided for @searchQuestionBanksHint.
   ///
   /// In en, this message translates to:
-  /// **'Search books...'**
-  String get searchBooksHint;
+  /// **'Search question banks…'**
+  String get searchQuestionBanksHint;
 
   /// No description provided for @searchTooltip.
   ///
@@ -362,18 +362,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Delete Question Bank'**
   String get deleteQuestionBank;
-
-  /// No description provided for @deleteBookAllProgress.
-  ///
-  /// In en, this message translates to:
-  /// **'Delete “{name}”, its practice data and unfinished tests? Submitted tests and their resources will be kept.'**
-  String deleteBookAllProgress(String name);
-
-  /// No description provided for @deleteBookSimple.
-  ///
-  /// In en, this message translates to:
-  /// **'Delete “{name}”, its practice data and unfinished tests? Submitted tests and their resources will be kept.'**
-  String deleteBookSimple(String name);
 
   /// No description provided for @loadDemoBanks.
   ///
@@ -471,28 +459,28 @@ abstract class AppLocalizations {
   /// **'Start Practice'**
   String get startPractice;
 
-  /// No description provided for @previewFlashcards.
+  /// No description provided for @previewQuestions.
   ///
   /// In en, this message translates to:
-  /// **'Preview Flashcards'**
-  String get previewFlashcards;
+  /// **'Preview Questions'**
+  String get previewQuestions;
 
-  /// No description provided for @previewFlashcardsSubtitle.
+  /// No description provided for @previewQuestionsSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Browse questions, formulations, and answers freely'**
-  String get previewFlashcardsSubtitle;
+  /// **'View answers without changing your progress'**
+  String get previewQuestionsSubtitle;
 
   /// No description provided for @questionsChaptersInline.
   ///
   /// In en, this message translates to:
-  /// **'Total {questions} Questions • {chapters} Chapters'**
+  /// **'{questions, plural, =1{1 question} other{{questions} questions}} · {chapters, plural, =1{1 chapter} other{{chapters} chapters}}'**
   String questionsChaptersInline(int questions, int chapters);
 
   /// No description provided for @learningOverview.
   ///
   /// In en, this message translates to:
-  /// **'Learning Overview'**
+  /// **'Bank and chapter progress'**
   String get learningOverview;
 
   /// No description provided for @answered.
@@ -522,7 +510,7 @@ abstract class AppLocalizations {
   /// No description provided for @questionCount.
   ///
   /// In en, this message translates to:
-  /// **'{count} questions'**
+  /// **'{count, plural, =1{1 question} other{{count} questions}}'**
   String questionCount(int count);
 
   /// No description provided for @practiceAllChapter.
@@ -540,7 +528,7 @@ abstract class AppLocalizations {
   /// No description provided for @clearRecordsMessage.
   ///
   /// In en, this message translates to:
-  /// **'Clear all answers, practice positions, test history and AI chats for this book? Starred questions are kept. This cannot be undone.'**
+  /// **'Clear all practice rounds, answers, drafts, test history and AI chats for this question bank? Starred questions are kept. This cannot be undone.'**
   String get clearRecordsMessage;
 
   /// No description provided for @clearRecords.
@@ -549,17 +537,17 @@ abstract class AppLocalizations {
   /// **'Clear Records'**
   String get clearRecords;
 
-  /// No description provided for @deleteBook.
+  /// No description provided for @confirmDeletion.
   ///
   /// In en, this message translates to:
-  /// **'Delete Book'**
-  String get deleteBook;
+  /// **'Confirm Deletion'**
+  String get confirmDeletion;
 
-  /// No description provided for @deleteBookAllData.
+  /// No description provided for @deleteQuestionBankMessage.
   ///
   /// In en, this message translates to:
-  /// **'Delete “{name}”, its practice data and unfinished tests? Submitted tests and their resources will be kept.'**
-  String deleteBookAllData(String name);
+  /// **'Deleting “{name}” removes its practice records, starred questions, AI chats and unfinished tests. Submitted tests and their resources are kept. This cannot be undone.'**
+  String deleteQuestionBankMessage(String name);
 
   /// No description provided for @answerLabel.
   ///
@@ -603,24 +591,6 @@ abstract class AppLocalizations {
   /// **'Reset this question'**
   String get resetThisQuestion;
 
-  /// No description provided for @resetAllQuestions.
-  ///
-  /// In en, this message translates to:
-  /// **'Reset all practice answers'**
-  String get resetAllQuestions;
-
-  /// No description provided for @resetAllQuestionsTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Reset all practice answers?'**
-  String get resetAllQuestionsTitle;
-
-  /// No description provided for @resetAllQuestionsMessage.
-  ///
-  /// In en, this message translates to:
-  /// **'Clear every practice answer in “{name}”? Practice positions, stars, tests and AI chats will be kept. This cannot be undone.'**
-  String resetAllQuestionsMessage(String name);
-
   /// No description provided for @showExplanationAnalysis.
   ///
   /// In en, this message translates to:
@@ -632,6 +602,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'AI Tutor'**
   String get aiTutor;
+
+  /// No description provided for @aiConsentTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Share with a third-party AI?'**
+  String get aiConsentTitle;
+
+  /// No description provided for @aiConsentMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'{provider}\n{origin}\n\nTo answer you, this service receives your message, this chat’s history, tutor instructions, the question details enabled in Settings, and your answer and result when available. Your API key authenticates each request. The provider’s privacy policy applies.\n\nPermission lasts until you leave practice or test review. Tap the lock to withdraw it sooner.'**
+  String aiConsentMessage(String provider, String origin);
+
+  /// No description provided for @aiConsentSend.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow and send'**
+  String get aiConsentSend;
+
+  /// No description provided for @aiConsentRevoke.
+  ///
+  /// In en, this message translates to:
+  /// **'Withdraw AI sharing permission'**
+  String get aiConsentRevoke;
+
+  /// No description provided for @aiConsentRevoked.
+  ///
+  /// In en, this message translates to:
+  /// **'Permission withdrawn. You’ll be asked again before sending.'**
+  String get aiConsentRevoked;
+
+  /// No description provided for @aiConsentInvalidTarget.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the AI service address in Settings before sending.'**
+  String get aiConsentInvalidTarget;
+
+  /// No description provided for @aiConsentChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Sharing settings changed. Nothing was sent. Retry to review the recipient.'**
+  String get aiConsentChanged;
 
   /// No description provided for @overviewProgress.
   ///
@@ -993,6 +1005,108 @@ abstract class AppLocalizations {
   /// **'Data & Storage'**
   String get dataStorage;
 
+  /// No description provided for @privacyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Privacy & Data'**
+  String get privacyTitle;
+
+  /// No description provided for @privacyDeviceTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'On this device'**
+  String get privacyDeviceTitle;
+
+  /// No description provided for @privacyDeviceBody.
+  ///
+  /// In en, this message translates to:
+  /// **'GotIt stores question banks, practice rounds, drafts, answers, stars, tests and AI chats on this device. Displaying an online image in a question or chat can contact the image host.'**
+  String get privacyDeviceBody;
+
+  /// No description provided for @privacyBackupTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Backup files'**
+  String get privacyBackupTitle;
+
+  /// No description provided for @privacyBackupBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Backups of one bank or the full library include study records, local images and AI chats. GotIt does not encrypt these files. Keep them private. App settings and saved API keys are excluded.'**
+  String get privacyBackupBody;
+
+  /// No description provided for @privacyAiTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sharing with AI Tutor'**
+  String get privacyAiTitle;
+
+  /// No description provided for @privacyAiProvider.
+  ///
+  /// In en, this message translates to:
+  /// **'Your current provider is {provider}. Before your first message in practice or test review, check the service address and confirm sharing. Permission expires when you leave. Tap the lock to withdraw it sooner.'**
+  String privacyAiProvider(String provider);
+
+  /// No description provided for @privacyAiBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The service receives your message, chat history, tutor instructions, the question details enabled in AI Tutor settings and, when available, your answer and result. The provider’s privacy policy applies.'**
+  String get privacyAiBody;
+
+  /// No description provided for @privacyKeysTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'API keys'**
+  String get privacyKeysTitle;
+
+  /// No description provided for @privacyKeysBody.
+  ///
+  /// In en, this message translates to:
+  /// **'GotIt keeps each provider’s key in secure device storage. Chats and connection tests use the key to authenticate with the configured service. To remove a key, select the provider in Settings → AI Tutor and clear the API Key field.'**
+  String get privacyKeysBody;
+
+  /// No description provided for @privacyDiagnosticsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Diagnostics'**
+  String get privacyDiagnosticsTitle;
+
+  /// No description provided for @privacyDiagnosticsBody.
+  ///
+  /// In en, this message translates to:
+  /// **'GotIt saves error details, stack traces, app version and platform in local logs. You can export a log from Settings → Data & Storage.'**
+  String get privacyDiagnosticsBody;
+
+  /// No description provided for @privacyDiagnosticsLocal.
+  ///
+  /// In en, this message translates to:
+  /// **'GotIt saves logs on this device and never uploads crash reports automatically. You choose whether to share a log.'**
+  String get privacyDiagnosticsLocal;
+
+  /// No description provided for @privacyDiagnosticsRemote.
+  ///
+  /// In en, this message translates to:
+  /// **'This version can also send crash reports to Sentry automatically to help diagnose errors. Screenshots are disabled.'**
+  String get privacyDiagnosticsRemote;
+
+  /// No description provided for @privacyDeletionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleting records'**
+  String get privacyDeletionTitle;
+
+  /// No description provided for @privacyDeletionBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleting a bank keeps submitted tests. Delete them separately in Test History. To remove all banks, study records and chats, go to Settings → Data & Storage → Reset All Data.'**
+  String get privacyDeletionBody;
+
+  /// No description provided for @privacyDeletionLimits.
+  ///
+  /// In en, this message translates to:
+  /// **'This reset leaves preferences, API keys, diagnostic logs, exported files and copies held by AI providers in place.'**
+  String get privacyDeletionLimits;
+
   /// No description provided for @data.
   ///
   /// In en, this message translates to:
@@ -1020,7 +1134,7 @@ abstract class AppLocalizations {
   /// No description provided for @bankCount.
   ///
   /// In en, this message translates to:
-  /// **'{count} Banks'**
+  /// **'{count, plural, =1{1 question bank} other{{count} question banks}}'**
   String bankCount(int count);
 
   /// No description provided for @testQuestionCountQs.
@@ -1338,7 +1452,7 @@ abstract class AppLocalizations {
   /// No description provided for @backupDescription.
   ///
   /// In en, this message translates to:
-  /// **'Exports a complete .gotitbackup archive containing your library, progress, starred questions, AI history, and package images. The app never uploads this archive; it is handed to your share sheet.'**
+  /// **'Export all banks here, or choose Export bank and progress from a bank’s quick actions. Restore either type of .gotitbackup file here. Backups include personal answers and AI chats.'**
   String get backupDescription;
 
   /// No description provided for @exportBackup.
@@ -1506,8 +1620,26 @@ abstract class AppLocalizations {
   /// No description provided for @startupMessage.
   ///
   /// In en, this message translates to:
-  /// **'Your local library was not modified. This usually means the platform secure store or database is temporarily unavailable.'**
+  /// **'GotIt couldn’t open the library or secure storage. Keep the app and its data on this device and try again later.'**
   String get startupMessage;
+
+  /// No description provided for @startupStorageFull.
+  ///
+  /// In en, this message translates to:
+  /// **'There isn’t enough space on this device. Free up space elsewhere and try again. Keep GotIt installed and its data intact.'**
+  String get startupStorageFull;
+
+  /// No description provided for @startupUpdateRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'A newer version of GotIt saved this library. Update GotIt in place without uninstalling it or clearing app data.'**
+  String get startupUpdateRequired;
+
+  /// No description provided for @startupRecoveryRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'GotIt paused startup because it couldn’t verify your library. Keep the app installed and preserve its data and your backups. Email me@hihusky.com for help. Do not send backups or API keys.'**
+  String get startupRecoveryRequired;
 
   /// No description provided for @creatingSnapshot.
   ///
@@ -1647,12 +1779,6 @@ abstract class AppLocalizations {
   /// **'Secure storage is unavailable. Your API key was not saved.'**
   String get secureStorageUnavailable;
 
-  /// No description provided for @navReview.
-  ///
-  /// In en, this message translates to:
-  /// **'Review'**
-  String get navReview;
-
   /// No description provided for @navTest.
   ///
   /// In en, this message translates to:
@@ -1734,7 +1860,7 @@ abstract class AppLocalizations {
   /// No description provided for @wholeBook.
   ///
   /// In en, this message translates to:
-  /// **'Whole Book'**
+  /// **'Entire Question Bank'**
   String get wholeBook;
 
   /// No description provided for @startTest.
@@ -2199,6 +2325,24 @@ abstract class AppLocalizations {
   /// **'Select a complete, undamaged .gotitbackup file.'**
   String get backupInvalid;
 
+  /// No description provided for @exportMissingAssets.
+  ///
+  /// In en, this message translates to:
+  /// **'A question bank or saved test has missing or damaged images. Keep your local data and recover the images from a complete backup before trying again.'**
+  String get exportMissingAssets;
+
+  /// No description provided for @restoreMissingAssets.
+  ///
+  /// In en, this message translates to:
+  /// **'This backup has missing or damaged images. Choose a complete backup. Your local library is unchanged.'**
+  String get restoreMissingAssets;
+
+  /// No description provided for @backupInconsistentLibrary.
+  ///
+  /// In en, this message translates to:
+  /// **'A question bank or learning record is incomplete. Keep your data and earlier backups and contact support for help.'**
+  String get backupInconsistentLibrary;
+
   /// No description provided for @backupUnsupported.
   ///
   /// In en, this message translates to:
@@ -2277,6 +2421,90 @@ abstract class AppLocalizations {
   /// **'Search stems, choices, or explanations.'**
   String get searchQuestionsEmpty;
 
+  /// No description provided for @searchScopeStem.
+  ///
+  /// In en, this message translates to:
+  /// **'Stem'**
+  String get searchScopeStem;
+
+  /// No description provided for @searchScopeChoices.
+  ///
+  /// In en, this message translates to:
+  /// **'Choices'**
+  String get searchScopeChoices;
+
+  /// No description provided for @searchScopeExplanation.
+  ///
+  /// In en, this message translates to:
+  /// **'Explanation'**
+  String get searchScopeExplanation;
+
+  /// No description provided for @searchMatchedIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Matched in {fields}'**
+  String searchMatchedIn(String fields);
+
+  /// No description provided for @searchAlsoIncludeExplanation.
+  ///
+  /// In en, this message translates to:
+  /// **'Also search explanations'**
+  String get searchAlsoIncludeExplanation;
+
+  /// No description provided for @searchResultsTruncated.
+  ///
+  /// In en, this message translates to:
+  /// **'{count}+ questions'**
+  String searchResultsTruncated(int count);
+
+  /// No description provided for @searchQuestionPreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Question preview'**
+  String get searchQuestionPreview;
+
+  /// No description provided for @searchBackToResults.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to results'**
+  String get searchBackToResults;
+
+  /// No description provided for @searchShowAnswer.
+  ///
+  /// In en, this message translates to:
+  /// **'Show answer'**
+  String get searchShowAnswer;
+
+  /// No description provided for @searchHideAnswer.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide answer'**
+  String get searchHideAnswer;
+
+  /// No description provided for @searchJumpToQuestionNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'Jump to #{number}'**
+  String searchJumpToQuestionNumber(int number);
+
+  /// No description provided for @searchCurrentQuestion.
+  ///
+  /// In en, this message translates to:
+  /// **'Current question'**
+  String get searchCurrentQuestion;
+
+  /// No description provided for @searchOutsideCurrentSet.
+  ///
+  /// In en, this message translates to:
+  /// **'Outside current practice set'**
+  String get searchOutsideCurrentSet;
+
+  /// No description provided for @moreOptionsTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'More options'**
+  String get moreOptionsTooltip;
+
   /// No description provided for @practiceMatchingQuestions.
   ///
   /// In en, this message translates to:
@@ -2288,6 +2516,360 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'View full image'**
   String get viewFullImage;
+
+  /// No description provided for @roundNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'Round {number}'**
+  String roundNumber(int number);
+
+  /// No description provided for @savedAnswer.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved answer'**
+  String get savedAnswer;
+
+  /// No description provided for @startRoundNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'Start round {number}'**
+  String startRoundNumber(int number);
+
+  /// No description provided for @exportBank.
+  ///
+  /// In en, this message translates to:
+  /// **'Export bank and progress'**
+  String get exportBank;
+
+  /// No description provided for @exportBankAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Export'**
+  String get exportBankAction;
+
+  /// No description provided for @exportBankMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Save “{name}” as a .gotitbackup file with its images, practice rounds, drafts, stars, tests and AI chats. Keep the file private. On another device, open Settings → Data & Storage → Restore from Backup.'**
+  String exportBankMessage(String name);
+
+  /// No description provided for @bankBackupShare.
+  ///
+  /// In en, this message translates to:
+  /// **'GotIt question bank and progress'**
+  String get bankBackupShare;
+
+  /// No description provided for @bankBackupCreated.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved the question bank and its progress.'**
+  String get bankBackupCreated;
+
+  /// No description provided for @restoreBankTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore question bank'**
+  String get restoreBankTitle;
+
+  /// No description provided for @restoreBankMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Add “{name}” and its progress to your library? Your existing question banks will stay unchanged.'**
+  String restoreBankMessage(String name);
+
+  /// No description provided for @replaceBankTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace this question bank?'**
+  String get replaceBankTitle;
+
+  /// No description provided for @replaceBankMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'This replaces “{name}” and its local progress, drafts, stars, tests and AI chats with the backup. Other question banks stay unchanged. This cannot be undone.'**
+  String replaceBankMessage(String name);
+
+  /// No description provided for @replaceBankConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace this bank'**
+  String get replaceBankConfirm;
+
+  /// No description provided for @bankRestored.
+  ///
+  /// In en, this message translates to:
+  /// **'Restored the question bank and its progress. Other question banks are unchanged.'**
+  String get bankRestored;
+
+  /// No description provided for @roundSelected.
+  ///
+  /// In en, this message translates to:
+  /// **'Selected questions'**
+  String get roundSelected;
+
+  /// No description provided for @roundRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry mistakes'**
+  String get roundRetry;
+
+  /// No description provided for @roundHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'History'**
+  String get roundHistory;
+
+  /// No description provided for @roundActive.
+  ///
+  /// In en, this message translates to:
+  /// **'In progress'**
+  String get roundActive;
+
+  /// No description provided for @roundNew.
+  ///
+  /// In en, this message translates to:
+  /// **'Start new round'**
+  String get roundNew;
+
+  /// No description provided for @roundContinue.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get roundContinue;
+
+  /// No description provided for @roundEnded.
+  ///
+  /// In en, this message translates to:
+  /// **'Ended'**
+  String get roundEnded;
+
+  /// No description provided for @roundCompleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Completed'**
+  String get roundCompleted;
+
+  /// No description provided for @roundEnd.
+  ///
+  /// In en, this message translates to:
+  /// **'End round'**
+  String get roundEnd;
+
+  /// No description provided for @roundRepeat.
+  ///
+  /// In en, this message translates to:
+  /// **'Repeat same questions'**
+  String get roundRepeat;
+
+  /// No description provided for @roundLatest.
+  ///
+  /// In en, this message translates to:
+  /// **'Most recent'**
+  String get roundLatest;
+
+  /// No description provided for @roundOthers.
+  ///
+  /// In en, this message translates to:
+  /// **'Other rounds'**
+  String get roundOthers;
+
+  /// No description provided for @roundAllMistakes.
+  ///
+  /// In en, this message translates to:
+  /// **'All past mistakes'**
+  String get roundAllMistakes;
+
+  /// No description provided for @roundNoHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'Completed and ended rounds will appear here.'**
+  String get roundNoHistory;
+
+  /// No description provided for @roundEndMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'This round will move to History. You can still review your answers and score. You won’t be able to continue this round.'**
+  String get roundEndMessage;
+
+  /// No description provided for @roundReplaceMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'“{name}” will move to History. You’ll keep all submitted answers and scores. The new round starts at zero.'**
+  String roundReplaceMessage(String name);
+
+  /// No description provided for @roundNewAll.
+  ///
+  /// In en, this message translates to:
+  /// **'New round for entire bank'**
+  String get roundNewAll;
+
+  /// No description provided for @roundCompare.
+  ///
+  /// In en, this message translates to:
+  /// **'Compare with {name}'**
+  String roundCompare(String name);
+
+  /// No description provided for @roundBothCorrect.
+  ///
+  /// In en, this message translates to:
+  /// **'Correct both times'**
+  String get roundBothCorrect;
+
+  /// No description provided for @roundRecovered.
+  ///
+  /// In en, this message translates to:
+  /// **'Corrected'**
+  String get roundRecovered;
+
+  /// No description provided for @roundRegressed.
+  ///
+  /// In en, this message translates to:
+  /// **'New mistakes'**
+  String get roundRegressed;
+
+  /// No description provided for @roundBothWrong.
+  ///
+  /// In en, this message translates to:
+  /// **'Wrong both times'**
+  String get roundBothWrong;
+
+  /// No description provided for @roundPrevious.
+  ///
+  /// In en, this message translates to:
+  /// **'Cumulative practice'**
+  String get roundPrevious;
+
+  /// No description provided for @roundFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not update the round. Please try again.'**
+  String get roundFailed;
+
+  /// No description provided for @roundReview.
+  ///
+  /// In en, this message translates to:
+  /// **'Review answers'**
+  String get roundReview;
+
+  /// No description provided for @roundOptions.
+  ///
+  /// In en, this message translates to:
+  /// **'Round options'**
+  String get roundOptions;
+
+  /// No description provided for @roundPreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview this round'**
+  String get roundPreview;
+
+  /// No description provided for @roundNewMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Start a new round for “{name}”? Earlier answers, scores and stars will be kept.'**
+  String roundNewMessage(String name);
+
+  /// No description provided for @homeFilterAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get homeFilterAll;
+
+  /// No description provided for @homeRoundStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Start'**
+  String get homeRoundStart;
+
+  /// No description provided for @homePending.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} to correct'**
+  String homePending(int count);
+
+  /// No description provided for @homeStarred.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} starred'**
+  String homeStarred(int count);
+
+  /// No description provided for @roundCompletedCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} / {total} completed'**
+  String roundCompletedCount(int count, int total);
+
+  /// No description provided for @roundAccuracy.
+  ///
+  /// In en, this message translates to:
+  /// **'{accuracy}% correct'**
+  String roundAccuracy(int accuracy);
+
+  /// No description provided for @roundPreviewScope.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview {scope}'**
+  String roundPreviewScope(String scope);
+
+  /// No description provided for @practicePreviewNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview · Does not affect progress'**
+  String get practicePreviewNote;
+
+  /// No description provided for @practiceThisAnswer.
+  ///
+  /// In en, this message translates to:
+  /// **'This time'**
+  String get practiceThisAnswer;
+
+  /// No description provided for @practiceLastAnswer.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous answer'**
+  String get practiceLastAnswer;
+
+  /// No description provided for @practiceNoAttempts.
+  ///
+  /// In en, this message translates to:
+  /// **'No previous answers'**
+  String get practiceNoAttempts;
+
+  /// No description provided for @practiceAnswers.
+  ///
+  /// In en, this message translates to:
+  /// **'Answer history'**
+  String get practiceAnswers;
+
+  /// No description provided for @practiceDraftFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t save this draft. Check it before leaving.'**
+  String get practiceDraftFailed;
+
+  /// No description provided for @practiceChanges.
+  ///
+  /// In en, this message translates to:
+  /// **'{corrected} corrected · {regressed} newly wrong'**
+  String practiceChanges(int corrected, int regressed);
+
+  /// No description provided for @practiceScoreChange.
+  ///
+  /// In en, this message translates to:
+  /// **'Same questions · {before}% → {after}%'**
+  String practiceScoreChange(int before, int after);
+
+  /// No description provided for @roundSearchSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Search results'**
+  String get roundSearchSource;
+
+  /// No description provided for @roundTestSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Test mistakes'**
+  String get roundTestSource;
 }
 
 class _AppLocalizationsDelegate

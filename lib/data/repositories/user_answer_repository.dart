@@ -26,6 +26,22 @@ class UserAnswerRepository {
     return map;
   }
 
+  /// Includes review and selected rounds without altering ordinary progress.
+  Future<Map<int, UserAnswer>> getLatestAnswers(int bookId) async {
+    final db = await _db.database;
+    final rows = await db.rawQuery(
+      '''
+      SELECT * FROM answer_attempts WHERE id IN (
+        SELECT MAX(id) FROM answer_attempts WHERE bookId = ? GROUP BY questionId
+      )
+    ''',
+      [bookId],
+    );
+    return {
+      for (final row in rows) row['questionId'] as int: UserAnswer.fromMap(row),
+    };
+  }
+
   Future<UserAnswer?> getUserAnswer(int questionId) async {
     final db = await _db.database;
     final rows = await db.query(
@@ -44,17 +60,21 @@ class UserAnswerRepository {
     UserAnswer answer,
   ) async {
     final db = await _db.database;
-    await db.insert(
-      'user_answers',
-      answer
-          .copyWith(
-            questionId: questionId,
-            bookId: bookId,
-            answeredAt: DateTime.now().millisecondsSinceEpoch,
-          )
-          .toMap(),
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    final values = answer
+        .copyWith(
+          questionId: questionId,
+          bookId: bookId,
+          answeredAt: DateTime.now().millisecondsSinceEpoch,
+        )
+        .toMap();
+    await db.transaction((txn) async {
+      await txn.insert('answer_attempts', values);
+      await txn.insert(
+        'user_answers',
+        values,
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    });
   }
 
   Future<void> clearAnswer(int questionId) async {
@@ -68,7 +88,21 @@ class UserAnswerRepository {
 
   Future<void> clearBookProgress(int bookId) async {
     final db = await _db.database;
-    await db.delete('user_answers', where: 'bookId = ?', whereArgs: [bookId]);
+    await db.transaction((txn) => clearProgress(txn, bookId));
+  }
+
+  static Future<void> clearProgress(DatabaseExecutor db, int bookId) async {
+    await db.rawDelete(
+      'DELETE FROM practice_round_items WHERE roundId IN (SELECT id FROM practice_rounds WHERE bookId = ?)',
+      [bookId],
+    );
+    for (final table in [
+      'answer_attempts',
+      'practice_rounds',
+      'user_answers',
+    ]) {
+      await db.delete(table, where: 'bookId = ?', whereArgs: [bookId]);
+    }
   }
 
   Future<Map<int, PracticeProgress>> getProgressSummaries(

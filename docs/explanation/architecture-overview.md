@@ -13,7 +13,7 @@ Screens call repositories directly for study state and use services for import, 
 ```text
 ┌────────────────────────────────────────────────────────┐
 │                        UI Layer                        │
-│  Screens (Home, Review, Detail, Practice, Test, ...)   │
+│  Screens (Library, Detail, Practice, Test, Settings)    │
 │  Widgets (QuizChoiceCard, Flashcard, Cloze, Markdown)  │
 │  State Management (Provider / ChangeNotifier)          │
 └──────────────────────────┬─────────────────────────────┘
@@ -36,17 +36,16 @@ Screens call repositories directly for study state and use services for import, 
 ### 1. UI Layer
 
 - **Screens**: Each screen represents a cohesive user journey:
-  - The shell (`MainNavigationScreen`) provides Library, Review, Test and Settings tabs ([ADR-0018](../adr/0018-decoupled-tests-and-minimalist-review.md)).
-  - `HomeScreen` (Library): Book cards with chapter and question counts, last-studied time, progress and accuracy. Tapping a card continues the book's most recent practice session in its own scope; search, import, and the quick-actions sheet (Practice, Preview, Details, Delete) cover the rest.
-  - `ReviewScreen` (Review): Mistakes and Starred counts for every book with something to review, each one tap away from practice in that `ReviewScope`.
-  - `BookDetailScreen`: Book summary, Practice and Preview actions, most recent practice position with its chapter, answered/correct/accuracy metrics, and the chapter tree.
-  - `PracticeScreen`: Interactive PageView quiz over a `PracticeScope` (whole book, one chapter, one review set or a list of question IDs), driven by `PracticeSessionController`, `PracticeFeedbackController`, and per-question `AiChatController` instances, with star toggle, progress bar, optional confetti, and the 72% AI Tutor companion sheet. Book and chapter scopes resume their own session; review and question-ID scopes are captured when practice opens and are never persisted.
+  - The shell (`MainNavigationScreen`) provides Library, Test and Settings tabs. [ADR-0026](../adr/0026-persistent-practice-rounds.md) describes the practice workflow.
+  - `HomeScreen` filters banks by All, Mistakes and Starred. Tapping a card resumes the most recent active round in the selected scope. The quick actions offer practice and preview for each scope and a link to details.
+  - `BookDetailScreen` lists active rounds, chapters and history. Learners can continue, end, repeat or compare rounds. Only the details menu offers individual bank deletion. A dialog names the bank and requires explicit confirmation.
+  - `PracticeScreen` uses `PracticeSessionController` to restore an ordered paper, saved results and drafts by round ID. Live preview shows the timeline of past attempts. A historical preview reads the chosen round. Neither advances progress. `PracticeFeedbackController` handles grading feedback and `AiChatController` manages each question's tutor conversation.
   - `TestHubScreen` lists active papers for resume or discard, lets learners choose a book, scope and question count, and opens submitted attempts in `TestResultScreen`.
   - `TestAttempt` owns ordered answers, position, foreground time and serialized snapshots. `TestScreen` handles focus, navigation and confirmation, and reveals results on submission. **Practice mistakes** opens only the questions answered incorrectly in that attempt.
   - `SettingsScreen`: Root settings hub exposing four second-level pages — `AppearanceSettingsScreen` (theme mode), `PracticeSettingsScreen` (interaction and feedback settings), `AiTutorSettingsScreen` (gateway, model, credentials, persona, prompt context), and `DataSettingsScreen` (backup/restore, diagnostics export, storage counters, full reset; `dev` flavor also renders QA demo seeding).
 - **Environment Isolation (`AppEnvironment` & Flavors)**: `main_dev.dart` (`dev` flavor, `com.hihusky.gotit.dev`) injects `DevDemoSeeder` (`DemoSeedPort`) and enables automatic first-install sample seeding and QA controls; `main_prod.dart` (`prod` flavor, `com.hihusky.gotit`) supplies `AppEnvironment.prod()` with `demoSeeder == null` and zero `lib/dev/` imports or `assets/demo_packages/` assets.
 - **Components**: Reusable, tactile widgets in `lib/ui/common/` and `lib/ui/screens/practice/components/`:
-  - `AppCard`: Shared theme-backed card surface used across Library, Book Detail, Review, and Test screens.
+  - `AppCard`: Shared theme-backed card surface used across Library, question bank details and Test screens.
   - `PracticeQuestionLayout` & `PracticeActionBar`: Consistent question reading/choice ergonomics with thumb-reachable primary controls.
   - `QuizChoiceCard`: Spring-scaled card with green verification and red error shake physics.
   - `FlashcardView`: 3D perspective flip card rotating around the Y-axis.
@@ -64,17 +63,18 @@ Screens call repositories directly for study state and use services for import, 
 
 ### 3. Data Layer
 
-- **Local Database (`AppDatabase`)**: Encapsulates `sqflite` managing `quiz.db` with nine application tables, foreign key constraints (including self-referential cascade on nodes and questions), WAL journaling, and append-only versioned migrations. Schema v3 removes obsolete schedules, and v4 archives submitted test papers in `test_questions` so completed tests survive book deletion. The app rejects downgrades without deleting data. See [Database Design](database-design.md).
+- **Local Database (`AppDatabase`)**: Encapsulates `sqflite` managing `quiz.db` with twelve application tables, foreign key constraints (including self-referential cascade on nodes and questions), WAL journaling, and append-only versioned migrations. Schema v3 removes obsolete schedules, and v4 archives submitted test papers in `test_questions` so completed tests survive book deletion. Schema v5 adds practice rounds, ordered items and answer attempts. The app rejects downgrades without deleting data. See [Database Design](database-design.md).
 - **Repositories**: Domain-specific data gateways providing typed CRUD operations:
   - `BookRepository`: Querying books ordered by recent study activity.
   - `NodeRepository`: Recursive chapter tree reconstruction.
   - `QuestionRepository`: Aggregating questions and parent passage contexts.
-  - `UserAnswerRepository`: Atomic answer persistence.
-  - `ReviewRepository`: The only owner of review-set membership (Mistakes and Starred), per-book counts in one query, and starring.
-  - `StudySessionRepository` stores practice positions, test drafts and submitted history. A single conditional update saves the final snapshot and closes the active test. Later drafts cannot overwrite it.
+  - `PracticeRoundRepository` freezes membership, manages drafts and progress and appends attempts transactionally. It finds comparable rounds by scope and question IDs.
+  - `UserAnswerRepository` reads cumulative results for whole-bank and chapter practice.
+  - `ReviewRepository` derives pending mistakes from the latest graded practice attempt and owns stars and per-bank counts.
+  - `StudySessionRepository` stores test drafts and submitted history. A single conditional update saves the final snapshot and closes the active test. Later drafts cannot overwrite it.
   - `ChatRepository`: Multi-session AI history and settle-based scroll offsets.
 - **Security (`SecretStore`)**: Hardware-backed secret storage utilizing Android KeyStore (AES-GCM) and iOS Keychain via `flutter_secure_storage`. API keys exist only in the secure store and the in-memory active-provider cache; the keychain item is device-bound and Android backups are disabled.
-- **Observability (`CrashReporter`)**: `LocalCrashReporter` writes a size-capped JSONL diagnostic log; `SentryCrashReporter` activates only when `SENTRY_DSN` is injected at build time. Startup failures render a retryable screen instead of a white screen.
+- **Diagnostics**. `LocalCrashReporter` writes a size-capped JSONL log. Production uses only this reporter. Only the development entrypoint reads `SENTRY_DSN` to enable `SentryCrashReporter`. Startup failures offer a retry.
 - **Preferences (`SettingsRepository`)**: Reactive settings persistence backed by `shared_preferences`.
 
 ---

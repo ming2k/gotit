@@ -1,0 +1,491 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="referrer" content="no-referrer">
+  <title>GotIt · Privacy Policy</title>
+  <link rel="icon" href="data:image/png;base64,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">
+  <script>
+    // Pick the language before painting. A shared section link is language-specific.
+    const root = document.documentElement;
+    const requested = new URLSearchParams(location.search).get('lang');
+    const fragment = location.hash.match(/^#(zh|en)(?:-\d+)?$/);
+    const browser = (navigator.languages?.[0] || navigator.language || 'en');
+    const locale = fragment?.[1] || (['zh', 'en'].includes(requested)
+      ? requested : /^zh(-|$)/i.test(browser) ? 'zh' : 'en');
+    root.dataset.locale = locale;
+    if (locale === 'zh') {
+      root.lang = 'zh-Hans';
+      document.title = 'GotIt · 隐私政策';
+    }
+  </script>
+  <style>
+    :root {
+      --paper: #fff;
+      --ink: #112340;
+      --text: #374b67;
+      --muted: #536780;
+      --blue: #125bce;
+      --line: #dfe6ef;
+      --wash: #f0f4f9;
+      --tint: #eaf3ff;
+      --hero: linear-gradient(105deg, #f3f8ff, #eaf3ff 60%, #deecff);
+      --bar: 4.75rem;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+        "Microsoft YaHei", "Noto Sans SC", "Noto Sans CJK SC", sans-serif;
+      color: var(--text);
+      background: var(--paper);
+      scroll-padding-top: calc(var(--bar) + 1.5rem);
+      overflow-wrap: anywhere;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --paper: #101722;
+        --ink: #f4f7ff;
+        --text: #c7d4e7;
+        --muted: #a4b6d1;
+        --blue: #8cbcfe;
+        --line: #2b394f;
+        --wash: #202c40;
+        --tint: #1a3354;
+        --hero: linear-gradient(110deg, #152339, #193358);
+      }
+    }
+    * { box-sizing: border-box; }
+    body, h1, h2, p, ol, ul { margin: 0; }
+    [data-locale="zh"] #en, [data-locale="en"] #zh { display: none; }
+    a { color: var(--blue); text-underline-offset: .2em; }
+    a:hover { text-decoration-thickness: 2px; }
+    :focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
+    .wrap { width: min(67rem, 90%); margin-inline: auto; }
+    header { position: sticky; top: 0; z-index: 1; background: var(--paper); border-bottom: 1px solid var(--line); }
+    header .wrap, .brand, .languages, .languages a, .intro .wrap, .draft, h2, details a, footer a {
+      display: flex;
+      align-items: center;
+    }
+    header .wrap { min-height: var(--bar); justify-content: space-between; flex-wrap: wrap; gap: .5rem; }
+    .brand { gap: .625rem; font-size: 1.45rem; font-weight: 750; letter-spacing: -.045em; color: var(--ink); }
+    .brand img { width: 2.5rem; height: 2.5rem; border-radius: 26%; }
+    .languages { background: var(--wash); border-radius: .875rem; padding: 3px; }
+    .languages a {
+      justify-content: center;
+      font-weight: 600;
+      color: var(--muted);
+      font-size: .9rem;
+      padding: 0 1rem;
+      min-height: 48px;
+      min-width: 48px;
+      border-radius: .7rem;
+      text-decoration: none;
+    }
+    .languages a:hover { color: var(--blue); }
+    [data-locale="zh"] .languages [lang="zh-Hans"], [data-locale="en"] .languages [lang="en"] {
+      background: var(--paper);
+      box-shadow: 0 1px 4px #10234220;
+      color: var(--blue);
+    }
+    .intro { background: var(--hero); }
+    .intro .wrap { padding-block: 2.75rem; justify-content: space-between; gap: 1.5rem; }
+    .illustration { width: 32%; flex-shrink: 0; color: var(--blue); }
+    .draft {
+      gap: .5rem;
+      color: var(--text);
+      font-size: .875rem;
+      font-weight: 550;
+      line-height: 1.5;
+    }
+    .draft::before {
+      content: "";
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #ff9218;
+      flex-shrink: 0;
+    }
+    h1 { color: var(--ink); font-size: clamp(2.25rem, 5vw, 3.6rem); letter-spacing: -.045em; line-height: 1.2; }
+    .draft + h1 { margin-top: .8rem; }
+    h1:lang(zh) { letter-spacing: .015em; }
+    .intro p { max-width: 39rem; line-height: 1.7; margin-top: 1rem; font-size: 1.0625rem; text-wrap: balance; }
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(13rem, 26%) minmax(0, 1fr);
+      gap: 6%;
+      align-items: start;
+      padding-block: 3.5rem;
+    }
+    details {
+      position: sticky;
+      top: calc(var(--bar) + 2rem);
+      max-height: calc(100vh - var(--bar) - 3rem);
+      overflow: auto;
+      padding: .3rem;
+      margin: -.3rem;
+    }
+    summary {
+      list-style: none;
+      display: flex;
+      align-items: center;
+      min-height: 48px;
+      color: var(--ink);
+      font-weight: 650;
+      cursor: pointer;
+      padding: 0 .95rem;
+    }
+    summary::-webkit-details-marker { display: none; }
+    summary::after {
+      content: "";
+      margin-left: auto;
+      width: .48rem;
+      height: .48rem;
+      border: solid var(--muted);
+      border-width: 0 2px 2px 0;
+      transform: rotate(45deg);
+    }
+    [open] > summary::after { transform: rotate(225deg); }
+    ol { padding: 0; list-style: none; }
+    details a {
+      gap: .8rem;
+      min-height: 48px;
+      padding: .5rem .95rem;
+      font-size: .94rem;
+      line-height: 1.45;
+      border-radius: .625rem;
+      color: var(--text);
+      text-decoration: none;
+    }
+    details span, h2 span { flex: none; font-variant-numeric: tabular-nums; font-weight: 600; letter-spacing: 0; }
+    details span { color: var(--muted); font-size: .8125rem; }
+    details a:hover { background: var(--wash); }
+    details [aria-current] { background: var(--tint); font-weight: 600; }
+    details [aria-current], details [aria-current] span { color: var(--blue); }
+    .text { font-size: 1.0625rem; line-height: 1.78; }
+    .text:lang(zh) { line-height: 1.9; }
+    h2 {
+      color: var(--ink);
+      font-size: 1.55rem;
+      line-height: 1.35;
+      gap: .85rem;
+      margin: 2.25rem 0 1rem;
+      border-top: 1px solid var(--line);
+      padding-top: 2.25rem;
+    }
+    h2 span { color: var(--blue); font-size: 1.05rem; }
+    h2:first-child { border: 0; margin-top: 0; padding-top: .3rem; }
+    h2:focus { outline: none; }
+    .text p + p, ul + p, ul { margin-top: .95rem; }
+    strong { color: var(--ink); font-weight: 650; }
+    ul { padding-left: 1.35rem; }
+    ul li { padding-left: .3rem; margin-block: .25rem; }
+    ul li::marker { color: var(--blue); }
+    footer { border-top: 1px solid var(--line); margin-top: 2.25rem; padding-top: 1rem; }
+    footer a { width: fit-content; min-height: 48px; gap: .6rem; font-weight: 600; text-decoration: none; }
+    footer span { font-size: 1.25em; }
+    @media (max-width: 54rem) {
+      .layout { display: block; padding-block: 1.5rem; }
+      details { position: static; max-height: none; border: 1px solid var(--line); margin: 0 0 1.75rem; border-radius: .875rem; }
+      .intro .wrap { padding-block: 2rem; }
+      .illustration { width: 27%; }
+      .text, .intro p { font-size: 1rem; }
+      h2 { font-size: 1.35rem; }
+    }
+    @media (max-width: 38rem) {
+      :root { --bar: 4.25rem; }
+      .intro .wrap { display: grid; grid-template-columns: minmax(0, 1fr) 28%; gap: 0; }
+      .intro .wrap > div { display: contents; }
+      .illustration { grid-area: 1 / 2 / 3 / 3; width: 100%; max-height: 5.8rem; }
+      .draft { grid-area: 1 / 1; font-size: .8rem; }
+      h1 { grid-area: 2 / 1; }
+      .intro p { grid-column: 1 / -1; }
+      .languages a { padding-inline: .75rem; }
+      .brand { font-size: 1.25rem; gap: .4rem; }
+      .brand img { width: 2rem; height: 2rem; }
+      .text p + p, ul + p, ul { margin-top: .8rem; }
+    }
+    @media (max-width: 22rem) {
+      .languages a { padding-inline: .5rem; }
+      .illustration { display: none; }
+      .intro .wrap { display: block; }
+    }
+    @media (max-width: 19rem), (max-height: 27rem) {
+      :root { --bar: 0px; }
+      header, details { position: static; }
+      header .wrap { padding-block: .7rem; }
+      .languages { flex-wrap: wrap; max-width: 100%; }
+      details { max-height: none; }
+    }
+    @media print {
+      :root { --paper: white; --text: black; --ink: black; --blue: black; }
+      header, details, footer, .illustration { display: none; }
+      .intro { background: none; }
+      .intro .wrap { padding-block: 0; }
+      .wrap { width: 100%; }
+      .layout { display: block; padding-block: 1rem; }
+      h1 { font-size: 22pt; }
+      h1::before { content: "GotIt · "; }
+      .text, .intro p { font-size: 11pt; }
+      h2 { break-after: avoid; font-size: 15pt; }
+    }
+  </style>
+</head>
+<body id="top">
+  <header>
+    <div class="wrap">
+      <div class="brand"><img alt="" width="40" height="40" src="data:image/png;base64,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">GotIt</div>
+      <nav class="languages" aria-label="Language / 语言">
+        <a href="#zh" lang="zh-Hans" hreflang="zh-Hans">中文</a>
+        <a href="#en" lang="en" hreflang="en">English</a>
+      </nav>
+    </div>
+  </header>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <linearGradient id="face" x1="0" y1="0" x2=".8" y2="1">
+        <stop stop-color="#569ffe"/><stop offset=".65" stop-color="#216ff4"/><stop offset="1" stop-color="#1055ca"/>
+      </linearGradient>
+      <linearGradient id="edge" x1="0" y1="0" x2=".5" y2="1">
+        <stop stop-color="#fff"/><stop offset="1" stop-color="#a4cdff"/>
+      </linearGradient>
+      <path id="star" d="M0 -14Q2 -3 13 0Q2 2 0 14Q-2 3 -13 0Q-2 -2 0 -14"/>
+      <symbol id="shield" viewBox="0 0 340 200">
+        <circle cx="172" cy="100" r="95" fill="#478bfa" opacity=".09"/>
+        <circle cx="172" cy="100" r="80" fill="#478bfa" opacity=".12"/>
+        <ellipse cx="172" cy="100" rx="151" ry="54" transform="rotate(-16 172 100)"
+          fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 6" opacity=".36"/>
+        <path d="M172 22Q205 44 241 49V92Q241 155 172 182Q103 155 103 92V49Q139 44 172 22"
+          fill="#3981f1" stroke="#3981f1" stroke-linejoin="round" stroke-width="8" opacity=".35"/>
+        <path d="M172 16Q205 38 241 43V86Q241 149 172 176Q103 149 103 86V43Q139 38 172 16Z"
+          fill="url(#face)" stroke="url(#edge)" stroke-linejoin="round" stroke-width="8"/>
+        <path d="M172 21V171Q237 144 237 86V47Q201 40 172 21" fill="#054dd4" opacity=".27"/>
+        <path d="M141 94L164 116L205 72" fill="none" stroke="#fff" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+        <use href="#star" transform="translate(67 53) scale(1.1)" fill="#ffae18"/>
+        <use href="#star" transform="translate(277 130) scale(.86)" fill="#ffae18"/>
+        <use href="#star" transform="translate(291 34) scale(.62)" fill="#4289fa"/>
+        <circle cx="46" cy="144" r="5" fill="#4a94ff"/>
+        <circle cx="298" cy="94" r="4" fill="#78b3ff"/>
+      </symbol>
+    </defs>
+  </svg>
+  <main>
+<!-- Begin policies generated by tool/build_privacy_page.dart -->
+<article id="en" lang="en">
+  <div class="intro">
+    <div class="wrap">
+      <div>
+        <div class="draft">Draft for review before publication.</div>
+        <h1>Privacy Policy</h1>
+        <p>This policy takes effect on the day GotIt first becomes publicly available
+on Google Play or the App Store, whichever comes first.</p>
+      </div>
+      <svg class="illustration" viewBox="0 0 340 200" aria-hidden="true"><use href="#shield"/></svg>
+    </div>
+  </div>
+  <div class="wrap layout">
+    <details open>
+      <summary>On this page</summary>
+      <nav aria-label="On this page">
+        <ol>
+<li><a href="#en-1"><span>01</span>Who We Are</a></li>
+<li><a href="#en-2"><span>02</span>Data Stored on Your Device</a></li>
+<li><a href="#en-3"><span>03</span>AI Providers</a></li>
+<li><a href="#en-4"><span>04</span>Diagnostics</a></li>
+<li><a href="#en-5"><span>05</span>Backups</a></li>
+<li><a href="#en-6"><span>06</span>Data Deletion</a></li>
+<li><a href="#en-7"><span>07</span>Who GotIt Is For</a></li>
+<li><a href="#en-8"><span>08</span>Changes</a></li>
+        </ol>
+      </nav>
+    </details>
+    <div class="text">
+<h2 id="en-1" tabindex="-1"><span>01</span>Who We Are</h2>
+<p>This policy covers the GotIt study app for Android and iOS. The individual
+developer named on the app's store listing publishes GotIt. For privacy
+questions or a data request, email <a href="mailto:me@hihusky.com">me@hihusky.com</a>.</p>
+<h2 id="en-2" tabindex="-1"><span>02</span>Data Stored on Your Device</h2>
+<p>GotIt saves the following data on your device to display questions, resume
+practice, calculate progress and keep your settings:</p>
+<ul>
+<li>Imported question banks and package images.</li>
+<li>Practice rounds, drafts, answers, test papers, results and starred questions.</li>
+<li>AI Tutor conversation history.</li>
+<li>Application preferences.</li>
+</ul>
+<p>GotIt uses private app storage, including a SQLite database. It does not
+require a GotIt account or sync your library with a GotIt server. Android
+cloud backup and device-to-device transfer are disabled for the app.
+Displaying a remote image in a question or chat can contact the image host.
+The host receives the image request and the network address used to make it.</p>
+<h2 id="en-3" tabindex="-1"><span>03</span>AI Providers</h2>
+<p>AI Tutor is optional. You can use all practice and test features without
+configuring AI. To use the tutor, choose a provider and enter your own API
+key under <strong>Settings → AI Tutor</strong>.</p>
+<p>Before sending your first message in a practice or test review screen,
+GotIt shows the provider and service address and asks for your permission.
+Entering an API key alone does not grant permission to share study content.
+If you agree, the provider receives your message, the conversation history,
+tutor instructions, the question details enabled in Settings and your answer
+and result when available. The service uses these to generate a response.
+GotIt sends the request directly to the service you configure.</p>
+<p>You can withdraw permission at any time by tapping the lock in the chat.
+GotIt will ask again before sending another message. Leaving the practice
+or test review screen or changing the provider, model or service address
+also ends permission.</p>
+<p>The provider handles data it already received according to its own policies.
+Contact the provider to request deletion of copies it holds.</p>
+<p>GotIt stores saved API keys in the device's secure storage and uses them
+to authenticate messages and connection tests with the configured service.
+To remove a saved key, select the provider under <strong>Settings → AI Tutor</strong>
+and clear the API key field.</p>
+<h2 id="en-4" tabindex="-1"><span>04</span>Diagnostics</h2>
+<p>GotIt keeps a size-limited log on your device to help investigate errors.
+GotIt does not automatically upload crash reports or send them to Sentry.
+It records error details, stack traces, app version, platform and database
+schema version. Older entries rotate out as the log grows. You can export
+diagnostics from <strong>Settings → Data &amp; Storage</strong>. Review the log before sharing it.</p>
+<p>If you choose to share a diagnostic log, you select the recipient using
+the system share sheet. You can cancel before sending.</p>
+<h2 id="en-5" tabindex="-1"><span>05</span>Backups</h2>
+<p>You can export one question bank with <strong>Export bank and progress</strong> or your
+whole library with <strong>Export Library Backup</strong>. Both archives include the
+selected content and its personal data, including answers, drafts, test
+records and AI Tutor conversations. The archive is unencrypted.</p>
+<p>Use the system share sheet to save or share the file. GotIt does not upload
+the archive itself. The destination you choose controls its copy. Keep the
+file private. Saved API keys and app settings are excluded.</p>
+<h2 id="en-6" tabindex="-1"><span>06</span>Data Deletion</h2>
+<p>Your study records stay on your device until you remove them. Deleting a
+question bank keeps submitted test papers and their images so you can still
+review them. Delete these separately from <strong>Test History</strong>.</p>
+<p><strong>Settings → Data &amp; Storage → Reset All Data</strong> clears local banks, test
+history, answers, conversations and package assets. It leaves app preferences,
+saved API keys and diagnostic logs in place. Remove exported files from
+the destinations where you saved them. Resetting does not remove copies
+already received by an AI service.</p>
+<h2 id="en-7" tabindex="-1"><span>07</span>Who GotIt Is For</h2>
+<p>GotIt is designed for adults and teenagers aged 13 and older who are
+preparing for exams or studying independently. We do not target children
+under 13.</p>
+<p>If you choose to use AI Tutor, check your provider’s age and parental
+permission requirements before connecting. You can practice and take
+tests without connecting an AI service.</p>
+<h2 id="en-8" tabindex="-1"><span>08</span>Changes</h2>
+<p>We may update this policy when GotIt’s data practices change. We will state
+when each revised policy takes effect.</p>
+      <footer><a href="#top">Back to top <span aria-hidden="true">↑</span></a></footer>
+    </div>
+  </div>
+</article>
+<article id="zh" lang="zh-Hans">
+  <div class="intro">
+    <div class="wrap">
+      <div>
+        <div class="draft">草稿，供发布前审核。</div>
+        <h1>隐私政策</h1>
+        <p>本政策自 GotIt 在 Google Play 或 App Store 首次公开上架之日起生效，以较早的日期为准。</p>
+      </div>
+      <svg class="illustration" viewBox="0 0 340 200" aria-hidden="true"><use href="#shield"/></svg>
+    </div>
+  </div>
+  <div class="wrap layout">
+    <details open>
+      <summary>本页目录</summary>
+      <nav aria-label="本页目录">
+        <ol>
+<li><a href="#zh-1"><span>01</span>关于我们</a></li>
+<li><a href="#zh-2"><span>02</span>设备上保存的数据</a></li>
+<li><a href="#zh-3"><span>03</span>AI 服务商</a></li>
+<li><a href="#zh-4"><span>04</span>诊断日志</a></li>
+<li><a href="#zh-5"><span>05</span>备份</a></li>
+<li><a href="#zh-6"><span>06</span>删除数据</a></li>
+<li><a href="#zh-7"><span>07</span>适用人群</a></li>
+<li><a href="#zh-8"><span>08</span>政策变更</a></li>
+        </ol>
+      </nav>
+    </details>
+    <div class="text">
+<h2 id="zh-1" tabindex="-1"><span>01</span>关于我们</h2>
+<p>本政策适用于 Android 和 iOS 版 GotIt 学习应用。GotIt 由应用商店详情页列出的个人开发者发布。如有隐私方面的疑问或与数据相关的请求，请发邮件至 <a href="mailto:me@hihusky.com">me@hihusky.com</a>。</p>
+<h2 id="zh-2" tabindex="-1"><span>02</span>设备上保存的数据</h2>
+<p>为显示题目、继续上次的练习、计算学习进度并保留你的设置，GotIt 会在你的设备上保存以下数据。</p>
+<ul>
+<li>导入的题库及题库包中的图片。</li>
+<li>练习轮次、草稿、作答、测试试卷、成绩和收藏的题目。</li>
+<li>AI 辅导的对话记录。</li>
+<li>应用偏好设置。</li>
+</ul>
+<p>GotIt 使用应用的私有存储空间，其中包括 SQLite 数据库。你无需注册 GotIt 账号，GotIt 也不会将你的题库同步到 GotIt 服务器。GotIt 已禁用 Android 的云备份和设备间数据传输功能。显示题目或对话中的网络图片时，应用可能会访问图片所在的服务器。该服务器会收到图片请求以及发出请求所用的网络地址。</p>
+<h2 id="zh-3" tabindex="-1"><span>03</span>AI 服务商</h2>
+<p>AI 辅导是可选功能。无需配置 AI，你就可以使用全部练习和测试功能。如需使用 AI 辅导，请在<strong>设置 → AI 辅导</strong>中选择服务商，并输入你自己的 API 密钥。</p>
+<p>在练习或试卷复盘页面首次发送消息前，GotIt 会显示服务商和服务地址，并征求你的许可。仅输入 API 密钥并不代表你已同意共享学习内容。如果你同意，服务商会收到你的消息、当前对话的历史记录、辅导指令、设置中勾选的题目内容，以及已有的作答和判分结果。服务商会用这些信息生成回复。GotIt 会将请求直接发送到你配置的服务。</p>
+<p>你可以随时点按对话中的锁形按钮撤回授权。下次发送消息前，GotIt 会再次征求你的许可。退出练习或试卷复盘页面，或更改服务商、模型或服务地址后，授权也会失效。</p>
+<p>服务商会按照自身政策处理已收到的数据。如需删除服务商持有的数据副本，请联系该服务商。</p>
+<p>GotIt 将 API 密钥保存在设备的安全存储中，发送消息和测试连接时会用密钥向你配置的服务验证身份。如需删除已保存的密钥，请在<strong>设置 → AI 辅导</strong>中选择对应的服务商，然后清空“API 密钥”输入框。</p>
+<h2 id="zh-4" tabindex="-1"><span>04</span>诊断日志</h2>
+<p>为帮助排查错误，GotIt 会在你的设备上保存诊断日志，并限制日志文件的大小。GotIt 不会自动上传崩溃报告，也不会将报告发送给 Sentry。日志记录错误详情、调用堆栈、应用版本、系统平台和数据库结构版本。随着日志增大，较早的记录会逐步移除。你可以在<strong>设置 → 数据与存储</strong>中导出诊断日志。分享前请先查看日志内容。</p>
+<p>如果你选择分享诊断日志，可以在系统分享面板中选择接收方。发送前可以取消。</p>
+<h2 id="zh-5" tabindex="-1"><span>05</span>备份</h2>
+<p>要备份单个题库，请选择<strong>导出题库与进度</strong>。要备份全部题库，请选择<strong>导出全部题库备份</strong>。两种备份文件都包含所选内容及相关的个人数据，包括作答、草稿、测试记录和 AI 辅导对话。备份文件未经加密。</p>
+<p>你可以通过系统分享面板保存或分享备份文件。GotIt 不会自行上传备份文件。你选择的接收方负责管理其收到的副本。请妥善保管文件，避免泄露。备份不包含已保存的 API 密钥和应用设置。</p>
+<h2 id="zh-6" tabindex="-1"><span>06</span>删除数据</h2>
+<p>你的学习记录会保存在设备上，直到你将其删除。删除题库后，GotIt 会保留已提交的试卷及其图片，供你继续复盘。你可以在<strong>测试记录</strong>中单独删除这些试卷。</p>
+<p><strong>设置 → 数据与存储 → 重置全部数据</strong>会清除本机题库、测试记录、作答、对话和题库包中的资源。应用偏好设置、已保存的 API 密钥和诊断日志会保留。已导出的文件需要到保存位置另行删除。重置不会删除 AI 服务已收到的数据副本。</p>
+<h2 id="zh-7" tabindex="-1"><span>07</span>适用人群</h2>
+<p>GotIt 面向备考或自主学习的成年人和年满 13 岁的青少年。我们不以未满 13 岁的儿童为目标用户。</p>
+<p>如果你选择使用 AI 辅导，请在连接前查看服务商对年龄和家长许可的要求。无需连接 AI 服务，你也可以进行练习和测试。</p>
+<h2 id="zh-8" tabindex="-1"><span>08</span>政策变更</h2>
+<p>当 GotIt 的数据处理方式发生变化时，我们可能会更新本政策。每次修订时，我们都会注明修订版的生效时间。</p>
+      <footer><a href="#top">返回顶部 <span aria-hidden="true">↑</span></a></footer>
+    </div>
+  </div>
+</article>
+<!-- End policies -->
+  </main>
+  <script>
+    const policy = document.getElementById(locale);
+    const headings = [...policy.querySelectorAll('h2')];
+    const links = policy.querySelectorAll('details a');
+    const languages = document.querySelectorAll('.languages a');
+    const contents = policy.querySelector('details');
+    const compact = matchMedia('(max-width: 54rem)');
+    const setLayout = () => { contents.open = !compact.matches; };
+    setLayout();
+    compact.addEventListener('change', setLayout);
+    contents.addEventListener('click', event => {
+      if (compact.matches && event.target.closest('a')) contents.open = false;
+    });
+
+    // Keep normal link navigation, including back, reload and opening in a new tab.
+    const choice = document.querySelector('.languages a[href="#' + locale + '"]');
+    choice.setAttribute('aria-current', 'true');
+    let previous;
+    function updateSection() {
+      const offset = parseFloat(getComputedStyle(root).scrollPaddingTop);
+      let index = -1;
+      for (const [i, heading] of headings.entries()) {
+        if (heading.getBoundingClientRect().top > offset + 8) break;
+        index = i;
+      }
+      if (window.scrollY + innerHeight >= root.scrollHeight - 2) {
+        // Several short sections can share the last possible scroll position.
+        const target = headings.findIndex(heading => '#' + heading.id === location.hash);
+        index = target >= index && target >= 0 ? target : headings.length - 1;
+      }
+      if (previous === index) return;
+      previous = index;
+      links.forEach((link, i) => {
+        if (i === Math.max(0, index)) link.setAttribute('aria-current', 'location');
+        else link.removeAttribute('aria-current');
+      });
+      for (const link of languages) {
+        const lang = link.lang.slice(0, 2);
+        link.href = '?lang=' + lang + (index < 0 ? '' : '#' + lang + '-' + (index + 1));
+      }
+    }
+    updateSection();
+    addEventListener('scroll', updateSection, { passive: true });
+    addEventListener('hashchange', updateSection);
+    addEventListener('resize', updateSection);
+  </script>
+</body>
+</html>

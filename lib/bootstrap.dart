@@ -12,7 +12,8 @@ import 'core/errors/crash_reporter.dart';
 import 'core/state/library_state.dart';
 import 'core/theme/app_theme.dart';
 import 'data/database/app_database.dart';
-import 'data/models/study_session.dart';
+import 'data/models/practice_round.dart';
+import 'data/repositories/practice_round_repository.dart';
 import 'data/repositories/book_repository.dart';
 import 'data/repositories/review_repository.dart';
 import 'data/repositories/settings_repository.dart';
@@ -112,8 +113,7 @@ Future<CrashReporter> _createReporter(
     return await createCrashReporter(
       context,
       paths: paths,
-      environment: environment.sentryEnvironment,
-      flavor: environment.flavor.name,
+      developmentDsn: environment.developmentDsn,
     );
   } catch (_) {
     final fallback = LocalCrashReporter(context, paths: paths);
@@ -175,7 +175,7 @@ Future<void> _startApp(
     final seeder = environment.demoSeederFactory?.call(services);
 
     // Branch A: filesystem recovery, database warm-up, and last session lookup.
-    Future<StudySession?> prepareData() async {
+    Future<PracticeRound?> prepareData() async {
       try {
         final appVersion = crashContext == null
             ? null
@@ -216,8 +216,7 @@ Future<void> _startApp(
         await seeder.seedOnFirstLaunch(reporter);
       }
 
-      return StudySessionRepository(services.database)
-          .getMostRecentPracticeSession();
+      return PracticeRoundRepository(services.database).mostRecentActive();
     }
 
     // Branch B: secure storage verification and user settings load.
@@ -232,7 +231,7 @@ Future<void> _startApp(
       prepareData(),
       prepareSettings(),
     ]);
-    final initialResumeSession = results[0] as StudySession?;
+    final initialRound = results[0] as PracticeRound?;
     final settings = results[1] as SettingsRepository;
 
     unawaited(
@@ -258,7 +257,7 @@ Future<void> _startApp(
           environment: environment,
           services: services,
           demoSeeder: seeder,
-          initialResumeSession: initialResumeSession,
+          initialRound: initialRound,
         ),
       ),
     );
@@ -294,7 +293,7 @@ class GotItApp extends StatefulWidget {
   final AppEnvironment environment;
   final AppServices services;
   final DemoSeedPort? demoSeeder;
-  final StudySession? initialResumeSession;
+  final PracticeRound? initialRound;
 
   const GotItApp({
     super.key,
@@ -302,7 +301,7 @@ class GotItApp extends StatefulWidget {
     required this.services,
     this.environment = const AppEnvironment.prod(),
     this.demoSeeder,
-    this.initialResumeSession,
+    this.initialRound,
   });
 
   @override
@@ -407,17 +406,14 @@ class _GotItAppState extends State<GotItApp> {
               final homeRoute = MaterialPageRoute<void>(
                 builder: (_) => _buildMainNavigation(),
               );
-              final resumeSession = widget.initialResumeSession;
-              final resumeBookId = resumeSession?.bookId;
-              if (resumeSession != null &&
-                  resumeBookId != null &&
-                  !_consumedInitialResume) {
+              final round = widget.initialRound;
+              if (round != null && !_consumedInitialResume) {
                 _consumedInitialResume = true;
                 final practiceRoute = MaterialPageRoute<void>(
                   builder: (_) => PracticeScreen(
-                    bookId: resumeBookId,
-                    mode: resumeSession.mode,
-                    scope: resumeSession.scope,
+                    bookId: round.bookId,
+                    scope: round.scope,
+                    roundId: round.id,
                   ),
                 );
                 practiceRoute.popped.then((_) {

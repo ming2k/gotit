@@ -25,27 +25,34 @@ final class RestoreJournal {
   /// Called on startup before opening SQLite. Older releases may have left a
   /// rollback file without a marker. Use it only to fill a missing root.
   Future<void> recover({
-    required Future<void> Function(File database) verifyLive,
+    required Future<void> Function(File database, Directory? packages) verify,
   }) async {
-    if (await pending) {
+    final interrupted = await pending;
+    final savedDatabase = await _previousDatabase.exists();
+    final savedPackages = await _previousPackages.exists();
+    if (!interrupted && !savedDatabase && !savedPackages) return;
+    await _requireStandalonePreviousDatabase();
+
+    if (interrupted || (savedDatabase && !await _database.exists())) {
+      // Rollback can itself have been interrupted after restoring either
+      // root. Check the pair that will survive before replacing either one.
+      await verify(
+        savedDatabase ? _previousDatabase : _database,
+        savedPackages ? _previousPackages : null,
+      );
+      if (!interrupted) await _marker.writeAsString('{}', flush: true);
       await rollBack();
       return;
     }
-    if (await _previousDatabase.exists()) {
-      if (!await _database.exists()) {
-        // Restore the matching asset tree too. Journal this legacy recovery
-        // so another interruption can finish the second rename.
-        await _marker.writeAsString('{}', flush: true);
-        await rollBack();
-        return;
-      }
-      // An I/O failure or unreadable live database must leave both copies
-      // available. It is unsafe to guess which copy to discard.
-      await verifyLive(_database);
-    }
-    if (await _previousPackages.exists() && !await _packages.exists()) {
-      await _previousPackages.rename(_packages.path);
-    }
+
+    // Cleanup removes the old database first. Even if only the old images
+    // remain, prove the live library can use its own assets before deletion.
+    final promoteAssets = savedPackages && !await _packages.exists();
+    await verify(
+      _database,
+      savedPackages ? (promoteAssets ? _previousPackages : _packages) : null,
+    );
+    if (promoteAssets) await _previousPackages.rename(_packages.path);
     await cleanUp();
   }
 
@@ -88,10 +95,25 @@ final class RestoreJournal {
   }
 
   Future<void> _restoreDatabase() async {
+    await _requireStandalonePreviousDatabase();
     await _removeSidecars();
     // Rename directly over the partial copy on Android and iOS. Never unlink
     // the live database before the saved copy is known to be available.
     await _previousDatabase.rename(_database.path);
+  }
+
+  /// Installation checkpoints and closes SQLite before saving the original.
+  /// A sidecar with data is unexpected. A probe could see committed changes
+  /// in it that would disappear after renaming just the main file.
+  Future<void> _requireStandalonePreviousDatabase() async {
+    for (final suffix in const ['-wal', '-journal']) {
+      final sidecar = File('${_previousDatabase.path}$suffix');
+      if (await sidecar.exists() && await sidecar.length() > 0) {
+        throw const FileSystemException(
+          'Recovery database has pending changes.',
+        );
+      }
+    }
   }
 
   Future<void> _removeSidecars() async {
@@ -110,6 +132,7 @@ final class RestoreJournal {
   }
 
   Future<void> _removePrevious() async {
+    await _requireStandalonePreviousDatabase();
     if (await _previousDatabase.exists()) await _previousDatabase.delete();
     if (await _previousPackages.exists()) {
       await _previousPackages.delete(recursive: true);

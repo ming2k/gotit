@@ -13,6 +13,9 @@ class SimulatedTutor extends AiService {
   bool get isConfigured => true;
 
   @override
+  bool get canSendToTutor => true;
+
+  @override
   String get providerDisplayName => 'Offline';
 
   @override

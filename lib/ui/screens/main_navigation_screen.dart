@@ -11,12 +11,10 @@ import '../../data/repositories/study_session_repository.dart';
 import '../../domain/services/package_service.dart';
 import '../../l10n/l10n.dart';
 import 'home/home_screen.dart';
-import 'review/review_screen.dart';
 import 'settings/settings_screen.dart';
 import 'test/test_hub_screen.dart';
 
-/// Top-level shell with tab-scoped nested navigation: Library, Review, Test,
-/// and Settings (ADR-0018).
+/// The Library, Test and Settings tabs each keep their own navigation stack.
 ///
 /// Implements the native iOS HIG & Android M3 multiple back stack paradigm:
 /// - The compact bottom bar stays anchored while users drill down into
@@ -66,14 +64,12 @@ class MainNavigationScreen extends StatefulWidget {
 
 class _MainNavigationScreenState extends State<MainNavigationScreen> {
   static const int _libraryTab = 0;
-  static const int _reviewTab = 1;
-  static const int _testTab = 2;
-  static const int _settingsTab = 3;
+  static const int _testTab = 1;
+  static const int _settingsTab = 2;
 
   int _currentIndex = _libraryTab;
-  final List<bool> _activatedTabs = [true, false, false, false];
+  final List<bool> _activatedTabs = [true, false, false];
   final ValueNotifier<int> _libraryRefresh = ValueNotifier<int>(0);
-  final ValueNotifier<int> _reviewRefresh = ValueNotifier<int>(0);
   final ValueNotifier<int> _testRefresh = ValueNotifier<int>(0);
   late final Listenable _librarySignal = Listenable.merge([
     _libraryRefresh,
@@ -83,7 +79,6 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
 
   final List<GlobalKey<NavigatorState>> _navigatorKeys = [
     GlobalKey<NavigatorState>(debugLabel: 'Tab_Library'),
-    GlobalKey<NavigatorState>(debugLabel: 'Tab_Review'),
     GlobalKey<NavigatorState>(debugLabel: 'Tab_Test'),
     GlobalKey<NavigatorState>(debugLabel: 'Tab_Settings'),
   ];
@@ -103,7 +98,6 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   @override
   void dispose() {
     _libraryRefresh.dispose();
-    _reviewRefresh.dispose();
     _testRefresh.dispose();
     _settingsRefresh.dispose();
     super.dispose();
@@ -113,7 +107,6 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     // Kept-alive tabs refresh on reveal; actions elsewhere change them.
     if (_activatedTabs[index]) {
       if (index == _libraryTab) _libraryRefresh.value++;
-      if (index == _reviewTab) _reviewRefresh.value++;
       if (index == _testTab) _testRefresh.value++;
       if (index == _settingsTab) _settingsRefresh.value++;
     }
@@ -139,7 +132,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
       return;
     }
     if (_currentIndex != _libraryTab) {
-      setState(() => _currentIndex = _libraryTab);
+      _onDestinationSelected(_libraryTab);
       return;
     }
     SystemNavigator.pop();
@@ -158,22 +151,12 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
               index: _libraryTab,
               rootPage: HomeScreen(
                 bookRepository: widget.bookRepository,
-                sessionRepository: widget.sessionRepository,
+                reviewRepository: widget.reviewRepository,
                 packageService: widget.packageService,
                 demoSeeder: widget.demoSeeder,
                 refreshSignal: _librarySignal,
               ),
             ),
-            _activatedTabs[_reviewTab]
-                ? _buildTabNavigator(
-                    index: _reviewTab,
-                    rootPage: ReviewScreen(
-                      bookRepository: widget.bookRepository,
-                      reviewRepository: widget.reviewRepository,
-                      refreshSignal: _reviewRefresh,
-                    ),
-                  )
-                : const SizedBox.shrink(),
             _activatedTabs[_testTab]
                 ? _buildTabNavigator(
                     index: _testTab,
@@ -217,12 +200,6 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                 icon: _destinationIcon(AppIcons.library),
                 selectedIcon: _destinationIcon(AppIcons.librarySelected),
                 label: context.l10n.navLibrary,
-              ),
-              NavigationDestination(
-                key: AppKeys.navReview,
-                icon: _destinationIcon(AppIcons.review),
-                selectedIcon: _destinationIcon(AppIcons.reviewSelected),
-                label: context.l10n.navReview,
               ),
               NavigationDestination(
                 key: AppKeys.navTest,

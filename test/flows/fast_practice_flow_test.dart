@@ -7,6 +7,9 @@ import 'package:gotit/core/constants/app_keys.dart';
 import 'package:gotit/core/theme/app_theme.dart';
 import 'package:gotit/data/database/app_database.dart';
 import 'package:gotit/data/models/book.dart';
+import 'package:gotit/data/models/practice_round.dart';
+import 'package:gotit/data/models/practice_scope.dart';
+import 'package:gotit/data/repositories/practice_round_repository.dart';
 import 'package:gotit/data/models/question.dart';
 import 'package:gotit/data/models/study_session.dart';
 import 'package:gotit/data/repositories/book_repository.dart';
@@ -25,7 +28,7 @@ import 'package:gotit/platform/file_dialog.dart';
 import 'package:gotit/ui/screens/home/home_screen.dart';
 import 'package:gotit/ui/screens/main_navigation_screen.dart';
 import 'package:gotit/ui/screens/practice/practice_screen.dart';
-import 'package:gotit/ui/screens/review/review_screen.dart';
+import 'package:gotit/ui/screens/test/test_hub_screen.dart';
 import 'package:gotit/ui/screens/settings/settings_screen.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -270,7 +273,6 @@ void main() {
               theme: AppTheme.lightTheme,
               home: HomeScreen(
                 bookRepository: bookRepo,
-                sessionRepository: sessionRepo,
                 packageService: packageService,
                 userAnswerRepository: userAnswerRepo,
               ),
@@ -301,22 +303,21 @@ void main() {
   testWidgets(
     'GotItApp auto-jumps to last practiced book & position and pops cleanly to Library',
     (tester) async {
-      final now = DateTime.now().millisecondsSinceEpoch;
-      late StudySession savedSession;
+      late PracticeRound savedRound;
       await tester.runAsync(() async {
         await seedBooksAndQuestions();
-        final sessionId = await sessionRepo.saveSession(
-          StudySession(
-            bookId: 2,
-            mode: 'Practice',
-            currentIndex: 1,
-            totalQuestions: 3,
-            startTime: now - 1000,
-            lastActiveTime: now,
-            isActive: true,
-          ),
+        final rounds = PracticeRoundRepository(appDb);
+        for (final id in [201, 202, 203]) {
+          await reviewRepo.setStarred(2, id, true);
+        }
+        final paper = await rounds.open(
+          2,
+          const ReviewScope(ReviewSet.starred),
         );
-        savedSession = (await sessionRepo.getSessionById(sessionId))!;
+        await rounds.savePosition(paper!.round.id, 1);
+        // The original paper stays resumable even when the live set shrinks.
+        await reviewRepo.setStarred(2, 202, false);
+        savedRound = (await rounds.mostRecentActive())!;
       });
 
       await tester.runAsync(() async {
@@ -325,7 +326,7 @@ void main() {
             GotItApp(
               settings: settingsRepo,
               services: appServices,
-              initialResumeSession: savedSession,
+              initialRound: savedRound,
             ),
           ),
         );
@@ -361,11 +362,7 @@ void main() {
       await tester.runAsync(() async {
         await tester.pumpWidget(
           wrapWithProviders(
-            GotItApp(
-              settings: settingsRepo,
-              services: appServices,
-              initialResumeSession: null,
-            ),
+            GotItApp(settings: settingsRepo, services: appServices),
           ),
         );
         await Future.delayed(const Duration(milliseconds: 300));
@@ -404,18 +401,18 @@ void main() {
 
     // Only Library tab is mounted initially; secondary tabs are deferred
     expect(find.byType(HomeScreen), findsOneWidget);
-    expect(find.byType(ReviewScreen), findsNothing);
+    expect(find.byType(TestHubScreen), findsNothing);
     expect(find.byType(SettingsScreen), findsNothing);
 
-    // Selecting Review lazily mounts it
+    // Selecting Test lazily mounts it
     await tester.runAsync(() async {
-      await tester.tap(find.byKey(AppKeys.navReview));
+      await tester.tap(find.byKey(AppKeys.navTest));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
       await Future.delayed(const Duration(milliseconds: 300));
     });
     await tester.pumpAndSettle();
-    expect(find.byType(ReviewScreen), findsOneWidget);
+    expect(find.byType(TestHubScreen), findsOneWidget);
     expect(find.byType(SettingsScreen), findsNothing);
   });
 }

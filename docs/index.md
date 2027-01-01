@@ -56,8 +56,9 @@ Engineering standards, build procedures, manual testing playbooks, and release v
 
 ## 6. Legal
 
-- [Privacy Policy Template](legal/privacy-policy.md) — Data practices, AI provider egress, diagnostics, backups, and deletion.
-- [Terms of Service Template](legal/terms-of-service.md) — License, user content, AI services, local data, and liability.
+- [Bilingual privacy page](../site/privacy/index.html) — [English](legal/privacy-policy.md) and [Simplified Chinese](legal/privacy-policy.zh-CN.md) sources, with [build and publication instructions](dev/guides/build-and-release.md#privacy-policy).
+- [Store licenses](dev/guides/build-and-release.md#store-licenses) — License choices for the App Store and Google Play.
+- [Optional terms of service](legal/terms-of-service.md) — An internal draft with no effective date.
 
 ---
 
