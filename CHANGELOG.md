@@ -6,6 +6,8 @@ semantic versioning.
 
 ## [Unreleased]
 
+## [1.4.3] - 2027-01-03
+
 ### Changed
 
 - **AI Tutor** puts **Explain it** first by default. Add, edit, hide or reorder quick prompts in an empty chat or in settings.
