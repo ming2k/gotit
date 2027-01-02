@@ -1,10 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gotit/core/constants/app_keys.dart';
+import 'package:gotit/core/theme/app_icons.dart';
 import 'package:gotit/data/models/node.dart';
 import 'package:gotit/data/models/practice_progress.dart';
 import 'package:gotit/data/models/question.dart';
 import 'package:gotit/data/models/question_search.dart';
 import 'package:gotit/data/models/user_answer.dart';
+import 'package:gotit/l10n/l10n.dart';
 import 'package:gotit/ui/common/confirmation_dialog.dart';
 import 'package:gotit/ui/common/empty_state.dart';
 import 'package:gotit/ui/common/error_state.dart';
@@ -16,6 +18,7 @@ import 'package:gotit/ui/screens/practice/components/cloze_input_view.dart';
 import 'package:gotit/ui/screens/practice/components/flashcard_view.dart';
 import 'package:gotit/ui/screens/practice/components/node_picker_sheet.dart';
 import 'package:gotit/ui/screens/practice/components/overview_sheet.dart';
+import 'package:gotit/ui/screens/practice/components/practice_action_bar.dart';
 import 'package:gotit/ui/screens/practice/components/quiz_choice_card.dart';
 import 'package:gotit/ui/screens/settings/components/provider_logo.dart';
 import 'package:gotit/ui/screens/settings/components/settings_widgets.dart';
@@ -33,7 +36,7 @@ import '../support/test_app.dart';
 /// and prints the offending widget's creation site, so no explicit assertion
 /// (which would swallow those details) is needed.
 void main() {
-  const locales = [Locale('en'), Locale('zh')];
+  const locales = AppLocalizations.supportedLocales;
   const scales = [1.0, maxSupportedTextScale];
 
   /// A page body as screens render it: scrollable, padded, inside a Scaffold.
@@ -224,6 +227,80 @@ void main() {
         });
       }
 
+      testWidgets('Practice controls stay centered and tappable ($variant)', (
+        tester,
+      ) async {
+        const insets = FakeViewPadding(bottom: 34);
+        tester.view
+          ..viewPadding = insets
+          ..padding = insets;
+        for (final (:check, :last, :summary) in const [
+          (check: true, last: false, summary: false),
+          (check: false, last: false, summary: false),
+          (check: true, last: true, summary: false),
+          (check: false, last: true, summary: false),
+          (check: false, last: true, summary: true),
+        ]) {
+          await pumpLocalized(
+            tester,
+            Scaffold(
+              bottomNavigationBar: PracticeActionBar(
+                starred: check,
+                onToggleStar: () {},
+                needsCheck: check,
+                isLast: last,
+                hasSummary: summary,
+                onPrevious: () {},
+                onNext: () {},
+                onCheck: () {},
+                onExplanation: () {},
+                onTutor: () {},
+              ),
+            ),
+            surface: compactPhoneSize,
+            locale: locale,
+            textScale: scale,
+          );
+          await tester.pumpAndSettle();
+          final primary = check
+              ? AppKeys.choiceSubmitButton
+              : AppKeys.practiceNextButton;
+          expect(
+            find.descendant(
+              of: find.byKey(primary),
+              matching: find.byIcon(AppIcons.next),
+            ),
+            !check && !last ? findsOneWidget : findsNothing,
+          );
+          final keys = [
+            AppKeys.practiceStarButton,
+            AppKeys.practicePrevButton,
+            primary,
+            check
+                ? AppKeys.practiceNextButton
+                : AppKeys.practiceShowExplanationButton,
+            AppKeys.practiceAskAiButton,
+          ];
+          var previousX = 0.0;
+          for (final key in keys) {
+            final button = find.byKey(key);
+            expect(button.hitTestable(), findsOneWidget);
+            final rect = tester.getRect(button);
+            expect(rect.shortestSide, greaterThanOrEqualTo(48));
+            expect(
+              rect.bottom,
+              lessThanOrEqualTo(compactPhoneSize.height - insets.bottom),
+            );
+            expect(rect.center.dx, greaterThan(previousX), reason: '$key');
+            previousX = rect.center.dx;
+          }
+          final center = tester.getCenter(find.byKey(primary));
+          expect(center.dx, compactPhoneSize.width / 2);
+          final star = tester.getCenter(find.byKey(AppKeys.practiceStarButton));
+          expect(star.dy, scale == 1 ? equals(center.dy) : lessThan(center.dy));
+        }
+      });
+
       testWidgets('Archived passage and choices expand ($variant)', (
         tester,
       ) async {
@@ -382,23 +459,56 @@ void main() {
             context: context,
             isScrollControlled: true,
             builder: (_) => NodePickerSheet(
-              nodes: [
-                for (var i = 0; i < 12; i++)
-                  Node(
-                    id: 'n$i',
+              chapters: [
+                const (
+                  node: Node(id: 'start', bookId: 1, title: 'Intro'),
+                  firstIndex: 0,
+                  lastIndex: 0,
+                ),
+                const (
+                  node: Node(
+                    id: 'n0',
                     bookId: 1,
-                    depth: i % 3,
-                    questionCount: 40 + i,
+                    depth: 10,
                     title:
-                        'Chapter $i: cellular respiration and the electron '
-                        'transport chain',
+                        'Cellular respiration and the electron transport chain',
                   ),
+                  firstIndex: 10000,
+                  lastIndex: 10039,
+                ),
               ],
-              currentPartitionId: 'n3',
-              onNodeSelected: (_) {},
+              currentNodeId: 'n0',
+              onJumpToQuestion: (_) {},
             ),
           ),
         );
+        final short = find.byKey(AppKeys.nodePickerItem('start'));
+        final long = find.byKey(AppKeys.nodePickerItem('n0'));
+        for (final row in [short, long]) {
+          expect(tester.getSize(row).height, greaterThanOrEqualTo(48));
+        }
+        final zh = locale.languageCode == 'zh';
+        final single = tester.getRect(find.text(zh ? '第 1 题' : 'Q1'));
+        final range = tester.getRect(
+          find.text(zh ? '第 10001–10040 题' : 'Q10001–10040'),
+        );
+        if (scale == 1) {
+          expect(single.right, closeTo(range.right, 0.1));
+          expect(range.center.dy, closeTo(tester.getCenter(long).dy, 0.1));
+        } else {
+          expect(
+            single.top,
+            greaterThan(tester.getBottomLeft(find.text('Intro')).dy),
+          );
+          expect(
+            range.top,
+            greaterThan(
+              tester
+                  .getBottomLeft(find.textContaining('Cellular respiration'))
+                  .dy,
+            ),
+          );
+        }
       });
 
       testWidgets('ConfirmationDialog lays out ($variant)', (tester) async {

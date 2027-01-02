@@ -58,6 +58,8 @@ Package directory names use letters, digits, hyphens and underscores.
 
 ## Manifest
 
+This example shows a schema 5 backup from an earlier release. New exports use schema 6.
+
 ```json
 {
   "format": "gotit-backup",
@@ -88,8 +90,9 @@ the same migrations as an app upgrade on a temporary copy. Schema 3 removes
 [test papers](../explanation/database-design.md) using the question data
 available in the archive. Schema 5 preserves [practice rounds](../explanation/database-design.md#upgrading-practice-data),
 including the fixed question order, resume position, drafts and answer
-history. The archive format stays at version 1. The source archive remains
-unchanged.
+history. Schema 6 repairs comparisons and progress after earlier question
+resets while retaining all submissions. The archive format stays at version 1.
+The source archive remains unchanged.
 
 For libraries from before schema 5, each question can contribute only its
 last saved answer. An active bookmark becomes round 1 in its scope. Restoring
@@ -106,7 +109,7 @@ and checks the following before replacing live data.
   including SQLite sidecar files and pending import markers.
 - The manifest must identify a supported format and schema. Its digest must
   match the extracted `quiz.db`.
-- For schema 5, the manifest must report the stored bank and question row
+- For schema 5 and later, the manifest must report the stored bank and question row
   counts. A single-bank archive must include at least one answerable question.
   Its bank total excludes passage containers.
 - Local Markdown images used by questions and archived test papers must have
@@ -118,8 +121,9 @@ and checks the following before replacing live data.
   checks for the current schema. All required tables must exist and
   `foreign_key_check` must find no violations.
 - A practice round must contain its recorded number of questions in consecutive
-  positions. Each result must refer to the correct question and round. A
-  completed round must have a result for every item. Each stored draft must
+  positions. Each result must refer to the correct question and round.
+  A previous answer must still count and come from outside the current round.
+  A completed round must have a result for every item. Each stored draft must
   decode to a JSON array of strings.
 
 If validation fails or the learner cancels before installation, the current
@@ -171,6 +175,9 @@ The previous copies provide no user-facing undo after commit.
 
 A backup contains practice rounds, unsubmitted drafts, answer history,
 starred questions, test history, AI conversations and package assets.
+Both backup types retain submitted responses that **Reset this question**
+removed from the visible history. Restoring a backup keeps those responses
+out of progress and comparisons.
 Treat it as private. GotIt hands the file
 to the system share sheet and never uploads it itself. The platform secure
 store keeps AI credentials outside the archive.

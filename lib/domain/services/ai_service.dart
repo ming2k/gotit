@@ -6,6 +6,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart' show Listenable;
 import 'package:http/http.dart' as http;
 
+import '../../data/models/ai_quick_prompt.dart';
 import '../../data/models/chat_message.dart';
 import '../../data/models/question.dart';
 import '../../data/models/user_answer.dart';
@@ -172,6 +173,8 @@ class AiService {
     _consent = null;
     _settings.removeListener(_checkConsent);
   }
+
+  List<AiQuickPrompt> get quickPrompts => _settings.aiQuickPrompts;
 
   bool get includesStem => _settings.aiContextIncludeStem;
 

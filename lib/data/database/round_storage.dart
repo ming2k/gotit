@@ -2,8 +2,20 @@ import 'dart:convert';
 
 import 'package:sqflite/sqflite.dart';
 
-/// SQLite operations shared by v5 upgrades and newly started rounds.
+/// Shared practice storage invariants for upgrades and live transactions.
 abstract final class RoundStorage {
+  /// A submission belongs to learning history exactly while its own item
+  /// points at it. Pre-round records have no known owner and may be shared
+  /// by multiple migrated bookmarks. Keep those records independent.
+  static const effectiveAttempts = '''
+    (SELECT raw.* FROM answer_attempts raw
+     WHERE raw.roundId IS NULL OR EXISTS (
+       SELECT 1 FROM practice_round_items owner
+       WHERE owner.attemptId = raw.id AND owner.roundId = raw.roundId
+         AND owner.questionId = raw.questionId
+     ))
+  ''';
+
   static Future<void> createSchema(DatabaseExecutor db) async {
     await db.execute('''
       CREATE TABLE IF NOT EXISTS practice_rounds (
@@ -147,15 +159,138 @@ abstract final class RoundStorage {
       await completeIfFinished(db, id, session['lastActiveTime'] as int);
     }
     if ((await db.rawQuery('PRAGMA foreign_key_check')).isNotEmpty ||
-        !await isConsistent(db)) {
+        !await _validPapers(db)) {
       throw StateError('Broken references during v5 migration');
     }
+  }
+
+  /// V5 copied the just-reset attempt into previousAttemptId, overwriting
+  /// the original comparison. Never rewrite the raw responses or their IDs.
+  static Future<void> migrateToV6(DatabaseExecutor db) async {
+    if ((await db.rawQuery('PRAGMA foreign_key_check')).isNotEmpty ||
+        !await _validPapers(db)) {
+      throw StateError('Invalid practice history before v6 upgrade');
+    }
+
+    // Carried-over bookmarks began without a comparison. For all other
+    // overwritten baselines, the first submission is the earliest known
+    // upper bound, even after several resets with interleaved submissions.
+    await db.execute('''
+      UPDATE practice_round_items SET previousAttemptId = NULL
+      WHERE roundId IN (SELECT id FROM practice_rounds WHERE number = 0)
+        AND previousAttemptId IS NOT NULL
+    ''');
+    await db.execute('''
+      UPDATE practice_round_items SET previousAttemptId = (
+        SELECT MIN(a.id) FROM answer_attempts a
+        WHERE a.roundId = practice_round_items.roundId
+          AND a.questionId = practice_round_items.questionId
+      )
+      WHERE EXISTS (
+        SELECT 1 FROM answer_attempts a
+        WHERE a.id = practice_round_items.previousAttemptId
+          AND a.roundId = practice_round_items.roundId
+      )
+    ''');
+    await db.execute('''
+      UPDATE practice_round_items SET previousAttemptId = $_earlierAttempt
+      WHERE previousAttemptId IS NOT NULL AND NOT EXISTS (
+        SELECT 1 FROM $effectiveAttempts e
+        WHERE e.id = practice_round_items.previousAttemptId
+      )
+    ''');
+
+    await _restoreOrdinary(db);
+    if (!await _validComparisons(db)) {
+      throw StateError('Invalid practice history after v6 upgrade');
+    }
+  }
+
+  // Only move a frozen baseline backwards. Never pick up a later answer
+  // from another open paper, or this paper's own response.
+  static const _earlierAttempt =
+      '''
+    (SELECT MAX(e.id) FROM $effectiveAttempts e
+     WHERE e.questionId = practice_round_items.questionId
+       AND e.id < practice_round_items.previousAttemptId
+       AND e.roundId IS NOT practice_round_items.roundId)
+  ''';
+
+  static Future<void> withdrawReferences(
+    DatabaseExecutor db,
+    int attemptId,
+  ) async {
+    await db.rawUpdate(
+      '''
+      UPDATE practice_round_items SET previousAttemptId = $_earlierAttempt
+      WHERE previousAttemptId = ?
+    ''',
+      [attemptId],
+    );
+    await _restoreOrdinary(db, attemptId: attemptId);
+  }
+
+  /// Repair only entries matching a withdrawn ordinary result exactly. A
+  /// newer chapter result or an unmatched, possibly unique, row must survive.
+  /// During upgrade process every affected question, on reset just one ID.
+  static Future<void> _restoreOrdinary(
+    DatabaseExecutor db, {
+    int? attemptId,
+  }) async {
+    final stale = await db.rawQuery(
+      '''
+      SELECT DISTINCT a.questionId FROM answer_attempts a
+      JOIN user_answers u ON u.questionId = a.questionId AND u.bookId = a.bookId
+      JOIN practice_rounds r ON r.id = a.roundId
+      JOIN practice_round_items i ON i.roundId = a.roundId AND i.questionId = a.questionId
+      WHERE r.scopeType IN ('book', 'chapter') AND i.attemptId IS NOT a.id
+        AND a.response IS u.response AND a.isCorrect IS u.isCorrect
+        AND a.answeredAt = u.answeredAt
+        ${attemptId == null ? '' : 'AND a.id = ?'}
+    ''',
+      [?attemptId],
+    );
+    // An item's previous answer may belong to a review or selection. Look up
+    // ordinary progress independently, in commit order rather than wall time.
+    var batch = db.batch();
+    for (final row in stale) {
+      final id = row['questionId'] as int;
+      batch.delete('user_answers', where: 'questionId = ?', whereArgs: [id]);
+      batch.rawInsert(
+        '''
+        INSERT INTO user_answers (questionId, bookId, response, isCorrect, answeredAt)
+        SELECT a.questionId, a.bookId, a.response, a.isCorrect, a.answeredAt
+        FROM $effectiveAttempts a LEFT JOIN practice_rounds r ON r.id = a.roundId
+        WHERE a.questionId = ? AND (a.roundId IS NULL OR r.scopeType IN ('book', 'chapter'))
+        ORDER BY a.id DESC LIMIT 1
+      ''',
+        [id],
+      );
+      if (batch.length == 400) {
+        await batch.commit(noResult: true);
+        batch = db.batch();
+      }
+    }
+    if (batch.length > 0) await batch.commit(noResult: true);
   }
 
   /// Foreign keys alone cannot tell that an otherwise valid question is
   /// missing from a frozen paper or that a grade belongs to another round.
   /// Run after migration and before a restored copy replaces the live bank.
-  static Future<bool> isConsistent(DatabaseExecutor db) async {
+  static Future<bool> isConsistent(DatabaseExecutor db) async =>
+      await _validPapers(db) && await _validComparisons(db);
+
+  static Future<bool> _validComparisons(DatabaseExecutor db) async {
+    final broken = await db.rawQuery('''
+      SELECT 1 FROM practice_round_items i
+      LEFT JOIN $effectiveAttempts p ON p.id = i.previousAttemptId
+      WHERE i.previousAttemptId IS NOT NULL AND (p.id IS NULL OR p.roundId = i.roundId)
+      LIMIT 1
+    ''');
+    return broken.isEmpty;
+  }
+
+  static Future<bool> _validPapers(DatabaseExecutor db) async {
     final invalid = await db.rawQuery('''
       SELECT 1 FROM practice_rounds r
       LEFT JOIN nodes n ON n.id = r.nodeId
@@ -249,14 +384,16 @@ abstract final class RoundStorage {
     return [for (final row in rows) row['id'] as int];
   }
 
-  /// Every item references the last attempt at capture time. Ownership of
-  /// pre-upgrade attempts remains unknown even for overlapping legacy scopes.
+  /// Freeze the latest effective attempt. Pre-upgrade attempts have no known
+  /// owner even for overlapping legacy scopes.
   static Future<void> freezeItems(
     DatabaseExecutor db,
     int roundId,
     List<int> ids, {
     bool legacy = false,
+    int startPosition = 0,
   }) async {
+    final source = legacy ? 'answer_attempts' : effectiveAttempts;
     for (var start = 0; start < ids.length; start += 400) {
       final batch = db.batch();
       for (var i = start; i < ids.length && i < start + 400; i++) {
@@ -264,9 +401,9 @@ abstract final class RoundStorage {
           '''
           INSERT INTO practice_round_items
             (roundId, questionId, position, ${legacy ? 'attemptId' : 'previousAttemptId'})
-          VALUES (?, ?, ?, (SELECT MAX(id) FROM answer_attempts WHERE questionId = ?))
+          VALUES (?, ?, ?, (SELECT MAX(id) FROM $source WHERE questionId = ?))
         ''',
-          [roundId, ids[i], i, ids[i]],
+          [roundId, ids[i], startPosition + i, ids[i]],
         );
       }
       await batch.commit(noResult: true);

@@ -96,10 +96,22 @@ class AppLocalizationsZh extends AppLocalizations {
   String get total => '总计';
 
   @override
-  String get allQuestions => '全部题目';
+  String get jumpToChapter => '跳转到章节';
 
   @override
-  String get selectChapter => '选择章节';
+  String chapterNumbers(String numbers) {
+    return '第 $numbers 题';
+  }
+
+  @override
+  String chapterQuestion(int number) {
+    return '第 $number 题';
+  }
+
+  @override
+  String chapterQuestionRange(int first, int last) {
+    return '第 $first–$last 题';
+  }
 
   @override
   String get sectionDisplayError => '此部分暂时无法显示。';
@@ -1059,6 +1071,53 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get aiTutorEmptyTitle => '关于这道题，想了解什么？';
+
+  @override
+  String get aiQuickPrompts => '快捷提问';
+
+  @override
+  String get aiQuickPromptsHelp => '拖动调整顺序，点按编辑。首个可用的提问会优先显示。部分提问仅在特定题型或作答后显示。';
+
+  @override
+  String get aiQuickPromptAdd => '添加提问';
+
+  @override
+  String get aiQuickPromptEdit => '编辑提问';
+
+  @override
+  String get aiQuickPromptLabel => '按钮名称';
+
+  @override
+  String get aiQuickPromptMessage => '发送内容';
+
+  @override
+  String get aiQuickPromptSave => '保存';
+
+  @override
+  String get aiQuickPromptResetTitle => '恢复默认快捷提问？';
+
+  @override
+  String get aiQuickPromptResetMessage => '将恢复默认提问和顺序，移除所有修改和自定义提问。';
+
+  @override
+  String get aiQuickPromptDeleteMessage => '此操作将从 AI 辅导中移除这条自定义提问。';
+
+  @override
+  String aiQuickPromptResponseHint(String token) {
+    return '用 $token 插入你已提交的答案。';
+  }
+
+  @override
+  String get aiActionHint => '给点提示';
+
+  @override
+  String get aiActionSimpler => '更简单的解法';
+
+  @override
+  String get aiActionMistake => '分析错因';
+
+  @override
+  String get aiActionMissed => '分析漏选';
 
   @override
   String get aiActionEvidence => '定位原文';

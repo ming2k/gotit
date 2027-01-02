@@ -6,6 +6,7 @@ import 'package:gotit/data/models/practice_scope.dart';
 import 'package:gotit/data/repositories/practice_round_repository.dart';
 import 'package:gotit/data/repositories/review_repository.dart';
 import 'package:gotit/data/repositories/study_session_repository.dart';
+import 'package:gotit/data/repositories/user_answer_repository.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -738,6 +739,17 @@ void main() {
       final counts = (await ReviewRepository(app).getCounts())[1]!;
       expect(counts.mistakes, 1);
       expect(counts.starred, 3);
+      // Only this bookmark is reset. Its shared, unscoped source has no
+      // identifiable owner and must survive for the other bookmark.
+      await repo.reset(chapter.round.id, 1);
+      final reset = await repo.read(chapter.round.id);
+      expect(reset.answers, isEmpty);
+      expect(reset.previous, isEmpty);
+      expect((await repo.read(whole.round.id)).answers[1]!.responses, ['A']);
+      expect((await repo.history(1)).single.round, isNull);
+      expect((await UserAnswerRepository(app).getUserAnswer(1))!.responses, [
+        'A',
+      ]);
       final next = await repo.open(1, const BookScope(), fresh: true);
       expect(next!.round.number, 2);
       expect(next.round.isLegacy, isFalse);
@@ -747,6 +759,97 @@ void main() {
         (await repo.open(1, const ChapterScope('section')))!.round.number,
         1,
       );
+      expect(await db.rawQuery('PRAGMA foreign_key_check'), isEmpty);
+      expect(await File('$path.pre-v5').exists(), isFalse);
+    });
+
+    test('v6 rolls back and retries interleaved v5 resets without losing original data', () async {
+      await seedV1();
+      final old = await openVersion(5);
+      // The old book pointer was overwritten twice. In between, another
+      // scope committed a result. Timestamps deliberately run backwards.
+      await old.execute('''
+        INSERT INTO practice_rounds
+          (id, bookId, scopeType, number, status, startedAt, lastActiveAt, totalQuestions)
+        VALUES (1, 1, 'book', 1, 'active', 1, 5, 3),
+               (2, 1, 'starred', 1, 'active', 2, 3, 2)
+      ''');
+      await old.execute('''
+        INSERT INTO answer_attempts
+          (id, roundId, questionId, bookId, response, isCorrect, answeredAt)
+        VALUES (10, 1, 1, 1, '["first"]', 0, 40),
+               (11, 2, 1, 1, '["interleaved"]', 1, 30),
+               (12, 1, 1, 1, '["second"]', 0, 20),
+               (13, 1, 3, 1, '["only"]', 0, 10),
+               (14, 1, 5, 1, '["other"]', 0, 5)
+      ''');
+      await old.execute('''
+        INSERT INTO practice_round_items
+          (roundId, questionId, position, previousAttemptId, attemptId, draft)
+        VALUES (1, 1, 0, 12, NULL, '["partial"]'),
+               (1, 3, 1, 13, NULL, NULL),
+               (1, 5, 2, 14, NULL, NULL),
+               (2, 1, 0, 10, 11, NULL),
+               (2, 3, 1, 13, NULL, NULL)
+      ''');
+      await old.execute('''
+        INSERT OR REPLACE INTO user_answers
+          (questionId, bookId, response, isCorrect, answeredAt)
+        VALUES (1, 1, '["second"]', 0, 20), (3, 1, '["only"]', 0, 10),
+               (5, 1, '["unmatched"]', 0, 5)
+      ''');
+      final before = {
+        for (final table in [
+          'user_answers',
+          'answer_attempts',
+          'practice_round_items',
+        ])
+          table: await old.query(table, orderBy: 'rowid'),
+      };
+      await old.execute('''
+        CREATE TRIGGER interrupt_repair BEFORE DELETE ON user_answers
+        BEGIN SELECT RAISE(ABORT, 'interrupted'); END
+      ''');
+      await old.close();
+      await expectLater(openCurrent(), throwsA(isA<DatabaseException>()));
+      for (final file in ['$path.pre-v5', path]) {
+        final original = await databaseFactory.openDatabase(file);
+        expect(await original.getVersion(), 5);
+        for (final entry in before.entries) {
+          expect(
+            await original.query(entry.key, orderBy: 'rowid'),
+            entry.value,
+          );
+        }
+        if (file == path) {
+          await original.execute('DROP TRIGGER interrupt_repair');
+        }
+        await original.close();
+      }
+      final db = await openCurrent();
+      addTearDown(db.close);
+      expect(await db.getVersion(), AppDatabase.schemaVersion);
+      expect(
+        await db.query('answer_attempts', orderBy: 'rowid'),
+        before['answer_attempts'],
+      );
+      final app = AppDatabase.attach(db);
+      final repo = PracticeRoundRepository(app);
+      final paper = await repo.read(1);
+      expect(paper.drafts[1], ['partial']);
+      expect(paper.previous.keys, [1]);
+      expect(paper.previous[1]!.responses, ['A']);
+      final other = await repo.read(2);
+      expect(other.previous.keys, [1]);
+      expect(other.previous[1]!.responses, ['A']);
+      expect(other.answers[1]!.responses, ['interleaved']);
+      final answers = UserAnswerRepository(app);
+      expect((await answers.getUserAnswer(1))!.responses, ['A']);
+      expect(await answers.getUserAnswer(3), isNull);
+      expect((await answers.getUserAnswer(5))!.responses, ['unmatched']);
+      expect((await answers.getLatestAnswers(1))[1]!.responses, [
+        'interleaved',
+      ]);
       expect(await db.rawQuery('PRAGMA foreign_key_check'), isEmpty);
       expect(await File('$path.pre-v5').exists(), isFalse);
     });

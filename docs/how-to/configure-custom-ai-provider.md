@@ -42,11 +42,19 @@ Generate a key in [Google AI Studio](https://aistudio.google.com/) under **Get A
 
 Use the subscription key from your [OpenCode Go](https://opencode.ai/go) account. Select **OpenCode Go** so GotIt supplies the required session headers automatically. The default model is **DeepSeek V4.1 Flash**.
 
+## Customize quick prompts
+
+Open **Settings → AI Tutor → Quick prompts** or tap **Edit** in an empty chat. Drag a prompt to change its position. The first enabled prompt that applies to the current question gets the main button. **Explain it** comes first by default.
+
+Tap a prompt to edit its button label and message. For **Where did I go wrong?** and **What did I miss?**, use `{response}` to insert your submitted answer. Tap **Save** to keep the changes. Use the switch to hide a prompt or **Add** to create your own.
+
+**Reset** restores the original prompts and order. Confirming the reset removes your custom prompts and edits.
+
 ## Try the tutor in practice
 
 1. Review **Tutor Prompt Context Inclusions** in **Settings → AI Tutor** to choose which parts of each question to send.
 2. Open a question in **Practice** and tap **AI Tutor**.
    If you see **Add API key**, tap it to open the connection settings. Return to the same question after adding the key. You can still read previous conversations after removing a key.
-3. Read the suggested prompts. Tapping one sends its text immediately. A suggestion about a mistake can include the answer you submitted. Unsubmitted practice drafts stay on the device.
+3. Long-press a quick prompt to preview its message. Tap it to send the message, confirming the recipient if asked. A prompt about a mistake can include your submitted answer. Unsubmitted practice drafts stay on the device.
 4. To ask your own question, type it and tap **Send**. The reply appears as the provider streams it.
 5. Tap **Stop** to interrupt a response. Any text already received stays in the conversation. Use **Regenerate** for another answer to the latest prompt or **Retry** after an error. The previous answer remains available until a replacement succeeds.

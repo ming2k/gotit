@@ -58,7 +58,7 @@ class AppDatabase {
   /// discarded, see ADR-0006). v2 introduces `starred_questions` and scoped
   /// practice sessions (ADR-0017). Every schema change must add an entry to
   /// [migrations] and a migration test; it must never reset user data.
-  static const int schemaVersion = 5;
+  static const int schemaVersion = 6;
 
   /// Append-only migration registry, keyed by the version being introduced.
   static const Map<int, SchemaMigration> migrations = {
@@ -66,6 +66,7 @@ class AppDatabase {
     3: _migrateToV3,
     4: _migrateToV4,
     5: RoundStorage.migrateToV5,
+    6: RoundStorage.migrateToV6,
   };
 
   /// Shared with `BackupService`, which upgrades older backups in staging.
@@ -277,7 +278,7 @@ class AppDatabase {
             throw const DatabaseRecoveryRequired();
           }
           await configureConnection(db);
-          if (version > 0 && version < 5) {
+          if (version > 0 && version < schemaVersion) {
             await snapshot?.capture(db);
           }
         },
@@ -694,7 +695,9 @@ class AppDatabase {
         0;
     final answersCount =
         Sqflite.firstIntValue(
-          await db.rawQuery('SELECT COUNT(*) FROM answer_attempts'),
+          await db.rawQuery(
+            'SELECT COUNT(*) FROM ${RoundStorage.effectiveAttempts}',
+          ),
         ) ??
         0;
     return {
@@ -723,8 +726,8 @@ class AppDatabase {
   }
 }
 
-/// A short-lived, database-only copy for the v1–v4 upgrade. The final name
-/// always contains a verified image. An interrupted write leaves only .tmp.
+/// Keep the original .pre-v5 name across upgrades so an interrupted older
+/// upgrade is still detected. Only verified images graduate from .tmp.
 final class _UpgradeSnapshot {
   final File source;
   final File rollback;

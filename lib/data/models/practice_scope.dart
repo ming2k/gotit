@@ -13,8 +13,7 @@ enum ReviewSet {
 
 /// Which questions a practice run covers.
 ///
-/// Every round can resume its saved paper. Only book and chapter practice
-/// allow switching to another chapter from inside the practice view.
+/// Every round can resume its saved paper.
 sealed class PracticeScope {
   const PracticeScope();
 
@@ -26,8 +25,6 @@ sealed class PracticeScope {
 
   /// Chapter persisted on the session, or `null` for the whole book.
   String? get nodeId => null;
-
-  bool get supportsChapterPicker => true;
 }
 
 final class BookScope extends PracticeScope {
@@ -66,9 +63,6 @@ final class ReviewScope extends PracticeScope {
   const ReviewScope(this.set);
 
   @override
-  bool get supportsChapterPicker => false;
-
-  @override
   bool operator ==(Object other) => other is ReviewScope && other.set == set;
 
   @override
@@ -84,9 +78,6 @@ final class QuestionIdsScope extends PracticeScope {
   final List<int> questionIds;
 
   const QuestionIdsScope(this.questionIds);
-
-  @override
-  bool get supportsChapterPicker => false;
 
   @override
   bool operator ==(Object other) =>

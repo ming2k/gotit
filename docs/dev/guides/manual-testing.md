@@ -15,7 +15,7 @@ Manual verification complements automated testing (`flutter test`, `flutter anal
 2. **`[INV-DB-01]` Relational Database Integrity**:
    The local SQLite database (`quiz.db`) enforces strict foreign keys (`PRAGMA foreign_keys = ON;`). Deleting a book must remove its nodes, live questions, practice records, stars and unfinished tests. Submitted tests retain their archived papers and associated assets.
 3. **`[INV-REVIEW-01]` Review Membership**
-   Quick actions use the latest graded practice attempt for mistakes and explicit stars for favorites. Test submissions leave both sets unchanged.
+   Quick actions use the latest graded practice answer still in effect for mistakes and explicit stars for favorites. Test submissions leave both sets unchanged.
 4. **`[INV-SEC-01]` Hardware Keystore Protection**:
    Sensitive credentials (AI API keys) must be sealed using platform-native hardware keystores (Android KeyStore AES-GCM / iOS Keychain) via `SecretStore`. Keys must never be stored in plaintext preferences, backups, logs, or crash reports.
 5. **`[INV-UI-01]` Tactile Physics & Feedback**:
@@ -178,10 +178,13 @@ flutter run --flavor dev -t lib/main_dev.dart
 #### Scenario 3.5: Reading Comprehension / Passage Sub-Questions
 - **Action**:
   1. Open *示例：阅读理解* and tap **Practice**.
+  2. Tap **Chapters** in the top bar. Check that *科普阅读* spans questions 1–4, *黑洞简介* spans 1–2 and *历史短文* spans 3–4.
+  3. Tap *历史短文*, go back one question, then advance one question.
 - **Expected Outcome**:
   - The parent passage text ("A black hole is a region of spacetime...") renders docked in a styled surface above the sub-question.
   - The first sub-question ("According to the passage, what can escape from a black hole?") displays choices below the passage.
   - Swiping to next question retains the passage context while updating the active sub-question.
+  - The jump opens the Great Wall passage at 3 / 4. **Previous** returns to the black hole passage at 2 / 4 and **Next** crosses back to 3 / 4. The chapter list highlights the current chapter without a checkmark.
 
 #### Scenario 3.6: Multi-select Choice
 - **Action**:
@@ -189,7 +192,7 @@ flutter run --flavor dev -t lib/main_dev.dart
   2. Open **Chapters** and select *Section 2.1: 选择题 (Single & Multi-select)*.
   3. Navigate to `"以下哪些数是**质数**？（多选）"`.
   4. Tap **A** ("2"), advance with the arrow and return. Verify the selection, then tap **Check**.
-  5. Tap **Reset this question** in the top bar. Tap **A** and **C**, toggle **B** twice and tap **Check**.
+  5. Choose **More options → Reset this question**. Tap **A** and **C**, toggle **B** twice and tap **Check**.
   6. Repeat with large text on a small phone and check reachability on a tall phone.
   7. In **Simulated Test**, select **A**, navigate away and back, deselect it, then choose **C** and **A** and submit the test.
 - **Expected Outcome**:
@@ -245,7 +248,7 @@ Use physical Android and iOS phones with system haptics enabled. Record the devi
 1. Open **Settings → Practice & Feedback → Haptic Feedback** and select **Standard**. Enable ascending pitch and sound effects.
 2. Toggle a star, then select and deselect a multiple-choice option. Each change gives one selection click. A single-choice tap or a manual submission gives only the grading pattern.
 3. Start a new practice session. Answer ten fresh questions correctly. Expect one light impact on ordinary answers. On the third and sixth answers, expect a click followed by a light and medium impact respectively. On the tenth, expect a click, light impact and medium impact with `milestone.mp3`. The service schedules pulses 70 ms apart.
-4. Answer incorrectly, reset the same question and answer correctly. Expect a light then medium impact with `recovered.mp3`. This pattern takes priority over streak rewards. Resetting a correct answer must not repeat the recovery reward.
+4. Answer a fresh question incorrectly, reset it and answer correctly in the same round. Expect ordinary correct feedback. Miss a second question and open **Mistakes** from Library. Correct it there and expect a light then medium impact with `recovered.mp3`. This pattern takes priority over streak rewards.
 5. Disable sound and repeat. Confirm the patterns still play. Switch questions immediately after grading or send the app to the background and check that pending pulses stop.
 6. In **Gentle**, verify one light impact for a correct answer and one click for an error. Selection changes and stars stay silent. In **Off**, verify no practice haptics even with sound enabled. Restart and verify the chosen mode persists.
 
@@ -327,7 +330,7 @@ Use physical Android and iOS phones with system haptics enabled. Record the devi
 #### Scenario 7.5: Turn Lifecycle States (ADR-0020)
 - **Action**:
   1. Remove the API key in **Settings** → **AI Tutor**, then open the AI Tutor drawer.
-  2. Restore a valid key, select a reasoning model (e.g. `Gemini 4 Neon`), and tap the **Explain this question** prompt.
+  2. Restore a valid key, select a reasoning model (e.g. `Gemini 4 Neon`), and tap **Explain it**.
   3. Tap **Stop** while the status reads `Reasoning…`, then send another prompt and tap **Stop** after some answer text has appeared.
   4. Enter an invalid API key and send a prompt.
 - **Expected Outcome**:
@@ -335,7 +338,8 @@ Use physical Android and iOS phones with system haptics enabled. Record the devi
   - Remove the key after a conversation. Reopen that question and verify the history is still readable. Delete the last conversation and check that the short setup sheet returns.
   - The status line progresses `Connecting…` → `Reasoning…` → streamed text; the new-session, delete, and session-tab controls are disabled until the turn ends.
   - Stop while reasoning, then repeat after text appears. The first case keeps the prompt. The second also keeps the partial text ending in `(Stopped)`. Both offer **Regenerate**. Disconnect the network and regenerate. The previous text must remain. Reconnect and retry. A successful reply replaces the earlier attempt without duplicating the prompt.
-  - In new chats, compare the starter prompts before submission, after a correct answer, after a mistake and after missing a correct option. Check the passage prompt with stem context enabled and disabled. No request should start until a prompt is selected.
+  - In new chats, compare the quick prompts before submission, after a correct answer, after a mistake and after missing a correct option. **Explain it** comes first by default. Check the passage prompt with stem context enabled and disabled. Long-press a prompt to read the message without sending it.
+  - Tap **Edit**. Add a prompt, move it to the top and hide one built-in prompt. Return to the chat and verify the visible actions and their order. Restart the app and check **Settings → AI Tutor → Quick prompts**. Cancel a reset, verify your changes remain, then confirm a reset and verify the original actions return. Editing should send no messages.
   - An invalid key shows `The AI request failed: HTTP 401: …` with the provider's own reason in a red card and a **Retry** button; the error text is never sent back to the model on the next turn.
 
 #### Scenario 7.6: Unified Reasoning Setting (ADR-0020)
@@ -374,6 +378,19 @@ Use physical Android and iOS phones with system haptics enabled. Record the devi
 3. Start a round and answer one question. In **In progress**, choose **End round** and cancel. Verify that continuation still works. Confirm ending, then review the archived partial round in **History**. Check that earlier answers and stars remain available.
 4. Check every action in English and Chinese at 2× text scale on a compact phone. With TalkBack or VoiceOver, listen for the scope, progress, preview and continuation actions.
 
+#### Scenario 8.4: Undo a submission without changing earlier rounds
+
+1. In a fresh copy of *示例：单项选择题*, star the first question from Scenario 3.1, choose **A** and use **More options → Reset this question** twice. Restart and resume. Check that the question is unanswered, the star remains and the round shows zero studied. Check that neither **Mistakes** nor its preview includes the question.
+2. Choose **B**. Verify that the page shows no **Previous answer**. Complete the round, then choose **Repeat same questions** in **History**.
+3. Choose **C** on the same question, reset it and restart. Confirm the second round still needs an answer. Choose **B**. Verify that **Previous answer** shows the first round’s **B** and that the summary records no correction for this question.
+4. Open the bank preview. Verify the question has exactly two responses, both **B**. Repeat the check after the backup round-trip in Scenario 5.1.
+
+#### Scenario 8.5: Keep a review draft when the original mistake is undone
+
+1. In a fresh copy of *综合测试题库*, open the multi-select question in Scenario 3.6 during whole-bank practice. Submit only **A**. From **Library**, open **Mistakes**, select **C** and leave without checking it.
+2. Resume the whole-bank round through **In progress** and reset that question. Restart. Check that the question no longer qualifies for mistake preview.
+3. Resume the **Mistakes** round through **In progress**. Check that **C** remains selected. Add **A** and submit. Verify the response has no **Previous answer** and the whole-bank question remains unanswered.
+
 ---
 
 ### Suite 9: Session Resumption & Test History
@@ -383,7 +400,8 @@ Use physical Android and iOS phones with system haptics enabled. Record the devi
 1. In whole-bank practice, answer questions 1 through 5 of 20, navigate to question 6 and go back.
 2. Open question bank details, choose **Chapters**, start a chapter round, answer its first question and go back.
 3. Open **In progress**. Check that the two rounds have their own question counts and positions. Resume the entire bank and verify it opens at question 6 with five studied.
-4. In practice, open **Chapters** and select the same chapter. Verify the chapter's position and saved answer. Start a new whole-bank round after confirmation and check that the chapter remains active.
+4. In the top bar, tap **Chapters** and choose the same chapter. Check that the counter shows its first question out of 20 and the round still has five studied. Leave practice and resume the whole bank at that question.
+5. Resume the separate chapter round through **In progress**. Verify its position and saved answer. Start a new whole-bank round after confirmation and check that the chapter remains active.
 
 #### Scenario 9.2: Deferred Grading and Test History
 - **Action**:
@@ -471,7 +489,7 @@ Use physical Android and iOS phones with system haptics enabled. Record the devi
 1. Attempt to restore a truncated or renamed non-ZIP file with the `.gotitbackup` extension.
 2. Verify a clear error appears and the existing library remains unchanged.
 
-### Scenario 5.3: Schema Upgrade Preservation (v1–v4 → v5)
+### Scenario 5.3: Schema Upgrade Preservation (v1–v5 → v6)
 
 1. Install a 1.0.x build (schema v1). Answer several questions, bookmark one question, add a different question to a collection, practice part of a collection, and submit a simulated test.
 2. Install the new build without uninstalling.
@@ -481,6 +499,7 @@ Use physical Android and iOS phones with system haptics enabled. Record the devi
 6. Delete the source book and verify the submitted test remains readable in **Test History** with its archived questions intact.
 7. Repeat the upgrade with a v4 library containing active whole-bank and chapter positions. Check that the existing scopes show round 1 and retain their positions. The next round should be numbered 2 and start at zero progress. A bookmark with no saved answers should show a compact card without a progress bar.
 8. Reopen the upgraded library twice. Check each original response appears only once in preview and no extra round appears.
+9. In a v5 library, miss two fresh questions and reset both. Answer only the second correctly. Save a library backup and a single-bank backup. Upgrade the installation. Verify the first question is unanswered, the second has one correct response in preview and neither appears in **Mistakes** or its preview. Restart and check again.
 
 ### Scenario 5.4: Restore an Older Backup
 
@@ -488,6 +507,7 @@ Use physical Android and iOS phones with system haptics enabled. Record the devi
 2. On the new build, restore it from **Settings → Data & Storage → Restore from Backup**.
 3. Verify the restore succeeds, and the bookmarked question appears under **Quick Actions → Starred**.
 4. Verify a backup produced by a newer build is rejected with a message asking to update the app, and the library is unchanged.
+5. Restore each v5 backup from Scenario 5.3 to a clean test installation. Check the same responses, counts and bookmark as after the in-place upgrade.
 
 ### Scenario 5.5: Interrupted Import Reconciliation
 
@@ -513,7 +533,7 @@ Use physical Android and iOS phones with system haptics enabled. Record the devi
 2. Save a library backup outside the app and verify the destination. Install the candidate over the previous version with the same signing identity. Keep all app data.
 3. Resume from Library if necessary. Confirm question 2, the diagram, both stars, one answer and one pending mistake. Preview the first question and verify its previous answer. Restart and check those values again.
 4. On another disposable device, repeat with low free space. If the upgrade cannot finish, verify the app offers a retry. Free space outside the app, retry and compare the same records. Repeat with process termination during an upgrade of a large library.
-5. If an issue appears after migration, test a repair build that supports the upgraded schema. Keep the original installation intact. Follow the [rollout guide](build-and-release.md#rolling-out-schema-5).
+5. If an issue appears after migration, test a repair build that supports the upgraded schema. Keep the original installation intact. Follow the [rollout guide](build-and-release.md#rolling-out-schema-6).
 
 ### Scenario 5.8: Privacy and AI sharing
 
@@ -535,9 +555,9 @@ Before certifying a release candidate for production deployment, verify all gate
 - [ ] **Dark & Light Mode**: Verified visual contrast and typography across both modes.
 - [ ] **Hardware Security**: Verified an API key persists through app restart, is absent from every SharedPreferences value, and survives provider switching without a plaintext copy.
 - [ ] **Package Import**: Verified `.ezp` question banks import cleanly with image assets, duplicate imports are idempotent, and a corrupt archive leaves no book row.
-- [ ] **Review Loop**: Scenarios 8.1–8.3 and 9.1–9.2 pass: live review rounds retain answered work while syncing pending changes, fixed repeats preserve their original papers, mistakes leave the set when answered correctly, scoped resume positions stay independent, and tests grade only on submit.
+- [ ] **Review loop** requires Scenarios 8.1–8.5 and 9.1–9.2 to pass. Live review rounds retain drafts and answered work. Fixed repeats preserve their original papers. Reset withdraws only the current answer. Correcting a mistake removes it from pending mistakes. Resume positions stay independent and tests grade only on submit.
 - [ ] **Backup Round-Trip**: Export a `.gotitbackup`, mutate the library, restore the backup, and verify banks, answers, starred questions, test history, AI history, and package images are exactly restored.
-- [ ] **Upgrade Preservation**: Scenarios 5.3, 5.4 and 5.7 pass. A v1 database and backup upgrade to v5 with bookmarks, stars and submitted test papers preserved. The previous signed release upgrades in place.
+- [ ] **Upgrade preservation** requires Scenarios 5.3, 5.4 and 5.7 to pass. A v1 database and backup upgrade to v6 with bookmarks, stars and submitted test papers preserved. Reset answers remain excluded after upgrading the previous signed release and restoring its backups.
 - [ ] **Localization**: Switch between System, English, and 中文; verify navigation, settings, practice, review, test, and dialogs update immediately.
 - [ ] **Crash Recovery**: Force a startup secure-store/database failure and verify the retry screen appears without a white screen; verify a recorded diagnostic exists in the app support directory.
 - [ ] **Flavor Purity & Coexistence**: Confirm `dev` (`com.hihusky.gotit.dev`) and `prod` (`com.hihusky.gotit`) coexist with isolated data; confirm `prod` contains no demo banks, no QA seeding UI, and hides internal startup error details.

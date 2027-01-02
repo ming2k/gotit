@@ -292,22 +292,63 @@ void main() {
     expect(await tester.runAsync(() => count('user_answers')), 0);
   });
 
-  testWidgets('Chapter practice keeps the whole-book position', (tester) async {
-    await tester.runAsync(seedBook);
-    await pump(tester, const PracticeScreen(bookId: 1));
-    await tapAndWait(tester, find.byKey(AppKeys.practiceNextButton));
-    expect(find.text('2 / 2'), findsOneWidget);
+  Future<void> seedPassages() async {
+    final result = await PackageService(
+      paths: DirectoryAppPaths(tmp),
+      database: appDb,
+    ).importFile(File('assets/demo_packages/demo-passage.ezp'));
+    expect(result.isSuccess, isTrue, reason: result.errorMessage);
+  }
 
-    await tapAndWait(tester, find.byKey(AppKeys.practiceMoreMenu));
+  testWidgets('Chapter jumps keep the whole paper and its answers', (
+    tester,
+  ) async {
+    await tester.runAsync(seedPassages);
+    await pump(tester, const PracticeScreen(bookId: 1));
+    final choice = find.byKey(AppKeys.quizChoiceCard('B'));
+    await tester.ensureVisible(choice);
+    await tapAndWait(tester, choice);
+
     await tapAndWait(tester, find.byKey(AppKeys.practiceChaptersButton));
-    await tapAndWait(tester, find.byKey(AppKeys.nodePickerItem('n1')));
-    expect(find.text('1 / 2'), findsOneWidget);
+    expect(find.text('Q1–4'), findsOneWidget);
+    expect(find.text('Q1–2'), findsOneWidget);
+    expect(find.text('Q3–4'), findsOneWidget);
+    expect(find.text('All Questions'), findsNothing);
+    expect(find.byIcon(AppIcons.check), findsNothing);
+    await settleIo(tester, () => tester.tap(find.text('历史短文')));
+    expect(find.text('3 / 4'), findsOneWidget);
+    expect(find.textContaining('The Great Wall of China'), findsOneWidget);
 
     final rows = await tester.runAsync(
-      () => PracticeRoundRepository(appDb).list(bookId: 1, active: true),
+      () => PracticeRoundRepository(appDb).list(bookId: 1),
     );
-    expect(rows!.map((r) => r.scope.nodeId), unorderedEquals([null, 'n1']));
-    expect(rows.singleWhere((r) => r.scope is BookScope).currentIndex, 1);
+    expect(rows!.single.scope, const BookScope());
+    expect(rows.single.currentIndex, 2);
+    expect(rows.single.progress.studiedCount, 1);
+
+    await tapAndWait(tester, find.byKey(AppKeys.practicePrevButton));
+    expect(find.text('2 / 4'), findsOneWidget);
+    expect(find.textContaining('A black hole is'), findsOneWidget);
+    await tapAndWait(tester, find.byKey(AppKeys.practiceNextButton));
+    expect(find.text('3 / 4'), findsOneWidget);
+  });
+
+  testWidgets('Chapter jumps in preview do not create a round', (tester) async {
+    await tester.runAsync(seedPassages);
+    await pump(
+      tester,
+      const PracticeScreen(bookId: 1, mode: StudySessionRepository.modePreview),
+      locale: const Locale('zh'),
+      dark: true,
+    );
+    await tapAndWait(tester, find.byKey(AppKeys.practiceChaptersButton));
+    expect(find.text('第 3–4 题'), findsOneWidget);
+    await tapAndWait(tester, find.text('历史短文'));
+    expect(find.text('3 / 4'), findsOneWidget);
+    await tapAndWait(tester, find.byKey(AppKeys.practiceChaptersButton));
+    await tapAndWait(tester, find.text('科普阅读'));
+    expect(find.text('1 / 4'), findsOneWidget);
+    expect(await tester.runAsync(() => count('practice_rounds')), 0);
   });
 
   Future<void> seedAnsweredBook() async {
@@ -331,7 +372,13 @@ void main() {
         final paper = await rounds.open(1, const ChapterScope('n1'));
         await rounds.submit(
           paper!.round.id,
-          (await answerRepo.getUserAnswer(2))!,
+          const UserAnswer(
+            bookId: 1,
+            questionId: 2,
+            responses: ['B'],
+            isCorrect: false,
+            answeredAt: 42,
+          ),
         );
         await rounds.savePosition(paper.round.id, 1);
       });
@@ -346,7 +393,10 @@ void main() {
       final left = await tester.runAsync(() => answerRepo.getUserAnswers(1));
       expect(left!.keys, unorderedEquals([1, 2]));
       final old = await tester.runAsync(() => rounds.history(2));
-      expect(old, hasLength(2));
+      expect(old!.single.answer.responses, ['A']);
+      expect(old.single.round, isNull);
+      expect(left[2]!.responses, ['A']);
+      expect(await tester.runAsync(() => count('answer_attempts')), 3);
       final round = await tester.runAsync(rounds.mostRecentActive);
       expect(round!.progress.studiedCount, 0);
       expect(await tester.runAsync(() => reviewRepo.getStarredIds(1)), {2});
@@ -354,7 +404,9 @@ void main() {
       final updated = await tester.runAsync(() => answerRepo.getUserAnswer(2));
       expect(updated!.responses, ['B']);
       final history = await tester.runAsync(() => rounds.history(2));
-      expect(history!.map((a) => a.answer.responses.single), ['B', 'A', 'A']);
+      expect(history!.map((a) => a.answer.responses.single), ['B', 'A']);
+      expect(history.first.round!.id, round.id);
+      expect(await tester.runAsync(() => count('answer_attempts')), 4);
     },
   );
 

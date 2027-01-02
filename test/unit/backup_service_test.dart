@@ -11,7 +11,9 @@ import 'package:gotit/data/models/study_session.dart';
 import 'package:gotit/data/models/user_answer.dart';
 import 'package:gotit/data/repositories/practice_round_repository.dart';
 import 'package:gotit/data/repositories/question_repository.dart';
+import 'package:gotit/data/repositories/review_repository.dart';
 import 'package:gotit/data/repositories/study_session_repository.dart';
+import 'package:gotit/data/repositories/user_answer_repository.dart';
 import 'package:gotit/domain/services/package_service.dart';
 import 'package:gotit/platform/app_paths.dart';
 import 'package:gotit/domain/services/backup_service.dart';
@@ -444,25 +446,197 @@ void main() {
     );
   });
 
-  test('restoring v5 preserves drafts, comparisons and prior rounds', () async {
+  test(
+    'a full restore retains reset attempts without reactivating them',
+    () async {
+      final fixture = await _BackupFixture.create();
+      addTearDown(fixture.dispose);
+      final backup = File(p.join(fixture.root.path, 'rounds.gotitbackup'));
+      final repo = PracticeRoundRepository(AppDatabase.attach(fixture.liveDb));
+      final retryId = await fixture.addRetry(1);
+      await repo.submit(
+        retryId,
+        const UserAnswer(
+          bookId: 1,
+          questionId: 1,
+          responses: ['A'],
+          isCorrect: true,
+          answeredAt: 20,
+        ),
+      );
+      await repo.reset(retryId, 1);
+      await repo.saveDraft(retryId, 1, ['new draft']);
+      final attempts = await fixture.liveDb.query(
+        'answer_attempts',
+        orderBy: 'id',
+      );
+      expect(attempts, hasLength(2));
+      await fixture.service.exportTo(backup);
+      await repo.clearBookRecords(1);
+      expect(await repo.list(), isEmpty);
+      await fixture.service.restoreFrom(backup);
+      expect(
+        await fixture.liveDb.query('answer_attempts', orderBy: 'id'),
+        attempts,
+      );
+      final app = AppDatabase.attach(fixture.liveDb);
+      final restored = PracticeRoundRepository(app);
+      final paper = await restored.read(retryId);
+      expect(paper.previous[1]!.responses, ['B']);
+      expect(paper.drafts[1], ['new draft']);
+      expect(paper.answers, isEmpty);
+      expect((await restored.mostRecentActive())!.id, retryId);
+      expect((await restored.history(1)).single.round!.isCompleted, isTrue);
+      expect((await ReviewRepository(app).getCounts())[1]!.mistakes, 1);
+      expect(
+        (await UserAnswerRepository(app).getLatestAnswers(1))[1]!.responses,
+        ['B'],
+      );
+    },
+  );
+
+  for (final single in [false, true]) {
+    test(
+      'upgrades reset answers in a v5 ${single ? 'bank' : 'library'} backup',
+      () async {
+        final fixture = await _BackupFixture.create();
+        addTearDown(fixture.dispose);
+        final path = p.join(fixture.root.path, 'v5.db');
+        final db = await databaseFactoryFfi.openDatabase(
+          path,
+          options: OpenDatabaseOptions(
+            version: 5,
+            onCreate: (db, version) async {
+              await createSchemaV1(db);
+              await AppDatabase.migrator.migrate(db, 1, version);
+            },
+          ),
+        );
+        try {
+          // Reproduce the v5 reset write, including its stale progress cache
+          // and comparison pointer, independently of the current repository.
+          await db.execute('''
+            INSERT INTO books
+              (id, contentHash, sourceName, totalQuestions, createdAt, updatedAt)
+            VALUES (7, 'hash-v5', 'v5.ezp', 1, 1, 1)
+          ''');
+          await db.execute('''
+            INSERT INTO questions (id, bookId, questionType)
+            VALUES (70, 7, 'fill_blank')
+          ''');
+          await db.execute('''
+            INSERT INTO practice_rounds
+              (id, bookId, scopeType, number, status, startedAt, lastActiveAt,
+               endedAt, totalQuestions)
+            VALUES (10, 7, 'book', 1, 'completed', 1, 2, 2, 1),
+                   (20, 7, 'book', 2, 'active', 3, 5, NULL, 1)
+          ''');
+          await db.execute('''
+            INSERT INTO answer_attempts
+              (id, roundId, bookId, questionId, response, isCorrect, answeredAt)
+            VALUES (11, 10, 7, 70, '["prior"]', 1, 2),
+                   (21, 20, 7, 70, '["reset"]', 0, 4)
+          ''');
+          await db.execute('''
+            INSERT INTO practice_round_items
+              (roundId, questionId, position, attemptId, previousAttemptId, draft)
+            VALUES (10, 70, 0, 11, NULL, NULL), (20, 70, 0, NULL, 21, '["resume"]')
+          ''');
+          await db.execute('''
+            INSERT INTO user_answers
+              (bookId, questionId, response, isCorrect, answeredAt)
+            VALUES (7, 70, '["reset"]', 0, 4)
+          ''');
+        } finally {
+          await db.close();
+        }
+        final bytes = await File(path).readAsBytes();
+        final backup = File(p.join(fixture.root.path, 'v5.gotitbackup'));
+        await _writeArchive(
+          backup,
+          BackupManifest(
+            isSingleBank: single,
+            schemaVersion: 5,
+            appVersion: 'test',
+            createdAt: 5,
+            databaseSha256: sha256.convert(bytes).toString(),
+            bookCount: 1,
+            questionCount: 1,
+          ),
+          bytes,
+        );
+        final published = await backup.readAsBytes();
+        await fixture.service.restoreFrom(
+          backup,
+          confirmBank: (_, _) async => true,
+        );
+        expect(await backup.readAsBytes(), published);
+        final live = fixture.liveDb;
+        expect(await live.getVersion(), AppDatabase.schemaVersion);
+        expect(await _bookCount(live), single ? 2 : 1);
+        expect(await live.rawQuery('PRAGMA foreign_key_check'), isEmpty);
+        final app = AppDatabase.attach(live);
+        final rounds = PracticeRoundRepository(app);
+        final active = (await rounds.mostRecentActive())!;
+        final paper = await rounds.read(active.id);
+        final question = paper.questionIds.single;
+        expect(paper.answers, isEmpty);
+        expect(paper.drafts[question], ['resume']);
+        expect(paper.previous[question]!.responses, ['prior']);
+        expect((await rounds.history(question)).single.answer.responses, [
+          'prior',
+        ]);
+        expect(
+          (await UserAnswerRepository(app).getUserAnswer(question))!.responses,
+          ['prior'],
+        );
+        expect(
+          (await ReviewRepository(app).getCounts())[active.bookId]!.everWrong,
+          0,
+        );
+        final raw = await live.query('answer_attempts', orderBy: 'id');
+        expect(raw.map((row) => row['response']), ['["prior"]', '["reset"]']);
+        expect(raw.last['roundId'], active.id);
+        expect(raw.last['questionId'], question);
+        expect(raw.last['isCorrect'], 0);
+        expect(raw.last['answeredAt'], 4);
+      },
+    );
+  }
+
+  test('an invalid comparison cannot replace a resumable library', () async {
     final fixture = await _BackupFixture.create();
     addTearDown(fixture.dispose);
-    final backup = File(p.join(fixture.root.path, 'rounds.gotitbackup'));
+    final backup = File(p.join(fixture.root.path, 'comparison.gotitbackup'));
     final repo = PracticeRoundRepository(AppDatabase.attach(fixture.liveDb));
-    final retryId = await fixture.addRetry(1);
-    await fixture.service.exportTo(backup);
-    await repo.clearBookRecords(1);
-    expect(await repo.list(), isEmpty);
-    await fixture.service.restoreFrom(backup);
-    final restored = PracticeRoundRepository(
-      AppDatabase.attach(fixture.liveDb),
-    );
-    final paper = await restored.read(retryId);
-    expect(paper.previous[1]!.responses, ['B']);
-    expect(paper.drafts[1], ['pending']);
-    expect(paper.answers, isEmpty);
-    expect((await restored.mostRecentActive())!.id, retryId);
-    expect((await restored.history(1)).single.round!.isCompleted, isTrue);
+    final retry = await fixture.addRetry(1);
+    final original = fixture.liveDb;
+    final answer = (await original.query('answer_attempts')).single;
+    final first = answer['roundId'] as int;
+    // Both references pass SQLite's foreign-key checks. A current archive
+    // must never compare an item with itself or a retracted answer.
+    for (final round in [first, retry]) {
+      if (round == retry) await repo.reset(first, 1);
+      await original.update(
+        'practice_round_items',
+        {'previousAttemptId': answer['id']},
+        where: 'roundId = ?',
+        whereArgs: [round],
+      );
+      await _writeUncheckedSnapshot(fixture, backup);
+      await original.update(
+        'practice_round_items',
+        {'previousAttemptId': null},
+        where: 'roundId = ?',
+        whereArgs: [round],
+      );
+      await expectLater(
+        fixture.service.restoreFrom(backup),
+        throwsA(_failure(BackupFailure.invalidArchive)),
+      );
+      expect(original.isOpen, isTrue);
+      expect((await repo.read(retry)).drafts[1], ['pending']);
+    }
   });
 
   test('unreadable drafts cannot replace a resumable library', () async {

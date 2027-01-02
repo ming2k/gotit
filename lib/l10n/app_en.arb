@@ -27,8 +27,26 @@
   "wrong": "Wrong",
   "unanswered": "Unanswered",
   "total": "Total",
-  "allQuestions": "All Questions",
-  "selectChapter": "Select Chapter",
+  "jumpToChapter": "Jump to chapter",
+  "chapterNumbers": "Q{numbers}",
+  "@chapterNumbers": {
+    "placeholders": {
+      "numbers": { "type": "String" }
+    }
+  },
+  "chapterQuestion": "Question {number}",
+  "@chapterQuestion": {
+    "placeholders": {
+      "number": { "type": "int" }
+    }
+  },
+  "chapterQuestionRange": "Questions {first}–{last}",
+  "@chapterQuestionRange": {
+    "placeholders": {
+      "first": { "type": "int" },
+      "last": { "type": "int" }
+    }
+  },
   "sectionDisplayError": "This section could not be displayed.",
   "navLibrary": "Library",
   "navSettings": "Settings",
@@ -705,6 +723,26 @@
     }
   },
   "aiTutorEmptyTitle": "How can I help with this question?",
+  "aiQuickPrompts": "Quick prompts",
+  "aiQuickPromptsHelp": "Drag to reorder. Tap a prompt to edit it. The first available prompt is highlighted. Some prompts depend on the question or your answer.",
+  "aiQuickPromptAdd": "Add prompt",
+  "aiQuickPromptEdit": "Edit prompt",
+  "aiQuickPromptLabel": "Button label",
+  "aiQuickPromptMessage": "Message to send",
+  "aiQuickPromptSave": "Save",
+  "aiQuickPromptResetTitle": "Reset quick prompts?",
+  "aiQuickPromptResetMessage": "This restores the original prompts and their order. Your edits and custom prompts will be removed.",
+  "aiQuickPromptDeleteMessage": "This removes the custom prompt from AI Tutor.",
+  "aiQuickPromptResponseHint": "Use {token} to include your submitted answer.",
+  "@aiQuickPromptResponseHint": {
+    "placeholders": {
+      "token": { "type": "String" }
+    }
+  },
+  "aiActionHint": "Give me a hint",
+  "aiActionSimpler": "Simpler method",
+  "aiActionMistake": "Where did I go wrong?",
+  "aiActionMissed": "What did I miss?",
   "aiActionEvidence": "Find evidence",
   "aiActionExplain": "Explain it",
   "aiActionWhyAnswer": "Why this answer?",

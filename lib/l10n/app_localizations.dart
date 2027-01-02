@@ -3,7 +3,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:material_ui/material_ui.dart' show GlobalMaterialLocalizations;
 import 'package:intl/intl.dart' as intl;
 
 import 'app_localizations_en.dart';
@@ -79,8 +79,7 @@ abstract class AppLocalizations {
   /// delegates.
   ///
   /// Returns a list of localizations delegates containing this delegate along with
-  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
-  /// and GlobalWidgetsLocalizations.delegate.
+  /// GlobalMaterialLocalizations.delegates.
   ///
   /// Additional delegates can be added by appending to this list in
   /// MaterialApp. This list does not have to be used at all if a custom list
@@ -88,9 +87,7 @@ abstract class AppLocalizations {
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
       <LocalizationsDelegate<dynamic>>[
         delegate,
-        GlobalMaterialLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
+        ...GlobalMaterialLocalizations.delegates,
       ];
 
   /// A list of this localizations delegate's supported locales.
@@ -267,17 +264,29 @@ abstract class AppLocalizations {
   /// **'Total'**
   String get total;
 
-  /// No description provided for @allQuestions.
+  /// No description provided for @jumpToChapter.
   ///
   /// In en, this message translates to:
-  /// **'All Questions'**
-  String get allQuestions;
+  /// **'Jump to chapter'**
+  String get jumpToChapter;
 
-  /// No description provided for @selectChapter.
+  /// No description provided for @chapterNumbers.
   ///
   /// In en, this message translates to:
-  /// **'Select Chapter'**
-  String get selectChapter;
+  /// **'Q{numbers}'**
+  String chapterNumbers(String numbers);
+
+  /// No description provided for @chapterQuestion.
+  ///
+  /// In en, this message translates to:
+  /// **'Question {number}'**
+  String chapterQuestion(int number);
+
+  /// No description provided for @chapterQuestionRange.
+  ///
+  /// In en, this message translates to:
+  /// **'Questions {first}–{last}'**
+  String chapterQuestionRange(int first, int last);
 
   /// No description provided for @sectionDisplayError.
   ///
@@ -1958,6 +1967,96 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'How can I help with this question?'**
   String get aiTutorEmptyTitle;
+
+  /// No description provided for @aiQuickPrompts.
+  ///
+  /// In en, this message translates to:
+  /// **'Quick prompts'**
+  String get aiQuickPrompts;
+
+  /// No description provided for @aiQuickPromptsHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Drag to reorder. Tap a prompt to edit it. The first available prompt is highlighted. Some prompts depend on the question or your answer.'**
+  String get aiQuickPromptsHelp;
+
+  /// No description provided for @aiQuickPromptAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Add prompt'**
+  String get aiQuickPromptAdd;
+
+  /// No description provided for @aiQuickPromptEdit.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit prompt'**
+  String get aiQuickPromptEdit;
+
+  /// No description provided for @aiQuickPromptLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Button label'**
+  String get aiQuickPromptLabel;
+
+  /// No description provided for @aiQuickPromptMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Message to send'**
+  String get aiQuickPromptMessage;
+
+  /// No description provided for @aiQuickPromptSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get aiQuickPromptSave;
+
+  /// No description provided for @aiQuickPromptResetTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset quick prompts?'**
+  String get aiQuickPromptResetTitle;
+
+  /// No description provided for @aiQuickPromptResetMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'This restores the original prompts and their order. Your edits and custom prompts will be removed.'**
+  String get aiQuickPromptResetMessage;
+
+  /// No description provided for @aiQuickPromptDeleteMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'This removes the custom prompt from AI Tutor.'**
+  String get aiQuickPromptDeleteMessage;
+
+  /// No description provided for @aiQuickPromptResponseHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Use {token} to include your submitted answer.'**
+  String aiQuickPromptResponseHint(String token);
+
+  /// No description provided for @aiActionHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Give me a hint'**
+  String get aiActionHint;
+
+  /// No description provided for @aiActionSimpler.
+  ///
+  /// In en, this message translates to:
+  /// **'Simpler method'**
+  String get aiActionSimpler;
+
+  /// No description provided for @aiActionMistake.
+  ///
+  /// In en, this message translates to:
+  /// **'Where did I go wrong?'**
+  String get aiActionMistake;
+
+  /// No description provided for @aiActionMissed.
+  ///
+  /// In en, this message translates to:
+  /// **'What did I miss?'**
+  String get aiActionMissed;
 
   /// No description provided for @aiActionEvidence.
   ///

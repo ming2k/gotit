@@ -198,7 +198,6 @@ abstract final class AppKeys {
 
   // ── Practice Modal Sheets (Node Picker, Overview) ────────────────────────
   static const nodePickerCloseButton = Key('node_picker_close_button');
-  static const nodePickerAllTile = Key('node_picker_all_tile');
   static ValueKey<String> nodePickerItem(String nodeId) =>
       ValueKey('node_picker_node_$nodeId');
 
@@ -264,6 +263,20 @@ abstract final class AppKeys {
   static const aiApiKeyField = Key('ai_api_key_field');
   static const aiBaseUrlField = Key('ai_base_url_field');
   static const aiTestConnectionButton = Key('ai_test_connection_button');
+  static const aiQuickPromptsTile = Key('ai_quick_prompts_tile');
+  static const aiQuickPromptAdd = Key('ai_quick_prompt_add');
+  static const aiQuickPromptReset = Key('ai_quick_prompt_reset');
+  static const aiQuickPromptLabel = Key('ai_quick_prompt_label');
+  static const aiQuickPromptMessage = Key('ai_quick_prompt_message');
+  static const aiQuickPromptSave = Key('ai_quick_prompt_save');
+  static const aiQuickPromptCancel = Key('ai_quick_prompt_cancel');
+  static const aiQuickPromptDelete = Key('ai_quick_prompt_delete');
+  static ValueKey<String> aiQuickPromptItem(String id) =>
+      ValueKey('ai_quick_prompt_item_$id');
+  static ValueKey<String> aiQuickPromptToggle(String id) =>
+      ValueKey('ai_quick_prompt_toggle_$id');
+  static ValueKey<String> aiQuickPromptDrag(String id) =>
+      ValueKey('ai_quick_prompt_drag_$id');
   static const aiSystemPromptField = Key('ai_system_prompt_field');
   static const aiResetPromptButton = Key('ai_reset_prompt_button');
   static const switchAiIncludeStem = Key('switch_ai_include_stem');

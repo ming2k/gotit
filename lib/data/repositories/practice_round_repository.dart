@@ -16,9 +16,8 @@ import 'user_answer_repository.dart';
 ///
 /// Whole-bank, chapter, selected and explicitly repeated papers keep fixed
 /// membership. Active live review rounds (`mistakes` and `starred` without a
-/// `parentRoundId`) retain answered or reset items while syncing untouched
-/// items with current review membership (ADR-0028). Resetting a member only
-/// detaches its result.
+/// `parentRoundId`) retain drafts, answered and reset items while syncing untouched
+/// items with current review membership (ADR-0028, ADR-0029).
 final class PracticeRoundRepository {
   PracticeRoundRepository(this._db);
 
@@ -101,7 +100,7 @@ final class PracticeRoundRepository {
   /// Reconciles active live review rounds (`mistakes` and `starred` without a
   /// `parentRoundId`) against current review membership.
   ///
-  /// Items with any attempt recorded in the round stay anchored so completed
+  /// Items with a draft or any attempt in the round stay anchored so completed
   /// work and reset items are never discarded. Untouched items that leave the
   /// live set are pruned, untouched surviving items refresh their comparison
   /// pointer, and newly qualifying questions are appended in book order. Never
@@ -142,13 +141,13 @@ final class PracticeRoundRepository {
     final oldTotal = round['totalQuestions'] as int;
     final existing = await db.rawQuery(
       '''
-      SELECT i.questionId, i.position, i.attemptId, i.previousAttemptId,
-             EXISTS (
+      SELECT i.questionId, i.position, i.previousAttemptId,
+             i.draft IS NOT NULL OR i.attemptId IS NOT NULL OR EXISTS (
                SELECT 1 FROM answer_attempts a
                WHERE a.roundId = i.roundId AND a.questionId = i.questionId
-             ) AS hasRoundAttempt,
+             ) AS anchored,
              (
-               SELECT MAX(a.id) FROM answer_attempts a
+               SELECT MAX(a.id) FROM ${RoundStorage.effectiveAttempts} a
                WHERE a.questionId = i.questionId
              ) AS latestAttemptId
       FROM practice_round_items i
@@ -166,7 +165,7 @@ final class PracticeRoundRepository {
     var hasStalePrevious = false;
     for (final row in existing) {
       final id = row['questionId'] as int;
-      final anchored = row['attemptId'] != null || row['hasRoundAttempt'] != 0;
+      final anchored = row['anchored'] != 0;
       if (anchored || liveSet.contains(id)) {
         kept.add(row);
         keptIds.add(id);
@@ -209,7 +208,7 @@ final class PracticeRoundRepository {
     for (var newPos = 0; newPos < kept.length; newPos++) {
       final row = kept[newPos];
       final oldPos = row['position'] as int;
-      final anchored = row['attemptId'] != null || row['hasRoundAttempt'] != 0;
+      final anchored = row['anchored'] != 0;
       final latest = row['latestAttemptId'] as int?;
       final prevChanged = !anchored && row['previousAttemptId'] != latest;
       if (oldPos == newPos && !prevChanged) continue;
@@ -229,20 +228,12 @@ final class PracticeRoundRepository {
     }
     if (updates.length > 0) await updates.commit(noResult: true);
 
-    for (var start = 0; start < addedIds.length; start += 400) {
-      final inserts = db.batch();
-      for (var i = start; i < addedIds.length && i < start + 400; i++) {
-        inserts.rawInsert(
-          '''
-          INSERT INTO practice_round_items
-            (roundId, questionId, position, previousAttemptId)
-          VALUES (?, ?, ?, (SELECT MAX(id) FROM answer_attempts WHERE questionId = ?))
-          ''',
-          [roundId, addedIds[i], kept.length + i, addedIds[i]],
-        );
-      }
-      await inserts.commit(noResult: true);
-    }
+    await RoundStorage.freezeItems(
+      db,
+      roundId,
+      addedIds,
+      startPosition: kept.length,
+    );
 
     var keptBefore = 0;
     for (var i = 0; i < oldIndex && i < existing.length; i++) {
@@ -567,14 +558,17 @@ final class PracticeRoundRepository {
     );
   }
 
-  Future<void> submit(int roundId, UserAnswer answer) async {
+  /// Commit the submission and return its comparison in the same snapshot.
+  /// Another paper may have withdrawn the original baseline since open.
+  Future<UserAnswer?> submit(int roundId, UserAnswer answer) async {
     final values = answer.toMap();
     final db = await _db.database;
-    await db.transaction((txn) async {
+    return db.transaction((txn) async {
       final items = await txn.rawQuery(
         '''
-        SELECT r.scopeType FROM practice_rounds r
+        SELECT r.scopeType, p.* FROM practice_rounds r
         JOIN practice_round_items i ON i.roundId = r.id
+        LEFT JOIN answer_attempts p ON p.id = i.previousAttemptId
         WHERE r.id = ? AND r.bookId = ? AND r.status = 'active'
           AND i.questionId = ? AND i.attemptId IS NULL
       ''',
@@ -607,15 +601,30 @@ final class PracticeRoundRepository {
         whereArgs: [roundId],
       );
       await RoundStorage.completeIfFinished(txn, roundId, now);
+      return items.single['id'] == null
+          ? null
+          : UserAnswer.fromMap(items.single);
     });
   }
 
   Future<void> reset(int roundId, int questionId) async {
     final db = await _db.database;
     await db.transaction((txn) async {
+      final items = await txn.rawQuery(
+        '''
+        SELECT i.position, a.id AS ownedAttempt
+        FROM practice_round_items i
+        LEFT JOIN answer_attempts a ON a.id = i.attemptId AND a.roundId = i.roundId
+        WHERE i.roundId = ? AND i.questionId = ?
+      ''',
+        [roundId, questionId],
+      );
+      if (items.isEmpty) throw StateError('Unknown round item');
+      final item = items.single;
       final updated = await txn.rawUpdate(
         '''
-        UPDATE practice_rounds SET status = 'active', endedAt = NULL, lastActiveAt = ?
+        UPDATE practice_rounds SET status = 'active', endedAt = NULL, lastActiveAt = ?,
+          currentIndex = CASE WHEN status = 'completed' THEN ? ELSE currentIndex END
         WHERE id = ? AND (status = 'active' OR (status = 'completed'
           AND NOT EXISTS (
             SELECT 1 FROM practice_rounds newer
@@ -626,19 +635,21 @@ final class PracticeRoundRepository {
               AND newer.number > practice_rounds.number
           )))
       ''',
-        [_now, roundId],
+        [_now, item['position'], roundId],
       );
       if (updated != 1) throw StateError('Round has been archived');
       final result = await txn.rawUpdate(
         '''
         UPDATE practice_round_items
-        SET previousAttemptId = COALESCE(attemptId, previousAttemptId),
-            attemptId = NULL, draft = NULL
+        SET attemptId = NULL, draft = NULL
         WHERE roundId = ? AND questionId = ?
       ''',
         [roundId, questionId],
       );
       if (result != 1) throw StateError('Unknown round item');
+      if (item['ownedAttempt'] case final int attemptId) {
+        await RoundStorage.withdrawReferences(txn, attemptId);
+      }
     });
   }
 
@@ -656,15 +667,13 @@ final class PracticeRoundRepository {
   Future<List<AnswerAttempt>> history(int questionId) async {
     final db = await _db.database;
     return db.transaction((txn) async {
-      final rows = await txn.query(
-        'answer_attempts',
-        where: 'questionId = ?',
-        whereArgs: [questionId],
-        orderBy: 'id DESC',
+      final rows = await txn.rawQuery(
+        'SELECT * FROM ${RoundStorage.effectiveAttempts} WHERE questionId = ? ORDER BY id DESC',
+        [questionId],
       );
       final rounds = await _summaries(
         txn,
-        'r.id IN (SELECT roundId FROM answer_attempts WHERE questionId = ?)',
+        'r.id IN (SELECT roundId FROM ${RoundStorage.effectiveAttempts} WHERE questionId = ?)',
         [questionId],
       );
       final byId = {for (final r in rounds) r.id: r};

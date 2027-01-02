@@ -1,7 +1,10 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/ai_connection_profile.dart';
+import '../models/ai_quick_prompt.dart';
 import '../models/haptic_mode.dart';
 import '../security/secret_store.dart';
 import '../../domain/services/ai_provider_catalog.dart';
@@ -24,6 +27,7 @@ class SettingsRepository extends ChangeNotifier {
   static const String keyAiProtocol = 'ai_protocol';
   static const String keyAiBaseUrl = 'ai_base_url';
   static const String keyAiSystemPrompt = 'ai_system_prompt';
+  static const String keyAiQuickPrompts = 'ai_quick_prompts';
   static const String keyAiContextStem = 'ai_context_include_stem';
   static const String keyAiContextOptions = 'ai_context_include_options';
   static const String keyAiContextAnswer = 'ai_context_include_answer';
@@ -171,6 +175,8 @@ class SettingsRepository extends ChangeNotifier {
       AiProviderCatalog.resolve(aiProvider).defaultBaseUrl;
   String get aiSystemPrompt =>
       _prefs.getString(keyAiSystemPrompt) ?? defaultSystemPrompt;
+  List<AiQuickPrompt> get aiQuickPrompts =>
+      AiQuickPrompt.decodeList(_prefs.get(keyAiQuickPrompts));
   bool get aiContextIncludeStem => _prefs.getBool(keyAiContextStem) ?? true;
   bool get aiContextIncludeOptions =>
       _prefs.getBool(keyAiContextOptions) ?? true;
@@ -315,6 +321,16 @@ class SettingsRepository extends ChangeNotifier {
 
   Future<void> setAiSystemPrompt(String value) async {
     await _prefs.setString(keyAiSystemPrompt, value);
+    notifyListeners();
+  }
+
+  Future<void> setAiQuickPrompts(List<AiQuickPrompt> prompts) async {
+    await _prefs.setString(keyAiQuickPrompts, jsonEncode(prompts));
+    notifyListeners();
+  }
+
+  Future<void> resetAiQuickPrompts() async {
+    await _prefs.remove(keyAiQuickPrompts);
     notifyListeners();
   }
 

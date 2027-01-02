@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../../data/database/app_database.dart';
 import '../../../data/models/book.dart';
+import '../../../data/models/chapter_range.dart';
 import '../../../data/models/node.dart';
 import '../../../data/models/practice_progress.dart';
 import '../../../data/models/practice_round.dart';
@@ -19,8 +20,8 @@ import '../../../data/repositories/study_session_repository.dart';
 import '../../../data/repositories/user_answer_repository.dart';
 import '../../../domain/services/package_service.dart';
 
-/// The open paper owns its answers, position and drafts. Previous attempts are
-/// kept separately and can be shown only after the learner submits.
+/// The paper owns its answers, position and drafts. Its comparison baseline
+/// comes from earlier effective answers and survives same-round resets.
 class PracticeSessionController extends ChangeNotifier {
   PracticeSessionController({
     required this.bookId,
@@ -52,6 +53,12 @@ class PracticeSessionController extends ChangeNotifier {
   final _starring = <int>{};
   final _saved = <int, UserAnswer>{};
   final _previous = <int, UserAnswer>{};
+
+  // Session feedback follows submission order. Reopening a paper starts a
+  // fresh streak, even when there are grades saved from a previous visit.
+  final _gradedThisVisit = <int>[];
+  int _streak = 0;
+  int get streak => _streak;
   Set<int> _stars = {};
   Future<void>? _draftWrites;
   bool _disposed = false;
@@ -65,6 +72,8 @@ class PracticeSessionController extends ChangeNotifier {
   List<Question> get questions => _paper;
   List<Node> _chapters = const [];
   List<Node> get nodes => _chapters;
+  List<ChapterRange> _chapterRanges = const [];
+  List<ChapterRange> get chapterRanges => _chapterRanges;
   int _index = 0;
   int get index => _index;
   Question get current => _paper[_index];
@@ -121,8 +130,8 @@ class PracticeSessionController extends ChangeNotifier {
     var corrected = 0;
     var regressed = 0;
     var compared = false;
-    for (final entry in _saved.entries) {
-      final before = _previous[entry.key]?.isCorrect;
+    for (final entry in later.answers.entries) {
+      final before = later.previous[entry.key]?.isCorrect;
       final after = entry.value.isCorrect;
       if (before == null || after == null) continue;
       compared = true;
@@ -207,6 +216,10 @@ class PracticeSessionController extends ChangeNotifier {
     _paper = questions;
     _round = paper?.round;
     _readOnly = paper != null && !paper.round.isActive;
+    _chapterRanges =
+        (_round?.scope ?? scope) is BookScope && (!isPreview || live)
+        ? chapterRangesFor(chapters, questions)
+        : const [];
     _index = isPreview ? 0 : _round?.currentIndex ?? 0;
     _stars = stars;
     _saved
@@ -215,6 +228,8 @@ class PracticeSessionController extends ChangeNotifier {
     _previous
       ..clear()
       ..addAll(paper?.previous ?? const {});
+    _gradedThisVisit.clear();
+    _streak = 0;
     _drafts.clear();
     if (!isPreview && paper != null) _drafts.addAll(paper.drafts);
     _resets.clear();
@@ -295,10 +310,19 @@ class PracticeSessionController extends ChangeNotifier {
     notifyListeners();
     try {
       await _draftWrites;
-      await _rounds.submit(_round!.id, value);
+      final previous = await _rounds.submit(_round!.id, value);
+      if (previous == null) {
+        _previous.remove(q.id);
+      } else {
+        _previous[q.id] = previous;
+      }
       _saved[q.id] = value;
       _drafts.remove(q.id);
-      final recovered = _previous[q.id]?.isCorrect == false && correct == true;
+      if (correct != null) {
+        _gradedThisVisit.add(q.id);
+        _streak = correct ? _streak + 1 : 0;
+      }
+      final recovered = previous?.isCorrect == false && correct == true;
       return (correct: correct, recovered: recovered);
     } finally {
       _writing.remove(q.id);
@@ -309,18 +333,20 @@ class PracticeSessionController extends ChangeNotifier {
   Future<void> reset() async {
     final q = current;
     if (isPreview || busy(q)) return;
-    final reopening = roundComplete;
     _writing.add(q.id);
     notifyListeners();
     try {
       await _draftWrites;
       await _rounds.reset(_round!.id, q.id);
-      if (_saved.remove(q.id) case final value?) _previous[q.id] = value;
+      _saved.remove(q.id);
       _drafts.remove(q.id);
       _resets[q.id] = resetCount(q) + 1;
-      // Navigation through a completed paper leaves its bookmark untouched.
-      // Once reset reopens it, resume at the question the learner was editing.
-      if (reopening) await savePosition();
+      // A reset can remove any grade, including the miss that broke a streak.
+      if (_gradedThisVisit.remove(q.id)) {
+        _streak = _gradedThisVisit.reversed
+            .takeWhile((id) => _saved[id]!.isCorrect == true)
+            .length;
+      }
     } finally {
       _writing.remove(q.id);
       if (!_disposed) notifyListeners();

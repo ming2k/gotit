@@ -7,7 +7,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/constants/app_keys.dart';
-import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_icons.dart';
 import '../../../data/database/app_database.dart';
 import '../../../data/models/haptic_mode.dart';
@@ -123,7 +122,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
   late PracticeScope _scope = widget.scope;
   final _activePageContent = GlobalKey();
   final _explanationAnchor = GlobalKey();
-  bool _manualExplanationRequested = false;
+  int? _manualExplanationVersion;
   bool _initialLoad = true;
   bool _openingOverview = false;
   bool _isLoading = true;
@@ -132,8 +131,6 @@ class _PracticeScreenState extends State<PracticeScreen> {
   int get _currentIndex => _session.index;
   List<Question> get _questions => _session.questions;
   bool get isPreview => _session.isPreview;
-  bool get _canSwitchChapter =>
-      _scope.supportsChapterPicker && !(isPreview && _session.round != null);
 
   @override
   void initState() {
@@ -380,7 +377,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
       keepPage: false,
     );
     _round++;
-    _manualExplanationRequested = false;
+    _manualExplanationVersion = null;
   }
 
   Future<void> _loadData() async {
@@ -467,7 +464,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
 
   void _changePage(int index) {
     _feedback.leavePage();
-    _manualExplanationRequested = false;
+    _manualExplanationVersion = null;
     unawaited(_update(_session.changePage(index)));
   }
 
@@ -483,8 +480,9 @@ class _PracticeScreenState extends State<PracticeScreen> {
     if (!mounted || result == null || _isLoading || _session.current != q) {
       return;
     }
-    final correct = result.correct;
-    if (correct == null || interactions != _feedback.interactions) return;
+    if (result.correct == null || interactions != _feedback.interactions) {
+      return;
+    }
 
     final settings = context.read<SettingsRepository>();
     final autoNext =
@@ -494,7 +492,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
         !MediaQuery.accessibleNavigationOf(context) &&
         _currentIndex < _questions.length - 1;
     _feedback.grade(
-      correct: correct,
+      streak: _session.streak,
       recovered: result.recovered,
       settings: settings,
       reduceMotion: MediaQuery.disableAnimationsOf(context),
@@ -518,7 +516,6 @@ class _PracticeScreenState extends State<PracticeScreen> {
 
   void _resetCurrentQuestion() {
     _feedback.leavePage();
-    _manualExplanationRequested = false;
     unawaited(_update(_session.reset()));
   }
 
@@ -590,29 +587,19 @@ class _PracticeScreenState extends State<PracticeScreen> {
 
   void _openNodePicker() {
     _feedback.pause();
-    showModalBottomSheet(
+    showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (_) => NodePickerSheet(
-        nodes: _session.nodes,
-        currentPartitionId: _scope.nodeId ?? 'all',
-        onNodeSelected: (nodeId) => _switchScope(
-          nodeId == 'all' ? const BookScope() : ChapterScope(nodeId),
-        ),
+        chapters: _session.chapterRanges,
+        currentNodeId: _session.current.nodeId,
+        onJumpToQuestion: _goToQuestion,
       ),
     );
-  }
-
-  /// Leaves the current scope's session untouched and opens [scope]'s own,
-  /// so picking a chapter never overwrites whole-book progress.
-  void _switchScope(PracticeScope scope) {
-    if (scope == _scope || _session.isSaving) return;
-    _feedback.leavePage();
-    _scope = scope;
-    _loadData();
   }
 
   Future<void> _openOverview() async {
@@ -736,59 +723,39 @@ class _PracticeScreenState extends State<PracticeScreen> {
             tooltip: context.l10n.practiceSearchHint,
             onPressed: _openSearch,
           ),
-          IconButton(
-            key: AppKeys.practiceStarButton,
-            icon: Icon(
-              starred ? AppIcons.starred : AppIcons.star,
-              color: starred ? AppColors.warningColor : null,
+          if (_session.chapterRanges.isNotEmpty)
+            IconButton(
+              key: AppKeys.practiceChaptersButton,
+              icon: const Icon(AppIcons.chapters),
+              tooltip: context.l10n.chapters,
+              onPressed: _session.isSaving ? null : _openNodePicker,
             ),
-            tooltip: starred ? context.l10n.unstar : context.l10n.star,
-            onPressed: _toggleStar,
-          ),
           IconButton(
             key: AppKeys.practiceOverviewButton,
             icon: const Icon(AppIcons.overview),
             tooltip: context.l10n.overview,
             onPressed: _session.isSaving ? null : _openOverview,
           ),
-          if (_canSwitchChapter || !isPreview)
+          if (!isPreview)
             PopupMenuButton<String>(
               key: AppKeys.practiceMoreMenu,
               icon: const Icon(AppIcons.more),
               tooltip: context.l10n.moreOptionsTooltip,
-              onSelected: (value) {
-                if (value == 'chapters') _openNodePicker();
-                if (value == 'reset') _resetCurrentQuestion();
-              },
+              onSelected: (_) => _resetCurrentQuestion(),
               itemBuilder: (context) => [
-                if (_canSwitchChapter)
-                  PopupMenuItem<String>(
-                    key: AppKeys.practiceChaptersButton,
-                    value: 'chapters',
-                    enabled: !_session.isSaving,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(AppIcons.chapters, size: AppIconSize.list),
-                        const SizedBox(width: 12),
-                        Flexible(child: Text(context.l10n.chapters)),
-                      ],
-                    ),
+                PopupMenuItem<String>(
+                  key: AppKeys.practiceResetButton,
+                  value: 'reset',
+                  enabled: !_session.busy(current),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(AppIcons.reset, size: AppIconSize.list),
+                      const SizedBox(width: 12),
+                      Flexible(child: Text(context.l10n.resetThisQuestion)),
+                    ],
                   ),
-                if (!isPreview)
-                  PopupMenuItem<String>(
-                    key: AppKeys.practiceResetButton,
-                    value: 'reset',
-                    enabled: !_session.busy(current),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(AppIcons.reset, size: AppIconSize.list),
-                        const SizedBox(width: 12),
-                        Flexible(child: Text(context.l10n.resetThisQuestion)),
-                      ],
-                    ),
-                  ),
+                ),
               ],
             ),
         ],
@@ -824,6 +791,8 @@ class _PracticeScreenState extends State<PracticeScreen> {
               ),
             ),
             PracticeActionBar(
+              starred: starred,
+              onToggleStar: _toggleStar,
               confetti:
                   settings.confettiEffect &&
                       !MediaQuery.disableAnimationsOf(context)
@@ -892,7 +861,8 @@ class _PracticeScreenState extends State<PracticeScreen> {
       explanation:
           _canExplain(q) &&
               (settings.showAnalysis ||
-                  (_manualExplanationRequested && q == _session.current))
+                  (q == _session.current &&
+                      _manualExplanationVersion == _session.resetCount(q)))
           ? _buildExplanationSection(q)
           : null,
     );
@@ -944,7 +914,8 @@ class _PracticeScreenState extends State<PracticeScreen> {
   void _showExplanation() {
     _feedback.pause();
     final question = _session.current;
-    setState(() => _manualExplanationRequested = true);
+    // A failed reset leaves this explanation attached to its saved answer.
+    setState(() => _manualExplanationVersion = _session.resetCount(question));
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final target = _explanationAnchor.currentContext;
       if (!mounted ||

@@ -12,7 +12,7 @@ PRAGMA journal_mode = WAL;
 PRAGMA busy_timeout = 5000;
 ```
 
-The current schema is **version 5** (`AppDatabase.schemaVersion`). Version 1 was the first production baseline. The pre-production v22 schema had no compatibility path. Schema changes are append-only migrations registered in `AppDatabase.migrations` and run by `SchemaMigrator`, both on app upgrade and when restoring an older backup. A downgrade is rejected with an error and never deletes data. See [ADR-0006](../adr/0006-production-data-lifecycle-and-backup.md) for the policy and [Backup Format](../reference/backup-format.md) for the `.gotitbackup` archive.
+The current schema is **version 6** (`AppDatabase.schemaVersion`). Version 1 was the first production baseline. The pre-production v22 schema had no compatibility path. Schema changes are append-only migrations registered in `AppDatabase.migrations` and run by `SchemaMigrator`, both on app upgrade and when restoring an older backup. A downgrade is rejected with an error and never deletes data. See [ADR-0006](../adr/0006-production-data-lifecycle-and-backup.md) for the policy and [Backup Format](../reference/backup-format.md) for the `.gotitbackup` archive.
 
 | Version | Introduced by | Change |
 | :--- | :--- | :--- |
@@ -21,14 +21,17 @@ The current schema is **version 5** (`AppDatabase.schemaVersion`). Version 1 was
 | 3 | [ADR-0021](../adr/0021-retire-scheduling.md) | Remove obsolete scheduling data and indexes |
 | 4 | `AppDatabase._migrateToV4` | Archive test papers and retain submitted attempts when a book is deleted |
 | 5 | [RoundStorage](../../lib/data/database/round_storage.dart) | Persist independent practice rounds, ordered question sets, drafts and answer history |
+| 6 | [ADR-0029](../adr/0029-practice-answer-reset.md) | Repair comparisons and ordinary practice progress after resets while retaining all submissions |
 
 ### Upgrading practice data
 
-Before upgrading a local v1–v4 library, [AppDatabase](../../lib/data/database/app_database.dart) checkpoints the write-ahead log, holds the writer lock, checks integrity and copies the database to `quiz.db.pre-v5`. It flushes the copy and compares it with the source in bounded chunks. This requires space for one extra database image plus the migration. If the migration fails, SQLite rolls back the transaction and the image remains available for recovery. A retry can reuse an identical image.
+Before upgrading a local v1–v5 library, [AppDatabase](../../lib/data/database/app_database.dart) checkpoints the write-ahead log, holds the writer lock, checks integrity and copies the database to `quiz.db.pre-v5`. The recovery filename stays the same across upgrades so the app can detect an interrupted migration. It flushes the copy and compares it with the source in bounded chunks. This requires space for one extra database image plus the migration. If the migration fails, SQLite rolls back the transaction and the image remains available for recovery. A retry can reuse an identical image.
 
-Opening the upgraded database checks its version, required tables and SQLite consistency before discarding the temporary copy. A missing or empty database alongside a recovery image or a nonempty write journal blocks creation of a blank library. A successful migration is a one-way change. Use a [compatible repair build](../dev/guides/build-and-release.md#rolling-out-schema-5) for upgraded devices. Restoring a backup uses a separate [staged copy](../reference/backup-format.md#atomic-restore).
+Opening the upgraded database checks its version, required tables and SQLite consistency before discarding the temporary copy. A missing or empty database alongside a recovery image or a nonempty write journal blocks creation of a blank library. A successful migration is a one-way change. Use a [compatible repair build](../dev/guides/build-and-release.md#rolling-out-schema-6) for upgraded devices. Restoring a backup uses a separate [staged copy](../reference/backup-format.md#atomic-restore).
 
 The v5 step adds three tables and leaves the v4 records intact. Each saved answer becomes one unscoped attempt with its original response, grade and timestamp. Earlier overwritten answers cannot be recovered. An active practice bookmark with an available question set becomes the first round in that scope, in the original document order. It keeps the saved position and references existing attempts for questions in that scope. Overlapping bookmarks can share those historical answers without duplicating them. A bank with answers and no active bookmark gains history without a fabricated practice round.
+
+The v6 step retains all `answer_attempts` rows. It repairs references to withdrawn answers, including v5 resets that put the current round’s answer in `previousAttemptId`. [ADR-0029](../adr/0029-practice-answer-reset.md#upgrade-and-recovery) describes the fallback when the original reference is lost. It repairs `user_answers` only when the cached row matches a withdrawn ordinary submission exactly. Unmatched rows survive the upgrade.
 
 [Migration tests](../../test/unit/database_migration_test.dart) check the upgrade chain, row preservation, rollback, retry and schema parity with a clean install. [Backup tests](../../test/unit/backup_service_test.dart) restore each earlier production version and round-trip a current library.
 
@@ -122,7 +125,7 @@ Answers are stored as a JSON array so a question with several values (multi-sele
 
 ### 4. `user_answers`
 
-This table caches the latest ordinary practice result for each question, including flashcard reveals. Whole-bank and chapter submissions update it. Review and selected-question rounds keep their own results. `COUNT(*)` measures ordinary study coverage and `COUNT(isCorrect)` counts graded answers. Each round calculates its own progress from `practice_round_items`.
+This table caches the latest effective ordinary practice result for each question, including flashcard reveals. Whole-bank and chapter submissions update it. Withdrawing a result restores the latest remaining ordinary or unscoped answer, or clears the cache entry if none remains. Review and selected-question rounds keep their own results. `COUNT(*)` measures ordinary study coverage and `COUNT(isCorrect)` counts graded answers. Each round calculates its own progress from `practice_round_items`.
 
 | Column | Type | Constraints | Description |
 | :--- | :--- | :--- | :--- |
@@ -205,13 +208,15 @@ Conversational history with the AI tutor. Sessions record settled scroll anchors
 
 ### 10. `practice_round_items`
 
-The primary key is `(roundId, questionId)`. Each zero-based `position` is unique within the round. For fixed papers (`book`, `chapter`, `selected`, archived rounds and explicit historical repeats), changing a star or correcting a mistake elsewhere never changes the paper. For an active live review round (`mistakes` or `starred` with `parentRoundId IS NULL`), items with any attempt recorded in the round stay anchored with their fixed `attemptId` and `previousAttemptId`; untouched items that leave the live set are pruned, surviving untouched items refresh `previousAttemptId`, and newly qualifying live items append at the end in book order. If pruning leaves only answered items the round completes automatically; if zero items remain the untouched round is deleted. A pending item can hold a JSON array in `draft`.
+The primary key is `(roundId, questionId)`. Each zero-based `position` is unique within the round. A pending item can hold a JSON array in `draft`. Live review reconciliation keeps items with a draft or any submission in the round, including a withdrawn submission. It removes untouched items that leave the set, refreshes comparisons for surviving untouched items and appends new items in book order. A round completes when all remaining items have results. Reconciliation deletes an empty untouched round.
 
-Submission appends an attempt, assigns its ID, clears the draft and updates the round in one transaction. Resetting a question moves its result to the comparison slot and clears its current result. The old attempt stays in history. Flashcard reveals count toward completion. Accuracy divides correct results by graded results and remains absent when none have grades.
+Submission appends an attempt, assigns its ID, clears the draft and updates the round in one transaction. Reset clears `attemptId` and `draft`, leaving an existing comparison with another effective answer intact. Other items comparing against the withdrawn submission fall back to an earlier eligible response or no comparison. Flashcard reveals count toward completion. Accuracy divides correct results by graded results and remains absent when none have grades.
 
 ### 11. `answer_attempts`
 
-Each submission stores an increasing integer `id`, its `bookId`, `questionId`, `roundId`, JSON `response`, nullable `isCorrect` and millisecond `answeredAt`. Upgraded answers have a null `roundId`. Attempt IDs preserve submission order across clock changes. The most recent graded attempt across practice scopes determines whether a question needs correction. Any wrong attempt qualifies the question for historical mistake preview. Simulated test submissions stay in `study_sessions`.
+Each submission stores an increasing integer `id`, its `bookId`, `questionId`, `roundId`, JSON `response`, nullable `isCorrect` and millisecond `answeredAt`. Attempt IDs preserve submission order across clock changes. Simulated test submissions stay in `study_sessions`.
+
+`RoundStorage.effectiveAttempts` selects unscoped attempts (`roundId IS NULL`) and submissions still referenced by their own item’s `attemptId`. Preview and answer counts use this selection. Across practice scopes, the last effective graded attempt determines whether a question needs correction. Any effective wrong attempt qualifies the question for historical mistake preview.
 
 ---
 

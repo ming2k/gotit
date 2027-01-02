@@ -126,14 +126,21 @@ void main() {
       expect(
         _describe(
           NodePickerSheet(
-            nodes: const [Node(id: 'n1', bookId: 1, title: 'One')],
-            currentPartitionId: 'n1',
-            onNodeSelected: (_) {},
+            chapters: const [
+              (
+                node: Node(id: 'n1', bookId: 1, title: 'One'),
+                firstIndex: 0,
+                lastIndex: 2,
+              ),
+            ],
+            currentNodeId: 'n1',
+            onJumpToQuestion: (_) {},
           ),
         ),
         allOf(
-          containsPair('nodeCount', '1'),
-          containsPair('currentPartitionId', 'n1'),
+          containsPair('chapterCount', '1'),
+          containsPair('currentNodeId', 'n1'),
+          containsPair('onJumpToQuestion', 'has onJumpToQuestion'),
         ),
       );
       expect(

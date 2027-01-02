@@ -51,6 +51,10 @@ In the development build you will see 7 sample question banks covering multiple-
 
 Revealing a flashcard counts toward progress. Only graded answers contribute to accuracy. A star can appear alongside any result.
 
+When practicing or previewing the whole bank, tap **Chapters** in the top bar to see each chapter’s question numbers. Tap a chapter to jump to its first question. You can keep paging across chapter boundaries. To practice a chapter separately, open **Chapters** in the bank details.
+
+If you tapped the wrong choice, choose **More options → Reset this question**. This clears the draft or undoes the answer in this round. Your star and earlier rounds stay intact. When you submit again, only the replacement counts for this round. **Previous answer** can still show a response from another round. Backups retain submitted responses even after a reset.
+
 ---
 
 ## 4. Resume a selection and compare rounds

@@ -11,6 +11,7 @@ import '../../../../core/theme/app_tokens.dart';
 import '../../../../data/models/chat_message.dart';
 import '../../../../data/models/user_answer.dart';
 import '../../../../l10n/l10n.dart';
+import '../../../common/ai_quick_prompt_text.dart';
 import '../../../common/confirmation_dialog.dart';
 import '../../../common/markdown_view.dart';
 import '../../settings/ai_tutor_settings_screen.dart';
@@ -326,71 +327,37 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
     _loadHistory(session.id);
   }
 
-  /// Starter prompts offered while a session is empty. Prompts that do not
-  /// apply to the current question (no stored answer, no options) are hidden.
   List<_Suggestion> _suggestions(BuildContext context) {
-    final l10n = context.l10n;
-    final q = _chat.question;
-    final answer = widget.answer;
+    final strings = context.l10n;
+    final question = _chat.question;
+    final answer = widget.preview ? null : widget.answer;
+    final missed =
+        answer != null &&
+        answer.isCorrect == false &&
+        question.isMultiSelect &&
+        question.answer.any((key) => !answer.responses.contains(key));
+
+    bool applies(String id) => switch (id) {
+      'hint' => !widget.preview && answer == null,
+      'simpler' => answer?.isCorrect == true,
+      'missed' => missed,
+      'mistake' => answer?.isCorrect == false && !missed,
+      'evidence' =>
+        _chat.service.includesStem &&
+            question.parentContent?.trim().isNotEmpty == true,
+      'why_answer' => question.hasAnswer,
+      'wrong_options' => question.isChoiceBased,
+      _ => true,
+    };
+
     return [
-      if (!widget.preview && answer == null)
-        _Suggestion('hint', l10n.aiPromptHint, AppIcons.help),
-      if (answer?.isCorrect == true)
-        _Suggestion('simpler', l10n.aiPromptSimpler, AppIcons.steps),
-      if (answer != null && answer.isCorrect == false)
-        if (q.isMultiSelect &&
-            q.answer.any((key) => !answer.responses.contains(key)))
-          _Suggestion(
-            'missed',
-            l10n.aiPromptMissed(answer.responseLabel),
-            AppIcons.compareAnswers,
-          )
-        else
-          _Suggestion(
-            'mistake',
-            l10n.aiPromptMistake(answer.responseLabel),
-            AppIcons.help,
+      for (final item in _chat.service.quickPrompts)
+        if (item.enabled && applies(item.id))
+          (
+            id: item.id,
+            label: item.labelText(strings),
+            prompt: item.messageFor(strings, answer?.responseLabel),
           ),
-      if (q.parentContent?.trim().isNotEmpty == true &&
-          _chat.service.includesStem)
-        _Suggestion(
-          'evidence',
-          l10n.aiPromptEvidence,
-          AppIcons.explanation,
-          label: l10n.aiActionEvidence,
-        ),
-      _Suggestion(
-        'explain',
-        l10n.aiPromptExplain,
-        AppIcons.explanation,
-        label: l10n.aiActionExplain,
-      ),
-      if (q.hasAnswer)
-        _Suggestion(
-          'why_answer',
-          l10n.aiPromptWhyAnswer,
-          AppIcons.help,
-          label: l10n.aiActionWhyAnswer,
-        ),
-      if (q.isChoiceBased)
-        _Suggestion(
-          'wrong_options',
-          l10n.aiPromptWrongOptions,
-          AppIcons.compareAnswers,
-          label: l10n.aiActionWrongOptions,
-        ),
-      _Suggestion(
-        'step_by_step',
-        l10n.aiPromptStepByStep,
-        AppIcons.steps,
-        label: l10n.aiActionSteps,
-      ),
-      _Suggestion(
-        'key_concept',
-        l10n.aiPromptKeyConcept,
-        AppIcons.keyConcept,
-        label: l10n.aiActionConcept,
-      ),
     ];
   }
 
@@ -508,7 +475,7 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
                         if (_sessions.length > 1 &&
                             height >= 200 + lineHeight * 3)
                           _buildSessionTabs(context),
-                        const Divider(),
+                        if (!showEmptyState) const Divider(),
                         Expanded(
                           child: showEmptyState
                               ? _buildEmptyState(context)
@@ -864,15 +831,16 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(
-        AppSpacing.medium,
-        AppSpacing.xsmall,
-        AppSpacing.medium,
+        AppSpacing.large,
+        AppSpacing.small,
+        AppSpacing.large,
         AppSpacing.medium,
       ),
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: theme.colorScheme.inset,
-          borderRadius: AppShapes.card,
+          border: Border.all(color: theme.colorScheme.outlineVariant),
+          borderRadius: BorderRadius.circular(24),
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.end,
@@ -954,14 +922,7 @@ class _AiChatDrawerState extends State<AiChatDrawer> {
 
 // ── Building blocks ────────────────────────────────────────────────────────
 
-class _Suggestion {
-  final String id;
-  final String prompt;
-  final IconData icon;
-  final String? label;
-
-  const _Suggestion(this.id, this.prompt, this.icon, {this.label});
-}
+typedef _Suggestion = ({String id, String label, String prompt});
 
 class _StarterPrompts extends StatelessWidget {
   final List<_Suggestion> suggestions;
@@ -972,113 +933,126 @@ class _StarterPrompts extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
     return SingleChildScrollView(
       key: AppKeys.aiChatEmptyState,
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: const EdgeInsets.all(AppSpacing.large),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final paired =
-              constraints.maxWidth >=
-              20 * MediaQuery.textScalerOf(context).scale(14);
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: AppSpacing.small,
-            children: [
-              Padding(
-                padding: const EdgeInsets.only(bottom: AppSpacing.xsmall),
-                child: Text(
-                  context.l10n.aiTutorEmptyTitle,
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-              _card(theme, suggestions.first, featured: true),
-              for (var i = 1; i < suggestions.length; i += paired ? 2 : 1)
-                if (paired && i + 1 < suggestions.length)
-                  IntrinsicHeight(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      spacing: AppSpacing.small,
-                      children: [
-                        Expanded(child: _card(theme, suggestions[i])),
-                        Expanded(child: _card(theme, suggestions[i + 1])),
-                      ],
-                    ),
-                  )
-                else
-                  _card(theme, suggestions[i]),
-            ],
-          );
-        },
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            context.l10n.aiTutorEmptyTitle,
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          if (suggestions.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.large),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final paired =
+                    constraints.maxWidth >= 320 * scale && scale < 1.5;
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: AppSpacing.medium,
+                  children: [
+                    for (var i = 0; i < suggestions.length; i += paired ? 2 : 1)
+                      if (paired && i + 1 < suggestions.length)
+                        IntrinsicHeight(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            spacing: AppSpacing.medium,
+                            children: [
+                              Expanded(child: _action(theme, i, stacked: true)),
+                              Expanded(
+                                child: _action(theme, i + 1, stacked: true),
+                              ),
+                            ],
+                          ),
+                        )
+                      else
+                        _action(theme, i),
+                  ],
+                );
+              },
+            ),
+          ],
+        ],
       ),
     );
   }
 
-  Widget _card(
-    ThemeData theme,
-    _Suggestion suggestion, {
-    bool featured = false,
-  }) {
+  IconData _icon(String id) => switch (id) {
+    'explain' => AppIcons.tutor,
+    'hint' => AppIcons.explanation,
+    'simpler' => AppIcons.simplify,
+    'mistake' => AppIcons.reviewMistakes,
+    'missed' => AppIcons.missed,
+    'evidence' => AppIcons.search,
+    'why_answer' => AppIcons.help,
+    'wrong_options' => AppIcons.overview,
+    'step_by_step' => AppIcons.choices,
+    'key_concept' => AppIcons.bank,
+    _ => AppIcons.newChat,
+  };
+
+  Widget _action(ThemeData theme, int index, {bool stacked = false}) {
+    final suggestion = suggestions[index];
     final colors = theme.colorScheme;
-    final accent = colors.primary;
-    return Material(
-      color: featured
-          ? Color.alphaBlend(
-              accent.withValues(alpha: AppAlpha.statusContainer),
-              colors.surface,
-            )
-          : colors.inset,
-      shape: RoundedRectangleBorder(
-        borderRadius: featured ? AppShapes.card : AppShapes.control,
-        side: featured
-            ? BorderSide(color: accent.withValues(alpha: 0.24))
-            : BorderSide.none,
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
+    final primary = index == 0;
+    final icon = Icon(
+      _icon(suggestion.id),
+      size: AppIconSize.feedback,
+      color: primary
+          ? Color.lerp(colors.primary, colors.onSurface, .3)
+          : colors.onSurfaceVariant,
+    );
+    final label = Text(
+      suggestion.label,
+      semanticsLabel: suggestion.prompt,
+      textAlign: TextAlign.start,
+    );
+    return Tooltip(
+      message: suggestion.prompt,
+      excludeFromSemantics: true,
+      showDuration: const Duration(seconds: 5),
+      child: FilledButton(
         key: AppKeys.aiChatSuggestion(suggestion.id),
-        onTap: () => onSend(suggestion.prompt),
-        child: Container(
-          constraints: BoxConstraints(minHeight: featured ? 72 : 56),
-          padding: const EdgeInsets.all(AppSpacing.medium),
-          child: Row(
-            spacing: AppSpacing.small,
-            children: [
-              if (featured)
-                CircleAvatar(
-                  radius: 17,
-                  backgroundColor: accent,
-                  foregroundColor: colors.onPrimary,
-                  child: Icon(suggestion.icon, size: AppIconSize.list),
+        style: FilledButton.styleFrom(
+          alignment: AlignmentDirectional.centerStart,
+          backgroundColor: primary
+              ? Color.alphaBlend(
+                  colors.primary.withValues(alpha: .13),
+                  colors.surface,
                 )
-              else
-                Icon(
-                  suggestion.icon,
-                  size: AppIconSize.inline,
-                  color: colors.onSurfaceVariant,
-                ),
-              Expanded(
-                child: Text(
-                  featured
-                      ? suggestion.prompt
-                      : suggestion.label ?? suggestion.prompt,
-                  semanticsLabel: suggestion.prompt,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    fontWeight: featured ? FontWeight.w600 : FontWeight.w500,
-                  ),
-                ),
-              ),
-              if (featured)
-                Icon(
-                  AppIcons.useSuggestion,
-                  size: AppIconSize.list,
-                  color: accent,
-                ),
-            ],
+              : colors.inset,
+          foregroundColor: colors.onSurface,
+          minimumSize: Size(48, stacked ? 88 : 56),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          shape: AppShapes.cardShape,
+          side: primary
+              ? BorderSide(color: colors.primary.withValues(alpha: .35))
+              : BorderSide.none,
+          textStyle: theme.textTheme.bodyMedium?.copyWith(
+            fontWeight: primary ? FontWeight.w600 : FontWeight.w500,
           ),
         ),
+        onPressed: () => onSend(suggestion.prompt),
+        child: stacked
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: AppSpacing.medium,
+                children: [icon, label],
+              )
+            : Row(
+                spacing: AppSpacing.medium,
+                children: [
+                  icon,
+                  Expanded(child: label),
+                ],
+              ),
       ),
     );
   }
@@ -1151,7 +1125,7 @@ class _HeaderAction extends StatelessWidget {
         // Draws at 34px but keeps the 48x48 minimum touch target.
         tapTargetSize: MaterialTapTargetSize.padded,
         padding: EdgeInsets.zero,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        shape: const CircleBorder(),
       ),
     );
   }
@@ -1651,7 +1625,7 @@ class _ComposerButton extends StatelessWidget {
         foregroundColor: foreground,
         disabledBackgroundColor: background,
         disabledForegroundColor: foreground,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        shape: const CircleBorder(),
       ),
     );
   }

@@ -26,6 +26,58 @@ void main() {
   final first = find.byKey(AppKeys.quizChoiceCard('A'));
   final next = find.byKey(AppKeys.practiceNextButton);
 
+  testWidgets('reset only clears the displayed answer after commit', (
+    tester,
+  ) async {
+    await harness.settings.setShowAnalysis(false);
+    await harness.settings.setAutoAdvance(false);
+    await harness.db.update('questions', {'explanation': 'A hint.'});
+    await harness.pump(tester, const PracticeScreen(bookId: 1));
+    final strings = tester.element(next).l10n;
+    Future<void> tap(Key key) async {
+      await tester.tap(find.byKey(key).hitTestable());
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> reset() async {
+      await tap(AppKeys.practiceMoreMenu);
+      await tap(AppKeys.practiceResetButton);
+    }
+
+    await tap(AppKeys.quizChoiceCard('B'));
+    await tap(AppKeys.practiceShowExplanationButton);
+    expect(find.text(strings.explanation), findsOneWidget);
+    await harness.db.execute('''
+      CREATE TRIGGER fail_reset BEFORE UPDATE OF attemptId ON practice_round_items
+      WHEN NEW.attemptId IS NULL
+      BEGIN
+        SELECT RAISE(ABORT, 'simulated reset failure');
+      END
+    ''');
+    await reset();
+    expect(find.text(strings.practiceUpdateFailed), findsOneWidget);
+    expect(tester.widget<QuizChoiceCard>(first).showAnswer, isTrue);
+    expect(find.text(strings.explanation), findsOneWidget);
+    await harness.db.execute('DROP TRIGGER fail_reset');
+
+    await reset();
+    expect(tester.widget<QuizChoiceCard>(first).showAnswer, isFalse);
+    expect(find.text(strings.explanation), findsNothing);
+    await tap(AppKeys.quizChoiceCard('A'));
+    expect(find.text(strings.explanation), findsNothing);
+    expect(find.byKey(AppKeys.practiceComparison), findsNothing);
+    await harness.drain(tester);
+
+    await harness.pump(
+      tester,
+      const PracticeScreen(bookId: 1, mode: StudySessionRepository.modePreview),
+    );
+    expect(find.text('A · ${strings.correct}'), findsOneWidget);
+    expect(find.text('B · ${strings.wrong}'), findsNothing);
+    expect(find.byKey(AppKeys.practiceAttempt('1_1')), findsNothing);
+    await harness.drain(tester);
+  });
+
   testWidgets(
     'a choice accepts a tap immediately after moving within a chapter',
     (tester) async {

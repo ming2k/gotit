@@ -96,10 +96,22 @@ class AppLocalizationsEn extends AppLocalizations {
   String get total => 'Total';
 
   @override
-  String get allQuestions => 'All Questions';
+  String get jumpToChapter => 'Jump to chapter';
 
   @override
-  String get selectChapter => 'Select Chapter';
+  String chapterNumbers(String numbers) {
+    return 'Q$numbers';
+  }
+
+  @override
+  String chapterQuestion(int number) {
+    return 'Question $number';
+  }
+
+  @override
+  String chapterQuestionRange(int first, int last) {
+    return 'Questions $first–$last';
+  }
 
   @override
   String get sectionDisplayError => 'This section could not be displayed.';
@@ -1118,6 +1130,56 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get aiTutorEmptyTitle => 'How can I help with this question?';
+
+  @override
+  String get aiQuickPrompts => 'Quick prompts';
+
+  @override
+  String get aiQuickPromptsHelp =>
+      'Drag to reorder. Tap a prompt to edit it. The first available prompt is highlighted. Some prompts depend on the question or your answer.';
+
+  @override
+  String get aiQuickPromptAdd => 'Add prompt';
+
+  @override
+  String get aiQuickPromptEdit => 'Edit prompt';
+
+  @override
+  String get aiQuickPromptLabel => 'Button label';
+
+  @override
+  String get aiQuickPromptMessage => 'Message to send';
+
+  @override
+  String get aiQuickPromptSave => 'Save';
+
+  @override
+  String get aiQuickPromptResetTitle => 'Reset quick prompts?';
+
+  @override
+  String get aiQuickPromptResetMessage =>
+      'This restores the original prompts and their order. Your edits and custom prompts will be removed.';
+
+  @override
+  String get aiQuickPromptDeleteMessage =>
+      'This removes the custom prompt from AI Tutor.';
+
+  @override
+  String aiQuickPromptResponseHint(String token) {
+    return 'Use $token to include your submitted answer.';
+  }
+
+  @override
+  String get aiActionHint => 'Give me a hint';
+
+  @override
+  String get aiActionSimpler => 'Simpler method';
+
+  @override
+  String get aiActionMistake => 'Where did I go wrong?';
+
+  @override
+  String get aiActionMissed => 'What did I miss?';
 
   @override
   String get aiActionEvidence => 'Find evidence';

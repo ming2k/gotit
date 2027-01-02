@@ -231,9 +231,8 @@ void main() {
     await rounds.submit(starred.round.id, answer(1, true));
     await rounds.savePosition(starred.round.id, 1);
     await rounds.saveDraft(starred.round.id, 2, ['live']);
-    // Removing star 1 keeps answered item 1; removing star 2 prunes untouched
-    // item 2 and auto-completes the starred round. Answering 1 correctly also
-    // clears untouched mistakes round 1.
+    // Removing stars must preserve answered work and drafts. Answering 1
+    // correctly still clears the untouched mistakes round.
     for (final id in [1, 2]) {
       await reviews.setStarred(1, id, false);
     }
@@ -242,12 +241,12 @@ void main() {
 
     expect(await rounds.open(1, mistakes, fresh: true), isNull);
     expect(await rounds.open(1, stars, fresh: true), isNull);
-    expect((await rounds.list(active: true)).length, 2);
-    final completedStars = await rounds.read(starred.round.id);
-    expect(completedStars.round.isCompleted, isTrue);
-    expect(completedStars.questionIds, [1]);
-    expect(completedStars.answers[1]!.isCorrect, isTrue);
-    expect(completedStars.drafts, isEmpty);
+    expect((await rounds.list(active: true)).length, 3);
+    final savedStars = await rounds.read(starred.round.id);
+    expect(savedStars.round.isActive, isTrue);
+    expect(savedStars.questionIds, [1, 2]);
+    expect(savedStars.answers[1]!.isCorrect, isTrue);
+    expect(savedStars.drafts[2], ['live']);
     expect(await rounds.open(1, mistakes, roundId: wrong.round.id), isNull);
     expect((await rounds.open(1, chapter))!.drafts[1], ['draft']);
     expect((await rounds.open(1, book))!.round.currentIndex, 2);
@@ -282,7 +281,6 @@ void main() {
       final starred = (await rounds.open(1, stars))!;
       expect(starred.questionIds, [1, 2, 3]);
       await rounds.submit(starred.round.id, answer(1, true));
-      await rounds.saveDraft(starred.round.id, 2, ['drop-me']);
       await rounds.saveDraft(starred.round.id, 3, ['keep-me']);
       await rounds.savePosition(starred.round.id, 2);
 
@@ -297,7 +295,7 @@ void main() {
       expect(synced.round.id, starred.round.id);
       expect(synced.round.number, 1);
       expect(synced.round.isActive, isTrue);
-      // Kept: [1 (answered), 3 (untouched)]. Added in book order: [6, 8, 7].
+      // Kept: [1 (answered), 3 (draft)]. Added in book order: [6, 8, 7].
       expect(synced.questionIds, [1, 3, 6, 8, 7]);
       expect(synced.round.totalQuestions, 5);
       // Bookmark stayed on question 3, shifted from index 2 to index 1.
@@ -309,6 +307,7 @@ void main() {
       });
       expect(await RoundStorage.isConsistent(db), isTrue);
 
+      await rounds.saveDraft(starred.round.id, 3, []);
       // Removing the currently bookmarked untouched item (3) advances to the
       // next surviving/appended question (6) at the same compacted index.
       await reviews.setStarred(1, 3, false);
@@ -460,7 +459,7 @@ void main() {
       expect(synced.round.isActive, isTrue);
       expect(synced.questionIds, [1]);
       expect(synced.answers, isEmpty);
-      expect(synced.previous[1]!.isCorrect, isFalse);
+      expect(synced.previous, isEmpty);
       expect(await RoundStorage.isConsistent(db), isTrue);
     });
 
@@ -558,50 +557,172 @@ void main() {
     );
   });
 
-  test('completed, reset and repeated papers retain immutable attempts and original grades', () async {
-    final round = (await rounds.open(1, book))!.round;
-    await rounds.submit(round.id, answer(1, false));
-    await rounds.submit(round.id, answer(2, true));
-    await rounds.submit(round.id, answer(3, null));
-    final original = (await rounds.read(round.id)).round;
-    expect(original.isCompleted, isTrue);
-    expect(original.progress.accuracy, 50);
-    expect(original.progress.viewedCount, 1);
-    await rounds.savePosition(round.id, 2);
-    await rounds.saveDraft(round.id, 1, ['stale']);
-    expect((await rounds.read(round.id)).round.currentIndex, 0);
-    expect((await rounds.read(round.id)).drafts, isEmpty);
-    await rounds.reset(round.id, 1);
-    await rounds.reset(round.id, 1);
-    final retry = await rounds.read(round.id);
-    expect(retry.round.isActive, isTrue);
-    expect(retry.previous[1]!.isCorrect, isFalse);
-    expect(retry.answers.keys, [2, 3]);
-    expect((await reviews.getCounts())[1]!.mistakes, 1);
-    await rounds.submit(round.id, answer(1, true));
-    expect((await rounds.history(1)).map((e) => e.answer.isCorrect), [
-      true,
-      false,
-    ]);
-    final next = (await rounds.open(
-      1,
-      book,
-      fresh: true,
-      parentRoundId: round.id,
-      questionIds: retry.questionIds,
-    ))!;
-    expect(next.answers, isEmpty);
-    expect(next.previous[1]!.isCorrect, isTrue);
-    expect(next.round.number, 2);
-    expect(next.round.parentRoundId, round.id);
-    await expectLater(rounds.reset(round.id, 1), throwsStateError);
-    await rounds.submit(next.round.id, answer(1, false));
-    final archived = (await rounds.open(1, book, roundId: round.id))!;
-    expect(archived.answers[1]!.isCorrect, isTrue);
-    expect(archived.round.progress.accuracy, 100);
-    expect((await rounds.mostRecentActive())!.id, next.round.id);
-    expect((await reviews.getCounts())[1]!.mistakes, 1);
+  test(
+    'undoing the only miss preserves another round’s unfinished draft',
+    () async {
+      final bank = (await rounds.open(1, book))!.round;
+      await rounds.submit(bank.id, answer(1, false));
+      final queue = (await rounds.open(1, mistakes))!.round;
+      await rounds.saveDraft(queue.id, 1, ['partial']);
+      await rounds.reset(bank.id, 1);
+      await app.close();
+      await open();
+      expect(await reviews.getQuestions(1, ReviewSet.mistakes), isEmpty);
+      final resumed = (await rounds.open(1, mistakes))!;
+      expect(resumed.round.id, queue.id);
+      expect(resumed.drafts[1], ['partial']);
+      expect(resumed.previous, isEmpty);
+      await rounds.submit(queue.id, answer(1, true));
+      expect((await rounds.history(1)).single.round!.id, queue.id);
+      expect(await ordinary.getUserAnswer(1), isNull);
+      expect(await RoundStorage.isConsistent(db), isTrue);
+    },
+  );
+
+  test('repeated resets keep the original baseline, ordinary progress and review separate', () async {
+    final first = (await rounds.open(1, book))!.round;
+    await rounds.submit(first.id, answer(1, false).copyWith(answeredAt: 999));
+    final review = (await rounds.open(1, mistakes))!.round;
+    await rounds.submit(review.id, answer(1, true));
+    final next = (await rounds.open(1, book, fresh: true))!.round;
+    for (final grade in [false, true]) {
+      await rounds.submit(next.id, answer(1, grade).copyWith(answeredAt: 1));
+      await rounds.reset(next.id, 1);
+      await app.close();
+      await open();
+      final resumed = await rounds.read(next.id);
+      expect(resumed.answers, isEmpty);
+      expect(resumed.previous[1]!.isCorrect, isTrue);
+      expect((await ordinary.getLatestAnswers(1))[1]!.isCorrect, isTrue);
+      expect((await ordinary.getUserAnswer(1))!.answeredAt, 999);
+      expect((await ordinary.getProgressSummaries([1]))[1]!.accuracy, 0);
+      expect((await ordinary.getNodeProgressSummaries(1))['c']!.accuracy, 0);
+      expect((await reviews.getCounts())[1]!.mistakes, 0);
+      expect((await reviews.getCounts())[1]!.everWrong, 1);
+    }
+    await rounds.submit(next.id, answer(1, true));
+    await rounds.reset(review.id, 1);
+    // A newer answer cannot become the earlier comparison of its own paper.
+    expect((await rounds.read(next.id)).previous[1]!.answeredAt, 999);
+    expect((await ordinary.getUserAnswer(1))!.isCorrect, isTrue);
+    await rounds.reset(next.id, 1);
+    expect((await reviews.getQuestions(1, ReviewSet.mistakes)).single.id, 1);
+    expect((await rounds.history(1)).single.round!.id, first.id);
+    expect((await rounds.open(1, chapter))!.previous[1]!.answeredAt, 999);
+    expect(await RoundStorage.isConsistent(db), isTrue);
   });
+
+  test('resetting older ordinary work keeps newer grades and independent flashcards', () async {
+    final bank = (await rounds.open(1, book))!.round;
+    await rounds.submit(bank.id, answer(1, false));
+    await rounds.submit(bank.id, answer(3, null));
+    final section = (await rounds.open(1, chapter))!.round;
+    await rounds.submit(section.id, answer(1, true));
+    await rounds.reset(bank.id, 1);
+    expect((await ordinary.getUserAnswer(1))!.isCorrect, isTrue);
+    expect((await rounds.read(section.id)).previous[1], isNull);
+    expect((await reviews.getCounts())[1]!.everWrong, 0);
+    await rounds.reset(bank.id, 3);
+    expect(await rounds.history(3), isEmpty);
+    expect((await ordinary.getUserAnswers(1)).keys, [1]);
+    expect((await rounds.read(section.id)).previous, isEmpty);
+    expect(
+      (await rounds.open(1, const QuestionIdsScope([1, 3])))!.previous.keys,
+      [1],
+    );
+  });
+
+  test('failed ordinary rollback preserves completed paper, references and bookmark', () async {
+    final bank = (await rounds.open(1, book))!.round;
+    for (final id in [1, 2, 3]) {
+      await rounds.submit(bank.id, answer(id, id == 3 ? null : false));
+    }
+    final section = (await rounds.open(1, chapter))!.round;
+    await db.execute('''
+      CREATE TRIGGER reject_undo BEFORE DELETE ON user_answers
+      BEGIN SELECT RAISE(ABORT, 'cannot undo'); END
+    ''');
+    await expectLater(
+      rounds.reset(bank.id, 2),
+      throwsA(isA<DatabaseException>()),
+    );
+    final unchanged = await rounds.read(bank.id);
+    expect(unchanged.round.isCompleted, isTrue);
+    expect(unchanged.round.currentIndex, 0);
+    expect(unchanged.answers[2]!.isCorrect, isFalse);
+    expect((await rounds.read(section.id)).previous[2]!.isCorrect, isFalse);
+    expect((await ordinary.getUserAnswer(2))!.isCorrect, isFalse);
+    await db.execute('DROP TRIGGER reject_undo');
+    await rounds.reset(bank.id, 2);
+    final reopened = await rounds.read(bank.id);
+    expect(reopened.round.isActive, isTrue);
+    expect(reopened.round.currentIndex, 1);
+    expect((await rounds.read(section.id)).previous[2], isNull);
+    expect(await RoundStorage.isConsistent(db), isTrue);
+  });
+
+  test(
+    'reset keeps raw grades but only the final submission represents a round',
+    () async {
+      final round = (await rounds.open(1, book))!.round;
+      await rounds.submit(round.id, answer(1, false));
+      await rounds.submit(round.id, answer(2, true));
+      await rounds.submit(round.id, answer(3, null));
+      final original = (await rounds.read(round.id)).round;
+      expect(original.isCompleted, isTrue);
+      expect(original.progress.accuracy, 50);
+      expect(original.progress.viewedCount, 1);
+      await rounds.savePosition(round.id, 2);
+      await rounds.saveDraft(round.id, 1, ['stale']);
+      expect((await rounds.read(round.id)).round.currentIndex, 0);
+      expect((await rounds.read(round.id)).drafts, isEmpty);
+      await rounds.reset(round.id, 1);
+      await rounds.reset(round.id, 1);
+      final retry = await rounds.read(round.id);
+      expect(retry.round.isActive, isTrue);
+      expect(retry.previous, isEmpty);
+      expect(retry.answers.keys, [2, 3]);
+      expect(retry.round.progress.accuracy, 100);
+      expect(await ordinary.getUserAnswer(1), isNull);
+      expect(
+        (await ordinary.getLatestAnswers(1)).keys,
+        unorderedEquals([2, 3]),
+      );
+      expect(await rounds.history(1), isEmpty);
+      expect((await reviews.getCounts())[1]!.mistakes, 0);
+      expect((await reviews.getCounts())[1]!.everWrong, 0);
+      expect(await reviews.getEverWrongQuestions(1), isEmpty);
+      expect(await rounds.open(1, mistakes), isNull);
+      expect((await app.getDatabaseStats())['answers'], 2);
+      await rounds.submit(round.id, answer(1, true));
+      expect((await rounds.history(1)).single.answer.isCorrect, isTrue);
+      expect((await reviews.getCounts())[1]!.everWrong, 0);
+      final raw = await db.query(
+        'answer_attempts',
+        where: 'questionId = 1',
+        orderBy: 'id',
+      );
+      expect(raw.map((e) => e['isCorrect']), [0, 1]);
+      final next = (await rounds.open(
+        1,
+        book,
+        fresh: true,
+        parentRoundId: round.id,
+        questionIds: retry.questionIds,
+      ))!;
+      expect(next.answers, isEmpty);
+      expect(next.previous[1]!.isCorrect, isTrue);
+      expect(next.round.number, 2);
+      expect(next.round.parentRoundId, round.id);
+      await expectLater(rounds.reset(round.id, 1), throwsStateError);
+      await rounds.submit(next.round.id, answer(1, false));
+      final archived = (await rounds.open(1, book, roundId: round.id))!;
+      expect(archived.answers[1]!.isCorrect, isTrue);
+      expect(archived.round.progress.accuracy, 100);
+      expect((await rounds.mostRecentActive())!.id, next.round.id);
+      expect((await reviews.getCounts())[1]!.mistakes, 1);
+    },
+  );
 
   test(
     'failed submissions and replacements roll back every affected table',

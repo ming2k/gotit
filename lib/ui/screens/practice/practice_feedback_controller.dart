@@ -44,14 +44,14 @@ class PracticeFeedbackController {
   }
 
   void grade({
-    required bool correct,
+    required int streak,
     required bool recovered,
     required SettingsRepository settings,
     required bool reduceMotion,
     required VoidCallback? advance,
   }) {
-    service.grade(correct: correct, recovered: recovered);
-    if (!correct) return;
+    service.grade(streak: streak, recovered: recovered);
+    if (streak == 0) return;
     if (settings.confettiEffect && !reduceMotion) {
       // A new burst needs a fresh emitter even if particles are still falling.
       _stopBurst();

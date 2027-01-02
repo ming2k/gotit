@@ -6,6 +6,12 @@ semantic versioning.
 
 ## [Unreleased]
 
+### Changed
+
+- **AI Tutor** puts **Explain it** first by default. Add, edit, hide or reorder quick prompts in an empty chat or in settings.
+- Jump to a chapter’s first question from the toolbar in whole-bank practice and preview. The chapter list shows question ranges and keeps your current round intact.
+- **Reset this question** now undoes the answer in the current round. Reset answers stay in backups and no longer count toward progress, mistakes, answer history or comparisons.
+
 ## [1.4.2] - 2027-01-02
 
 ### Changed

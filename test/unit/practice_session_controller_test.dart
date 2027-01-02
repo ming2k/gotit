@@ -141,11 +141,124 @@ void main() {
     await session.reset();
     expect(session.responses(q), isEmpty);
     expect(session.status(0), QuestionStatus.unanswered);
-    expect((await answers.getUserAnswer(q.id))!.responses, ['A', 'C']);
+    expect(session.visibleAnswers, isEmpty);
+    expect(await answers.getUserAnswer(q.id), isNull);
     final reopened = await open();
     expect(reopened.responses(reopened.current), isEmpty);
     expect(reopened.status(0), QuestionStatus.unanswered);
     expect(reopened.previous(reopened.current), isNull);
+    await reopened.submit(reopened.current, ['B']);
+    expect(reopened.previous(reopened.current), isNull);
+  });
+
+  test(
+    'same-round resets cannot earn recovery or change the summary',
+    () async {
+      final session = await open(scope: const QuestionIdsScope([1]));
+      final q = session.current;
+      await session.submit(q, ['A']);
+      await session.reset();
+      expect(await session.submit(q, ['A', 'C']), (
+        correct: true,
+        recovered: false,
+      ));
+      expect(session.previous(q), isNull);
+      expect(await session.changes(), isNull);
+      await session.reset();
+      await session.reset();
+      final resumed = await open(roundId: session.round!.id);
+      expect(resumed.responses(resumed.current), isEmpty);
+      await resumed.submit(resumed.current, ['A', 'C']);
+      expect(resumed.previous(resumed.current), isNull);
+      expect(await resumed.changes(), isNull);
+
+      final preview = await open(preview: true);
+      final history = await preview.history(q);
+      expect(history.single.answer.responses, ['A', 'C']);
+      expect(history.single.round!.id, session.round!.id);
+    },
+  );
+
+  test('withdrawn comparisons cannot reward a paper already open', () async {
+    final bank = await open();
+    await bank.submit(bank.current, ['B']);
+    final selected = await open(scope: const QuestionIdsScope([1]));
+    await bank.reset();
+    expect(await selected.submit(selected.current, ['A', 'C']), (
+      correct: true,
+      recovered: false,
+    ));
+    expect(selected.previous(selected.current), isNull);
+    expect(await selected.changes(), isNull);
+  });
+
+  test('resets preserve previous grades before and after a reload', () async {
+    final first = await open();
+    await first.submit(first.current, ['B']);
+    await first.changePage(1);
+    await first.submit(first.current, ['A', 'C']);
+    final second = await open(fresh: true);
+    final q = second.current;
+    await second.submit(q, ['A', 'C']);
+    await second.reset();
+    expect(second.previous(q), isNull);
+    expect(await second.submit(q, ['A', 'C']), (
+      correct: true,
+      recovered: true,
+    ));
+    expect(second.previous(q)!.responses, ['B']);
+    await second.changePage(1);
+    await second.submit(second.current, ['A']);
+    await second.reset();
+    final resumed = await open();
+    expect(await resumed.submit(resumed.current, ['A', 'C']), (
+      correct: true,
+      recovered: false,
+    ));
+    expect(resumed.previous(resumed.current)!.responses, ['A', 'C']);
+    await resumed.changePage(2);
+    await resumed.submit(resumed.current, []);
+    expect(await resumed.changes(), (corrected: 1, regressed: 0, before: null));
+  });
+
+  test(
+    'a failed reset keeps the committed grade and feedback intact',
+    () async {
+      final session = await open();
+      final q = session.current;
+      await session.submit(q, ['A', 'C']);
+      await PracticeRoundRepository(harness.appDb).end(session.round!.id);
+      await expectLater(session.reset(), throwsStateError);
+      expect(session.busy(q), isFalse);
+      expect(session.resetCount(q), 0);
+      expect(session.status(0), QuestionStatus.correct);
+      expect(session.streak, 1);
+      expect(session.responses(q), ['A', 'C']);
+      final resumed = await open(roundId: session.round!.id, preview: true);
+      expect(resumed.status(0), QuestionStatus.correct);
+      expect(resumed.streak, 0);
+      expect(resumed.responses(resumed.current), ['A', 'C']);
+    },
+  );
+
+  test('the streak follows committed grades in submission order', () async {
+    final session = await open();
+    await session.changePage(1);
+    await session.submit(session.current, ['A', 'C']);
+    await session.changePage(0);
+    await session.submit(session.current, ['B']);
+    expect(session.streak, 0);
+    await session.reset();
+    expect(session.streak, 1);
+    await session.submit(session.current, ['A', 'C']);
+    await session.changePage(2);
+    await session.submit(session.current, []);
+    expect(session.streak, 2);
+    await session.changePage(1);
+    await session.reset();
+    expect(session.streak, 1);
+    await session.load(const BookScope(), fresh: true);
+    expect(session.streak, 0);
   });
 
   test(
@@ -170,7 +283,9 @@ void main() {
   test(
     'a failed write keeps the draft and recovery credit for retry',
     () async {
-      final session = await open();
+      final prior = await open();
+      await prior.submit(prior.current, ['B']);
+      final session = await open(fresh: true);
       final q = session.current;
       expect(await session.submit(q, ['A']), (
         correct: false,
@@ -192,7 +307,7 @@ void main() {
       expect(session.answer(q), isNull);
       expect(session.responses(q), ['A', 'C']);
       expect(session.status(0), QuestionStatus.unanswered);
-      expect((await answers.getUserAnswer(q.id))!.isCorrect, isFalse);
+      expect((await answers.getUserAnswer(q.id))!.responses, ['B']);
       final persisted = await PracticeRoundRepository(harness.appDb)
           .read(session.round!.id);
       expect(persisted.drafts[q.id], ['A', 'C']);

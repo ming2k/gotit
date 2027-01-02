@@ -436,6 +436,9 @@ void main() {
             updatedAt: now,
           ),
         );
+        await nodeRepo.insertNodes([
+          const Node(id: 'n1', bookId: 1, title: 'Search'),
+        ]);
         await questionRepo.insertQuestions([
           const Question(
             id: 101,
@@ -481,24 +484,31 @@ void main() {
 
       expectToolbar(tester, {
         AppKeys.practiceSearchButton: AppIcons.search,
-        AppKeys.practiceStarButton: AppIcons.star,
+        AppKeys.practiceChaptersButton: AppIcons.chapters,
         AppKeys.practiceOverviewButton: AppIcons.overview,
         AppKeys.practiceMoreMenu: AppIcons.more,
       });
       await tester.tap(find.byKey(AppKeys.practiceMoreMenu));
       await tester.pumpAndSettle();
-      expect(find.byKey(AppKeys.practiceChaptersButton), findsOneWidget);
       expect(find.byKey(AppKeys.practiceResetButton), findsOneWidget);
       await tester.tapAt(Offset.zero);
       await tester.pumpAndSettle();
+      expect(glyph(AppKeys.practiceStarButton, AppIcons.star), findsOneWidget);
       expect(find.byKey(AppKeys.practicePrevButton), findsOneWidget);
       expect(find.byKey(AppKeys.practiceNextButton), findsOneWidget);
-      expect(find.byKey(AppKeys.practiceAskAiButton), findsOneWidget);
-      final aiBtn = tester.widget<IconButton>(
-        find.byKey(AppKeys.practiceAskAiButton),
+      final tutor = find.byKey(AppKeys.practiceAskAiButton);
+      expect(
+        tester.getSize(glyph(AppKeys.practiceAskAiButton, AppIcons.tutor)),
+        const Size.square(24),
       );
-      expect(aiBtn.icon, isA<Icon>());
-      expect((aiBtn.icon as Icon).icon, AppIcons.tutor);
+      expect(
+        find.descendant(of: tutor, matching: find.text('AI')),
+        findsNothing,
+      );
+      expect(
+        tester.getSemantics(tutor),
+        isSemantics(isButton: true, tooltip: 'AI Tutor', label: ''),
+      );
 
       expect(find.byKey(AppKeys.quizChoiceCard('A')), findsOneWidget);
       expect(find.byKey(AppKeys.quizChoiceCard('B')), findsOneWidget);

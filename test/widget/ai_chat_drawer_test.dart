@@ -6,6 +6,7 @@ import 'package:flutter_math_fork/flutter_math.dart' show Math;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gotit/core/constants/app_keys.dart';
 import 'package:gotit/core/theme/app_theme.dart';
+import 'package:gotit/data/models/ai_quick_prompt.dart';
 import 'package:gotit/data/models/chat_message.dart';
 import 'package:gotit/data/models/question.dart';
 import 'package:gotit/data/models/user_answer.dart';
@@ -270,7 +271,7 @@ void main() {
     expect(sendButton().onPressed, isNotNull);
   });
 
-  testWidgets('the answer prompt spans both columns above short actions', (
+  testWidgets('prompt cards pair up and keep long-press previews', (
     tester,
   ) async {
     final service = AiService(await settings(apiKey: 'test'));
@@ -288,17 +289,70 @@ void main() {
     );
     Rect card(String id) =>
         tester.getRect(find.byKey(AppKeys.aiChatSuggestion(id)));
-    final featured = card('mistake');
-    final left = card('explain');
-    final right = card('why_answer');
-    expect(featured.left, left.left);
-    expect(featured.right, right.right);
-    expect(featured.bottom, lessThan(left.top));
-    expect(left.right, lessThan(right.left));
-    expect(left.top, right.top);
-    expect(left.bottom, right.bottom);
+    final featured = card('explain');
+    final mistake = card('mistake');
+    final why = card('why_answer');
+    expect(featured.left, why.left);
+    expect(featured.right, lessThan(mistake.left));
+    expect(featured.top, mistake.top);
+    expect(featured.bottom, mistake.bottom);
+    expect(mistake.bottom, lessThan(why.top));
+    expect(mistake.height, greaterThanOrEqualTo(48));
+    expect(
+      find.descendant(
+        of: find.byKey(AppKeys.aiChatSuggestion('explain')),
+        matching: find.byType(Icon),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Edit'), findsNothing);
     expect(find.text('Explain it'), findsOneWidget);
     expect(find.bySemanticsLabel('Explain this question'), findsOneWidget);
+    await tester.longPress(find.byKey(AppKeys.aiChatSuggestion('mistake')));
+    await tester.pumpAndSettle();
+    expect(find.text('I answered A. Where did I go wrong?'), findsOneWidget);
+    expect(find.byKey(AppKeys.confirmationDialog), findsNothing);
+  });
+
+  testWidgets('quick prompt customization updates the drawer without sending', (
+    tester,
+  ) async {
+    final config = await settings(apiKey: 'test');
+    final service = AiService(config);
+    addTearDown(service.dispose);
+    final repo = MemoryChatRepository();
+    final chat = AiChatController(_question, repo, service);
+    addTearDown(chat.dispose);
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: config,
+        child: localizedApp(Scaffold(body: AiChatDrawer(controller: chat))),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await config.setAiQuickPrompts([
+      for (final prompt in config.aiQuickPrompts)
+        prompt.copyWith(enabled: prompt.id != 'explain'),
+    ]);
+    await tester.pumpAndSettle();
+    expect(find.byKey(AppKeys.aiChatSuggestion('explain')), findsNothing);
+    expect(
+      tester.widget(find.byKey(AppKeys.aiChatSuggestion('hint'))),
+      isA<FilledButton>(),
+    );
+
+    await config.setAiQuickPrompts([
+      for (final prompt in config.aiQuickPrompts)
+        prompt.copyWith(enabled: false),
+    ]);
+    await tester.pumpAndSettle();
+    expect(find.byType(FilledButton), findsNothing);
+    expect(find.text('Edit'), findsNothing);
+    expect(find.byKey(AppKeys.aiChatInputField).hitTestable(), findsOneWidget);
+    expect(repo.messages, isEmpty);
+    await config.resetAiQuickPrompts();
+    await tester.pumpAndSettle();
+    expect(find.text('Explain it'), findsOneWidget);
   });
 
   testWidgets('composer text is vertically centred on the send button', (
@@ -369,6 +423,34 @@ void main() {
 
   String sse(String text) =>
       'data: ${jsonEncode({'type': 'response.output_text.delta', 'delta': text})}\n\n';
+
+  testWidgets('custom prompts send the configured message only after consent', (
+    tester,
+  ) async {
+    final config = await settings(apiKey: 'test');
+    final prompt = AiQuickPrompt.custom(
+      label: 'Practice more',
+      prompt: 'Give me another example.',
+    );
+    await config.setAiQuickPrompts([prompt, ...config.aiQuickPrompts]);
+    final service = AiService(
+      config,
+      client: MockClient((_) async => http.Response('data: [DONE]\n\n', 200)),
+    );
+    addTearDown(service.dispose);
+    final repo = MemoryChatRepository();
+    await pumpDrawer(tester, service: service, repo: repo);
+    final shortcut = find.byKey(AppKeys.aiChatSuggestion(prompt.id));
+    expect(tester.widget(shortcut), isA<FilledButton>());
+    expect(find.text('Practice more'), findsOneWidget);
+    await tester.tap(shortcut);
+    await tester.pumpAndSettle();
+    expect(repo.messages, isEmpty);
+    await allowSharing(tester);
+    await pumpUntil(tester, () => repo.messages.length == 2);
+    await tester.pumpAndSettle();
+    expect(repo.messages.first.text, 'Give me another example.');
+  });
 
   testWidgets('consent precedes history and network and can be withdrawn', (
     tester,
@@ -625,7 +707,12 @@ void main() {
           answeredAt: 1,
         ),
       );
-      expect(find.byKey(AppKeys.aiChatSuggestion(id)), findsOneWidget);
+      final explain = find.byKey(AppKeys.aiChatSuggestion('explain'));
+      final contextual = find.byKey(AppKeys.aiChatSuggestion(id));
+      expect(
+        tester.getTopLeft(explain).dx,
+        lessThan(tester.getTopLeft(contextual).dx),
+      );
       expect(find.byKey(AppKeys.aiChatSuggestion('hint')), findsNothing);
       expect(repo.messages, isEmpty);
     });
@@ -1002,10 +1089,10 @@ void main() {
         );
         expect(find.byKey(AppKeys.aiChatEmptyState), findsOneWidget);
         final explain = find.byKey(AppKeys.aiChatSuggestion('explain'));
-        final why = find.byKey(AppKeys.aiChatSuggestion('why_answer'));
+        final hint = find.byKey(AppKeys.aiChatSuggestion('hint'));
         expect(
           tester.getRect(explain).bottom,
-          lessThan(tester.getRect(why).top),
+          lessThan(tester.getRect(hint).top),
         );
         final last = find.byKey(AppKeys.aiChatSuggestion('key_concept'));
         await tester.ensureVisible(last);

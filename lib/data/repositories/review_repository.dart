@@ -1,6 +1,7 @@
 import 'package:sqflite/sqflite.dart';
 
 import '../database/app_database.dart';
+import '../database/round_storage.dart';
 import '../database/sqlite_ids.dart';
 import '../models/practice_scope.dart';
 import '../models/question.dart';
@@ -36,16 +37,17 @@ class ReviewRepository {
     : _questionRepository = questionRepository ?? QuestionRepository(_db);
 
   // Row ids reflect commit order even if the device clock moves backwards.
-  static const _wrong = '''
+  static const _wrong =
+      '''
     a.isCorrect = 0 AND a.id = (
-      SELECT MAX(l.id) FROM answer_attempts l
+      SELECT MAX(l.id) FROM ${RoundStorage.effectiveAttempts} l
       WHERE l.questionId = a.questionId AND l.isCorrect IS NOT NULL
     )
   ''';
 
   static String questionIdsSql(ReviewSet set) => switch (set) {
     ReviewSet.mistakes =>
-      'SELECT a.questionId FROM answer_attempts a WHERE a.bookId = ? AND $_wrong',
+      'SELECT a.questionId FROM ${RoundStorage.effectiveAttempts} a WHERE a.bookId = ? AND $_wrong',
     ReviewSet.starred =>
       'SELECT questionId FROM starred_questions WHERE bookId = ?',
   };
@@ -63,9 +65,9 @@ class ReviewRepository {
       final filter = bookIds == null ? '' : 'WHERE b.id IN ($placeholders)';
       final rows = await db.rawQuery('''
       SELECT b.id AS bookId,
-        (SELECT COUNT(*) FROM answer_attempts a
+        (SELECT COUNT(*) FROM ${RoundStorage.effectiveAttempts} a
           WHERE a.bookId = b.id AND $_wrong) AS mistakes,
-        (SELECT COUNT(DISTINCT a.questionId) FROM answer_attempts a
+        (SELECT COUNT(DISTINCT a.questionId) FROM ${RoundStorage.effectiveAttempts} a
           WHERE a.bookId = b.id AND a.isCorrect = 0) AS everWrong,
         (SELECT COUNT(*) FROM starred_questions q
           WHERE q.bookId = b.id) AS starred
@@ -87,11 +89,12 @@ class ReviewRepository {
   Future<List<Question>> getQuestions(int bookId, ReviewSet set) =>
       _questionRepository.getQuestionsSelectedBy(questionIdsSql(set), [bookId]);
 
-  Future<List<Question>> getEverWrongQuestions(int bookId) =>
-      _questionRepository.getQuestionsSelectedBy(
-        'SELECT DISTINCT questionId FROM answer_attempts WHERE bookId = ? AND isCorrect = 0',
-        [bookId],
-      );
+  Future<List<Question>> getEverWrongQuestions(
+    int bookId,
+  ) => _questionRepository.getQuestionsSelectedBy(
+    'SELECT DISTINCT questionId FROM ${RoundStorage.effectiveAttempts} WHERE bookId = ? AND isCorrect = 0',
+    [bookId],
+  );
 
   Future<Set<int>> getStarredIds(int bookId) async {
     final db = await _db.database;

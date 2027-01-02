@@ -3,6 +3,7 @@
 - **Status** Proposed, pending maintainer ratification under the [governance charter](../governance.md)
 - **Date** 2027-01-01
 - **Would amend** [ADR-0026](0026-persistent-practice-rounds.md)
+- **Proposed amendment** [ADR-0029: Undo a practice answer within its round](0029-practice-answer-reset.md)
 
 ## Context
 

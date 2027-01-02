@@ -35,7 +35,6 @@ class FeedbackService {
   final Future<void> Function(Pulse) _pulse;
   final Future<void> Function(String)? _playSound;
   AudioPlayer? _player;
-  int _streak = 0;
   int _audioRequest = 0;
   Timer? _timer;
   bool _disposed = false;
@@ -58,15 +57,16 @@ class FeedbackService {
     unawaited(_send(Pulse.selection));
   }
 
-  void grade({required bool correct, bool recovered = false}) {
+  /// Plays feedback for a committed grade. Zero means a wrong answer.
+  void grade({required int streak, bool recovered = false}) {
+    assert(streak >= 0 && (!recovered || streak > 0));
     if (_disposed) return;
-    _streak = correct ? _streak + 1 : 0;
-    final cue = switch (_streak) {
+    final cue = switch (streak) {
       0 => _Cue.wrong,
       _ when recovered => _Cue.recovered,
       3 => _Cue.third,
       6 => _Cue.sixth,
-      _ when _streak % 10 == 0 => _Cue.milestone,
+      _ when streak % 10 == 0 => _Cue.milestone,
       _ => _Cue.correct,
     };
     _vibrate(cue);
@@ -74,7 +74,7 @@ class FeedbackService {
     final sound = switch (cue) {
       _Cue.wrong || _Cue.recovered => cue.sound,
       _ when !continuousFeedback => 'streak_1',
-      _Cue.correct => 'streak_${_streak.clamp(1, 5)}',
+      _Cue.correct => 'streak_${streak.clamp(1, 5)}',
       _ => cue.sound,
     };
     unawaited(_play('audio/$sound.mp3'));

@@ -1,6 +1,7 @@
 import 'package:sqflite/sqflite.dart';
 
 import '../database/app_database.dart';
+import '../database/round_storage.dart';
 import '../database/sqlite_ids.dart';
 import '../models/practice_progress.dart';
 import '../models/user_answer.dart';
@@ -32,7 +33,7 @@ class UserAnswerRepository {
     final rows = await db.rawQuery(
       '''
       SELECT * FROM answer_attempts WHERE id IN (
-        SELECT MAX(id) FROM answer_attempts WHERE bookId = ? GROUP BY questionId
+        SELECT MAX(id) FROM ${RoundStorage.effectiveAttempts} WHERE bookId = ? GROUP BY questionId
       )
     ''',
       [bookId],

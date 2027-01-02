@@ -91,3 +91,7 @@ Historical record of critical architectural decisions and trade-offs:
 - [ADR-0023: Resume unfinished tests from their original papers](adr/0023-resumable-tests.md) (Proposed)
 - [ADR-0024: Practice progress and round summaries](adr/0024-practice-progress-and-rounds.md) (Proposed)
 - [ADR-0025: Replace tutor replies after a successful retry](adr/0025-tutor-reply-replacement.md) (Proposed)
+- [ADR-0026: Keep practice rounds and answer history in the Library](adr/0026-persistent-practice-rounds.md) (Proposed)
+- [ADR-0027: Back up one question bank with its learning records](adr/0027-single-bank-backup.md) (Proposed)
+- [ADR-0028: Sync pending items in active review rounds](adr/0028-dynamic-review-rounds.md) (Proposed)
+- [ADR-0029: Undo a practice answer within its round](adr/0029-practice-answer-reset.md) (Proposed)

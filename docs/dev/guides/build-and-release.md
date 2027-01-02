@@ -301,12 +301,12 @@ Use `tool/build_demo_packages.sh` to refresh the demo banks. It pins the
 build to UTC because the ZIP encoder writes local time into the archive
 headers. The CI check compares the entire archive byte for byte.
 
-### Rolling out schema 5
+### Rolling out schema 6
 
 1. Keep a signed copy of the previous build and a verified pre-upgrade backup of a representative test library. Use the [upgrade and restore checks](manual-testing.md#5-backup-restore--upgrade-scenarios) on both mobile platforms. Record device, OS, build identifiers and results.
-2. Confirm the candidate can open a schema 4 library in place, restart, resume a round, load images and restore an older backup. Exercise a second launch after restoring a text-only bank. Include an interrupted upgrade and a low-storage retry on disposable test data.
+2. Upgrade schema 4 and 5 libraries in place. Include a schema 5 bank with a reset question and check the answer timeline and mistake count. Restart, resume a round, load images and restore an older backup. Exercise a second launch after restoring a text-only bank. Include an interrupted upgrade and a low-storage retry on disposable test data.
 3. Roll out in stages. If users report lost records, missing assets or startup failures, pause distribution and preserve the affected app data. Ask for the build, free space, last action and redacted diagnostics. Do not ask learners to uninstall, clear storage or send private backups.
-4. For a library already upgraded to schema 5, ship a fix that can open schema 5 with the original application identifier, signing identity and a higher build number. The schema 4 app cannot read the new database or backups. Verify the fix against both pre-upgrade and upgraded libraries before resuming distribution.
+4. For a library already upgraded to schema 6, ship a fix that can open schema 6 with the original application identifier, signing identity and a higher build number. The schema 5 app cannot open the new database or backups. Verify the fix against both pre-upgrade and upgraded libraries before resuming distribution.
 
 ### Reading Obfuscated Stack Traces
 

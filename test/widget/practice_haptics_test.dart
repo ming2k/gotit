@@ -51,9 +51,23 @@ void main() {
 
   final pulses = <Pulse>[];
   final sounds = <String>[];
-  Future<void> start(WidgetTester tester, {bool multi = false}) async {
+  Future<void> open(WidgetTester tester, {bool fresh = false}) async {
     pulses.clear();
     sounds.clear();
+    await harness.pump(
+      tester,
+      PracticeScreen(
+        bookId: 1,
+        fresh: fresh,
+        feedbackService: FeedbackService(
+          pulse: (p) async => pulses.add(p),
+          playSound: (s) async => sounds.add(s),
+        ),
+      ),
+    );
+  }
+
+  Future<void> start(WidgetTester tester, {bool multi = false}) async {
     await tester.runAsync(() async {
       await harness.setUp(
         preferences: {
@@ -65,42 +79,53 @@ void main() {
       await harness.seedChemistryBook();
       if (multi) await harness.db.update('questions', {'answer': '["A","B"]'});
     });
-    await harness.pump(
-      tester,
-      PracticeScreen(
-        bookId: 1,
-        feedbackService: FeedbackService(
-          pulse: (p) async => pulses.add(p),
-          playSound: (s) async => sounds.add(s),
-        ),
-      ),
-    );
+    await open(tester);
+  }
+
+  Future<void> tap(WidgetTester tester, Key key) async {
+    await tester.tap(find.byKey(key).hitTestable());
+    await tester.pumpAndSettle();
   }
 
   testWidgets(
-    'single answer grades once and only a wrong retry earns recovery',
+    'same-round resets earn neither recovery nor duplicate streak credit',
     (tester) async {
       await start(tester);
-      Future<void> tap(Key key) =>
-          harness.tapWithIo(tester, find.byKey(key).hitTestable());
-      await tap(AppKeys.quizChoiceCard('B'));
+      await tap(tester, AppKeys.quizChoiceCard('B'));
       expect(pulses, [Pulse.selection]);
-      await tap(AppKeys.practiceMoreMenu);
-      await tap(AppKeys.practiceResetButton);
-      await tap(AppKeys.quizChoiceCard('A'));
-      expect(pulses, [Pulse.selection, Pulse.light, Pulse.medium]);
-      await tap(AppKeys.practiceMoreMenu);
-      await tap(AppKeys.practiceResetButton);
-      await tap(AppKeys.quizChoiceCard('A'));
+      for (var i = 0; i < 2; i++) {
+        await tap(tester, AppKeys.practiceMoreMenu);
+        await tap(tester, AppKeys.practiceResetButton);
+        await tap(tester, AppKeys.quizChoiceCard('A'));
+        expect(find.byKey(AppKeys.practiceComparison), findsNothing);
+      }
+      expect(pulses, [Pulse.selection, Pulse.light, Pulse.light]);
+      await tap(tester, AppKeys.practiceNextButton);
+      await tap(tester, AppKeys.quizChoiceCard('A'));
       expect(sounds, [
         'audio/wrong.mp3',
-        'audio/recovered.mp3',
+        'audio/streak_1.mp3',
+        'audio/streak_1.mp3',
         'audio/streak_2.mp3',
       ]);
       expect(pulses.last, Pulse.light);
       await harness.drain(tester);
     },
   );
+
+  testWidgets('recovery still reflects a miss in a previous round', (
+    tester,
+  ) async {
+    await start(tester);
+    await tap(tester, AppKeys.quizChoiceCard('B'));
+    await harness.drain(tester);
+    await open(tester, fresh: true);
+    await tap(tester, AppKeys.quizChoiceCard('A'));
+    expect(sounds, ['audio/recovered.mp3']);
+    expect(pulses, [Pulse.light, Pulse.medium]);
+    expect(find.byKey(AppKeys.practiceComparison), findsOneWidget);
+    await harness.drain(tester);
+  });
 
   testWidgets('star and multiple choice toggles never grade', (tester) async {
     await start(tester, multi: true);

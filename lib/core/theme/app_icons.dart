@@ -16,6 +16,7 @@ abstract final class AppIcons {
   static const back = Icons.arrow_back_rounded;
   static const close = Icons.close_rounded;
   static const more = Icons.more_vert_rounded;
+  static const dragHandle = Icons.drag_handle_rounded;
   static const previous = Icons.chevron_left_rounded;
   static const next = Icons.chevron_right_rounded;
   static const expand = Icons.expand_more_rounded;
@@ -47,7 +48,7 @@ abstract final class AppIcons {
   static const chapters = Icons.format_list_bulleted_rounded;
   static const overview = Icons.grid_view_outlined;
   static const reset = Icons.restart_alt_rounded;
-  static const explanation = Icons.lightbulb_rounded;
+  static const explanation = Icons.lightbulb_outline_rounded;
   static const flip = Icons.flip_rounded;
   static const reviewMistakes = Icons.replay_rounded;
   static const check = Icons.check_rounded;
@@ -57,17 +58,14 @@ abstract final class AppIcons {
   static const complete = Icons.check_circle_outline_rounded;
 
   // Tutor and input
-  static const tutor = Icons.auto_awesome_rounded;
+  static const tutor = Icons.auto_awesome_outlined;
+  static const simplify = Icons.bolt_outlined;
   static const newChat = Icons.add_comment_rounded;
   static const send = Icons.arrow_upward_rounded;
   static const stop = Icons.stop_rounded;
   static const scrollToEnd = Icons.arrow_downward_rounded;
-  static const useSuggestion = Icons.north_east_rounded;
   static const choices = Icons.format_list_bulleted_rounded;
   static const help = Icons.help_outline_rounded;
-  static const compareAnswers = Icons.rule_rounded;
-  static const steps = Icons.format_list_numbered_rounded;
-  static const keyConcept = Icons.school_rounded;
   static const reasoning = Icons.psychology_rounded;
   static const endpoint = Icons.settings_ethernet_rounded;
   static const provider = Icons.lan_rounded;

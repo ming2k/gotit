@@ -323,6 +323,54 @@ void main() {
     expect(await target.rawQuery('PRAGMA foreign_key_check'), isEmpty);
   });
 
+  test('remapped reset attempts stay detached after a retry', () async {
+    await seed(source, 'source');
+    await seed(target, 'local');
+    final original = PracticeRoundRepository(AppDatabase.attach(source));
+    final round = (await original.mostRecentActive())!;
+    await original.reset(round.id, 1);
+    await original.saveDraft(round.id, 1, ['retry']);
+
+    final book = await copy();
+    final rounds = PracticeRoundRepository(local);
+    final active = (await rounds.list(bookId: book, active: true)).single;
+    final paper = await rounds.read(active.id);
+    final [other, question] = paper.questionIds;
+    expect(active.id, isNot(round.id));
+    expect(question, isNot(1));
+    expect(paper.answers, isEmpty);
+    expect(paper.drafts[question], ['retry']);
+    expect(paper.drafts[other], ['pending']);
+    expect(paper.previous[question]!.responses, ['first']);
+    final answers = UserAnswerRepository(local);
+    expect((await answers.getUserAnswer(question))!.responses, ['first']);
+    expect((await answers.getUserAnswer(1))!.responses, ['correct']);
+    expect((await ReviewRepository(local).getCounts())[book]!.mistakes, 1);
+
+    await rounds.submit(
+      active.id,
+      UserAnswer(
+        bookId: book,
+        questionId: question,
+        responses: ['final'],
+        isCorrect: true,
+        answeredAt: 12,
+      ),
+    );
+    expect(
+      (await rounds.history(question)).map((a) => a.answer.responses.single),
+      ['final', 'first', 'old'],
+    );
+    final raw = await target.query(
+      'answer_attempts',
+      where: 'roundId = ? AND questionId = ? AND bookId = ?',
+      whereArgs: [active.id, question, book],
+      orderBy: 'id',
+    );
+    expect(raw.map((row) => row['response']), ['["correct"]', '["final"]']);
+    expect(await RoundStorage.isConsistent(target), isTrue);
+  });
+
   test('replacement removes only matching attached rows, preserving detached tests', () async {
     await seed(source, 'same');
     await seed(target, 'same');

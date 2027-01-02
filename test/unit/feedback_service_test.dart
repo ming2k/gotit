@@ -21,7 +21,7 @@ void main() {
   testWidgets('streaks accent only 3, 6 and multiples of ten', (tester) async {
     for (var n = 1; n <= 20; n++) {
       pulses.clear();
-      feedback.grade(correct: true);
+      feedback.grade(streak: n);
       expect(pulses, hasLength(1));
       await tester.pump(const Duration(milliseconds: 69));
       expect(pulses, hasLength(1));
@@ -39,39 +39,35 @@ void main() {
       'audio/streak_5.mp3',
     ]);
     expect(sounds.last, 'audio/milestone.mp3');
-    feedback.grade(correct: false);
+    feedback.grade(streak: 0);
     expect(pulses.last, Pulse.selection);
     expect(sounds.last, 'audio/wrong.mp3');
-    feedback.grade(correct: true);
+    feedback.grade(streak: 1);
     expect(sounds.last, 'audio/streak_1.mp3');
   });
 
   testWidgets('recovery wins over a milestone without stacking', (
     tester,
   ) async {
-    for (var i = 0; i < 9; i++) {
-      feedback.grade(correct: true);
-    }
-    pulses.clear();
-    feedback.grade(correct: true, recovered: true);
+    feedback.grade(streak: 10, recovered: true);
     await tester.pump(const Duration(milliseconds: 200));
     expect(pulses, [Pulse.light, Pulse.medium]);
     expect(sounds.last, 'audio/recovered.mp3');
-    expect(sounds, hasLength(10));
+    expect(sounds, hasLength(1));
   });
 
   testWidgets('a new action, mode change or disposal cancels pending pulses', (
     tester,
   ) async {
     feedback.soundEnabled = false;
-    feedback.grade(correct: true, recovered: true);
+    feedback.grade(streak: 1, recovered: true);
     feedback.selection();
-    feedback.grade(correct: true, recovered: true);
+    feedback.grade(streak: 2, recovered: true);
     feedback.hapticMode = HapticMode.off;
     await tester.pump(const Duration(milliseconds: 150));
     expect(pulses, [Pulse.light, Pulse.selection, Pulse.light]);
     feedback.hapticMode = HapticMode.standard;
-    feedback.grade(correct: true);
+    feedback.grade(streak: 3);
     feedback.dispose();
     await tester.pump(const Duration(milliseconds: 150));
     expect(pulses, hasLength(4));
@@ -83,13 +79,13 @@ void main() {
       ..continuousFeedback = false
       ..hapticMode = HapticMode.gentle
       ..selection()
-      ..grade(correct: true)
-      ..grade(correct: true)
-      ..grade(correct: true)
-      ..grade(correct: false)
+      ..grade(streak: 1)
+      ..grade(streak: 2)
+      ..grade(streak: 3)
+      ..grade(streak: 0)
       ..hapticMode = HapticMode.off
       ..selection()
-      ..grade(correct: true);
+      ..grade(streak: 1);
     expect(pulses, [Pulse.light, Pulse.light, Pulse.light, Pulse.selection]);
     expect(sounds, [
       'audio/streak_1.mp3',
@@ -111,7 +107,7 @@ void main() {
       },
       playSound: (_) => waiting.future,
     );
-    service.grade(correct: true, recovered: true);
+    service.grade(streak: 1, recovered: true);
     expect(pulses, [Pulse.light]);
     await tester.pump(const Duration(milliseconds: 70));
     expect(pulses, [Pulse.light, Pulse.medium]);

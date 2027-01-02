@@ -10,6 +10,7 @@ import '../../../data/repositories/settings_repository.dart';
 import '../../../domain/services/ai_provider_catalog.dart';
 import '../../../domain/services/ai_service.dart';
 import '../../../l10n/l10n.dart';
+import 'components/ai_quick_prompts.dart';
 import 'components/provider_logo.dart';
 import 'components/settings_page_scaffold.dart';
 import 'components/settings_widgets.dart';
@@ -372,6 +373,21 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
           ),
         ),
 
+        Padding(
+          padding: const EdgeInsets.only(bottom: 22),
+          child: SettingsCard(
+            child: Material(
+              type: MaterialType.transparency,
+              child: ListTile(
+                key: AppKeys.aiQuickPromptsTile,
+                title: Text(context.l10n.aiQuickPrompts),
+                trailing: const Icon(AppIcons.next, size: AppIconSize.list),
+                onTap: () => openAiQuickPrompts(context),
+              ),
+            ),
+          ),
+        ),
+
         // ── Tutor System Persona ─────────────────────────────────────
         SettingsSection(
           title: context.l10n.systemPersona,
@@ -602,11 +618,13 @@ class _AiTutorSettingsScreenState extends State<AiTutorSettingsScreen> {
             children: [
               const SettingsIconBadge(icon: AppIcons.reasoning),
               const SizedBox(width: 12),
-              Text(
-                context.l10n.reasoning,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  fontWeight: FontWeight.w500,
-                  fontSize: 15,
+              Expanded(
+                child: Text(
+                  context.l10n.reasoning,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w500,
+                    fontSize: 15,
+                  ),
                 ),
               ),
             ],

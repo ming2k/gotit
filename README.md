@@ -8,7 +8,7 @@ chosen provider may charge you for requests.
 
 ## Key Features
 
-- **Local storage** uses SQLite (WAL) with [versioned migrations](docs/explanation/database-design.md). Schema v5 preserves practice rounds and answer history. Archived tests remain readable after you delete their source question bank.
+- **Local storage** uses SQLite (WAL) with [versioned migrations](docs/explanation/database-design.md). Schema v6 preserves practice submissions while excluding withdrawn answers from progress and comparisons. Archived tests remain readable after you delete their source question bank.
 - **Backup and restore** lets you move [one bank and its progress](docs/tutorials/getting-started.md#6-move-one-question-bank-to-another-device) or the entire library. Backups include rounds, drafts, stars, tests, AI history and images.
 - **Hardware-Backed Credentials**: AI API keys live only in Android KeyStore / iOS Keychain, never in preferences or backups.
 - **Rich Question Types**:
@@ -67,7 +67,7 @@ Use a hardware keyboard or forward keys to Android with `scrcpy -K`.
 | `W` / `E` or `←` / `→` | Go to the previous or next question. Supports rapid presses and hold-to-repeat. |
 | `↑` / `↓` or `PageUp` / `PageDown` | Scroll long question stems and explanations vertically. |
 | `Q` / `Z` | Toggle star, or show the explanation when available. |
-| `Ctrl+R` (`Cmd+R` on iOS) | Reset the current question. |
+| `Ctrl+R` (`Cmd+R` on iOS) | Clear the current draft or undo this round’s answer to the question. Earlier rounds keep their answers. |
 | `T` | Open AI Tutor. An empty conversation or unsent draft gets input focus unless a reply is streaming. |
 | `/` | Focus the tutor input while reading. |
 | `Enter` / `Shift+Enter` in the tutor input | Send or insert a line break. |
